@@ -1151,23 +1151,45 @@ button.vbCo small{font:500 var(--fs-1) var(--mono);color:var(--faint)}button.vbC
 .fdEnd{fill:var(--p-gold2);stroke:var(--p-bg);stroke-width:1.6}
 .fdMinMax{font:500 10.5px var(--f-num);fill:var(--p-faint)}
 .fdSmalls{margin-top:12px}
-.fdLegend{display:flex;justify-content:space-between;font-size:var(--fs-3);color:var(--p-dim);margin:6px 0 2px;padding:0 4px}
-.fdLegend i{display:inline-block;width:26px;height:8px;border-radius:4px;vertical-align:middle;margin:0 6px}
-.fdLegend i.n{background:#e0837a}.fdLegend i.p{background:#7fc99a}
-.fdDrv{list-style:none;margin:0;padding:0}
-.fdDrv li{display:grid;grid-template-columns:minmax(200px,1.1fr) minmax(160px,1fr) minmax(0,2fr);gap:12px;align-items:center;padding:10px 6px;border-top:1px solid rgba(255,255,255,.07)}
-.fdDrv li.hasq{cursor:pointer}.fdDrv li.hasq:hover{background:rgba(255,255,255,.025)}
-.fdDrv li:first-child{border-top:0}
-.fdDrv .f{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
-.fdDrv .f b{font:600 var(--fs-4) var(--f-body);color:var(--p-hi);line-height:1.3}
-.fdDrv .bar{position:relative;height:14px;border-radius:7px;background:rgba(255,255,255,.06)}
-.fdDrv .bar u{position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:rgba(255,255,255,.35)}
-.fdDrv .bar i{position:absolute;top:0;bottom:0;border-radius:7px}
-.fdDrv li.fdp i{background:#7fc99a}.fdDrv li.fdn i{background:#e0837a}.fdDrv li.fd0 i{background:#8b95a3}
-.fdDrv .w{font-size:var(--fs-3);line-height:1.5;color:var(--p-dim)}
-.fdDrv .w small{display:block;color:var(--p-faint)}
-.fdDrv .q{grid-column:1/-1;padding:4px 0 2px 8px;border-left:2px solid rgba(214,180,106,.5)}
+/* 저울 판 — 가운데 척추 선 · 오른쪽 호재(초록) · 왼쪽 악재(붉음) · 양면은 척추 위 알약. 칸 셋 = 세기 */
+.fdBoard{position:relative;margin-top:10px;padding:4px 18px 12px;border:1px solid rgba(255,255,255,.08);border-radius:16px;
+  background:linear-gradient(90deg,rgba(224,131,122,.045),transparent 42%,transparent 58%,rgba(127,201,154,.05))}
+.fdBoard::before{content:'';position:absolute;left:50%;top:46px;bottom:14px;width:1px;background:rgba(255,255,255,.26)}
+.fdBoardH{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:10px 2px 8px;font:700 var(--fs-4) var(--f-body)}
+.fdBoardH .n{color:#f3b0a4;text-align:left}.fdBoardH .p{color:#a9e2c0;text-align:right}
+.fdBoardH .z{position:relative;z-index:1;font:600 var(--fs-2) var(--f-num);color:var(--p-faint);padding:2px 10px;border-radius:999px;background:var(--p-bg);border:1px solid rgba(255,255,255,.14)}
+.fdGroup{position:relative;z-index:1;display:flex;justify-content:center;align-items:baseline;gap:8px;margin:12px 0 2px}
+.fdGroup b{font:700 var(--fs-3) var(--f-body);padding:4px 13px;border-radius:999px;background:var(--p-bg);border:1px solid rgba(255,255,255,.16);color:var(--p-dim)}
+.fdGroup.p b{color:#a9e2c0;border-color:rgba(127,201,154,.5)}.fdGroup.n b{color:#f3b0a4;border-color:rgba(224,131,122,.5)}
+.fdGroup span{font:500 var(--fs-2) var(--f-num);color:var(--p-faint)}
+.fdRow{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 30px;align-items:center;padding:11px 0;border-top:1px solid rgba(255,255,255,.05);border-radius:10px}
+.fdRow.hasq{cursor:pointer}.fdRow.hasq:hover{background:rgba(255,255,255,.03)}
+.fdRow:focus-visible{outline:2px solid var(--p-gold2);outline-offset:-2px}
+.fdRow .fdBar{display:flex;align-items:center;gap:12px;min-width:0}
+.fdRow.n .fdBar{justify-content:flex-end}
+.fdRow.p .fdBar{justify-content:flex-start}
+.fdRow .nm{font:700 var(--fs-5)/1.25 var(--f-body);color:var(--p-hi);word-break:keep-all}
+.fdRow.n .nm{text-align:right}
+.fdRow .segs{display:inline-flex;gap:3px;flex:none}
+.fdRow .segs i{display:block;width:36px;height:18px;border-radius:4px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.06)}
+.fdRow.p .segs i.on{background:#7fc99a;border-color:#7fc99a;box-shadow:0 0 10px rgba(127,201,154,.25)}
+.fdRow.n .segs i.on{background:#e0837a;border-color:#e0837a;box-shadow:0 0 10px rgba(224,131,122,.25)}
+.fdRow.n .segs{flex-direction:row-reverse}
+.fdRow .why{font-size:var(--fs-3);line-height:1.55;color:var(--p-ink);min-width:0}
+.fdRow.p .why{text-align:right}
+.fdRow .why .fdChip{margin:0 7px 3px 0;vertical-align:1px}
+.fdRow.p .why .fdChip{margin:0 0 3px 7px;float:right}
+.fdRow .why small{display:block;color:var(--p-faint)}
+.fdRow.z{grid-template-columns:1fr;gap:4px}
+.fdRow.z .fdBar{justify-content:center;position:relative;z-index:1}
+.fdRow.z .nm{padding:5px 16px;border-radius:999px;background:var(--p-bg);border:1px solid rgba(139,149,163,.6);color:var(--p-ink);font-size:var(--fs-4)}
+.fdRow.z .why{text-align:center;max-width:72em;margin:0 auto}
+.fdRow .q{grid-column:1/-1;margin-top:8px;padding:8px 12px;border-left:2px solid rgba(214,180,106,.55);background:rgba(241,217,160,.045);border-radius:0 8px 8px 0;cursor:default}
+.fdRow .q b{display:block;font:600 var(--fs-2) var(--f-num);color:var(--p-gold);margin-bottom:2px}
+.fdRow .q .fdQ{margin:0}
+@media (max-width:900px){.fdRow{grid-template-columns:1fr;gap:6px}.fdRow.p .why{text-align:left}.fdRow.p .why .fdChip{float:none;margin:0 7px 3px 0}.fdRow.p .fdBar{order:-1}.fdRow.n .fdBar{justify-content:flex-start}.fdRow.n .segs{flex-direction:row}.fdRow.n .nm{text-align:left}.fdBoard::before{display:none}.fdBoard{background:none}}
 .fdChip{display:inline-block;padding:2px 8px;border-radius:999px;font:500 var(--fs-2) var(--f-num);color:var(--p-dim);border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04)}
+.fdChip.stat{color:#9fc7ea;border-color:rgba(143,184,240,.45)}
 .fdChip.num{color:#f1d9a0;border-color:rgba(241,217,160,.5)}.fdChip.txt{color:var(--p-ink)}.fdChip.inf{color:var(--p-faint);border-style:dashed}
 .fdChip.hot{color:var(--p-hi);background:rgba(241,217,160,.08);border-color:rgba(241,217,160,.3)}
 .fdChips{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
@@ -5890,7 +5912,11 @@ function fdPlate(plate, d, c){
   const top=el('div','spTop');
   const eb=el('div','spEyebrow'); eb.innerHTML='<b>EXHIBIT 09</b><span></span><em></em>';
   eb.querySelector('span').textContent='기본적분석 · '+c.name;
-  eb.querySelector('em').textContent=(rep.stamp?rep.stamp+' '+rep.label:'보고서 없음')+(rep.rcept?' · 접수 '+dDate(rep.rcept.slice(0,8)):'')+(d.px?' · 주가 '+Math.round(d.px.v).toLocaleString('ko-KR')+'원('+dDate(d.px.d).slice(5)+')':'');
+  // 최신 정기보고서가 기준 — 사업보고서에만 있는 칸(주석 민감도 등)은 어느 보고서에서 채웠는지 적는다
+  const FD_FILL={biz:'사업의 내용 전체',overview:'개요',segs:'부문 비중',export:'수출 비중',notes:'업의 본질',plants:'공장',risk:'위험 문장',fx_sens:'주석 민감도',price_tables:'가격 표'};
+  const fills=d.fills||{}, fk=Object.keys(fills);
+  eb.querySelector('em').textContent=(rep.stamp?rep.stamp+' '+rep.label:'보고서 없음')+(rep.rcept?' · 접수 '+dDate(rep.rcept.slice(0,8)):'')+
+    (fk.length?' · '+fk.map(k=>FD_FILL[k]||k).join(' · ')+'는 '+fills[fk[0]]+' 사업보고서':'')+(d.px?' · 주가 '+Math.round(d.px.v).toLocaleString('ko-KR')+'원('+dDate(d.px.d).slice(5)+')':'');
   top.appendChild(eb);
   const tools=el('div','spTools');
   const rb=el('button','spFull drkAll','다시 조립'); rb.title='원문 · 캐시를 다시 읽어 조립한다(네트워크 없음)';
@@ -6061,21 +6087,35 @@ function fdProfit(d){
 // ③ 호재 · 악재 지도 — 요인마다 저울 막대. 왼쪽(붉음) = 그것이 오르면 이 회사에 악재, 오른쪽(초록) = 호재, 가운데 회색 = 양면. 길이 = 세기(1~3). 근거 칩 = 공시 숫자 > 공시 문장 > 구조에서 추론
 function fdDrivers(d){
   const box=el('div','fdSec');
-  box.appendChild(fdH('무엇이 오르면 좋고 나쁜가 — 호재 · 악재 지도','왼쪽 붉은 막대 = 그것이 오르면 악재 · 오른쪽 초록 = 호재 · 가운데 회색 = 양면. 길이 = 세기. 줄을 누르면 근거 원문'));
+  box.appendChild(fdH('무엇이 오르면 좋고 나쁜가 — 호재 · 악재 지도','가운데 선에서 오른쪽(초록)으로 뻗으면 그것이 오를 때 이 회사에 좋고, 왼쪽(붉음)이면 나쁘다. 칸 셋 중 칠한 수 = 세기 · 칩 = 근거 종류 · 줄을 누르면 회사가 적은 원문'));
   const rows=d.drivers||[];
   if(!rows.length){ box.appendChild(el('div','orbWait','요인을 뽑을 표 · 문장이 없다 — 원문 탭으로.')); return box; }
-  const lg=el('div','fdLegend'); lg.innerHTML='<span><i class="n"></i>악재 ◀</span><span class="mid">양면</span><span>▶ 호재<i class="p"></i></span>'; box.appendChild(lg);
-  const ul=el('ul','fdDrv');
-  rows.forEach(r=>{
-    const li=el('li',r.up>0?'fdp':r.up<0?'fdn':'fd0');     // 전역 .up/.dn 클래스와 겹치지 않게
-    const f=el('div','f'); f.appendChild(el('b',null,r.factor)); f.appendChild(fdChip(r.basis, r.basis==='공시 숫자'?'num':r.basis==='공시 문장'?'txt':'inf', '근거 종류 — 공시 숫자(표 · 주석) > 공시 문장(회사가 적은 말) > 구조에서 추론(수출 비중 · 차입 구조로 미룸)')); li.appendChild(f);
-    const bar=el('div','bar'); const seg=el('i'); seg.style.width=(r.strength*16)+'%'; if(r.up===0){ seg.style.width='18%'; seg.style.left='41%'; } else if(r.up>0){ seg.style.left='50%'; } else { seg.style.left=(50-r.strength*16)+'%'; } bar.appendChild(seg); bar.appendChild(el('u')); li.appendChild(bar);
-    const w=el('div','w'); w.appendChild(el('span',null,r.why)); if(r.note) w.appendChild(el('small',null,r.note)); li.appendChild(w);
-    if(r.quote){ li.classList.add('hasq'); const q=el('div','q'); q.hidden=true; q.appendChild(el('span','fdQ',r.quote)); li.appendChild(q);
-      li.addEventListener('click',e=>{ if(e.target.closest('a')) return; q.hidden=!q.hidden; li.classList.toggle('open',!q.hidden); }); }
-    ul.appendChild(li);
+  // 저울 판(2026-10-22 사용자: "표 디자인 가시성") — 가운데 척추 선, 오른쪽 = 호재(초록) · 왼쪽 = 악재(붉음) · 양면은 척추 위 알약. 방향별로 묶고 세기 순.
+  // 막대 길이 대신 칸 셋(칠한 수 = 세기) — 1~3 이 한눈에 세어진다. 까닭 글은 반대쪽 빈 칸에(토네이도 꼴). 전역 .up/.dn 클래스는 쓰지 않는다
+  const board=el('div','fdBoard');
+  const head=el('div','fdBoardH'); head.innerHTML='<span class="n">◀ 이것이 오르면 이 회사에 나쁘다</span><span class="z">양면</span><span class="p">이것이 오르면 이 회사에 좋다 ▶</span>'; board.appendChild(head);
+  const basisCls=b=>b==='공시 숫자'?'num':b==='공시 문장'?'txt':b==='공시 밖 통계'?'stat':'inf';
+  const BASIS_TIP='근거 종류 — 공시 숫자(표 · 주석) > 공시 문장(회사가 적은 말) > 공시 밖 통계(한국은행 지수) > 구조에서 추론(수출 비중 · 차입 구조로 미룸)';
+  [['p','오르면 좋다',rows.filter(r=>r.up>0)],['z','양쪽 다 — 어느 쪽이 큰지 숫자를 본다',rows.filter(r=>r.up===0)],['n','오르면 나쁘다',rows.filter(r=>r.up<0)]].forEach(([k,lab,arr])=>{
+    if(!arr.length) return;
+    arr.sort((a,b)=>b.strength-a.strength);
+    const gh=el('div','fdGroup '+k); gh.appendChild(el('b',null,lab)); gh.appendChild(el('span',null,arr.length+'개')); board.appendChild(gh);
+    arr.forEach(r=>{
+      const li=el('div','fdRow '+k+(r.quote?' hasq':'')); li.setAttribute('role','button'); li.tabIndex=0;
+      const bar=el('div','fdBar'); const nm=el('b','nm',r.factor);          // 전역 .bar(16px · overflow hidden)와 겹치지 않게
+      const segs=el('span','segs'); segs.title='세기 '+r.strength+'/3 — 공시 숫자(비중 · 차입 · 수출)가 클수록. 확률이 아니다';
+      for(let i=0;i<3;i++) segs.appendChild(el('i',i<r.strength?'on':null));
+      if(k==='n'){ bar.appendChild(nm); bar.appendChild(segs); } else if(k==='p'){ bar.appendChild(segs); bar.appendChild(nm); } else bar.appendChild(nm);
+      const why=el('div','why'); why.appendChild(fdChip(r.basis, basisCls(r.basis), BASIS_TIP)); why.appendChild(el('span',null,r.why)); if(r.note) why.appendChild(el('small',null,r.note));
+      if(k==='p'){ li.appendChild(why); li.appendChild(bar); } else { li.appendChild(bar); li.appendChild(why); }
+      if(r.quote){ const q=el('div','q'); q.hidden=true; q.appendChild(el('b',null,'회사가 적은 원문')); q.appendChild(el('span','fdQ',r.quote)); li.appendChild(q);
+        const tog=()=>{ q.hidden=!q.hidden; li.classList.toggle('open',!q.hidden); };
+        li.addEventListener('click',e=>{ if(e.target.closest('a')) return; tog(); });
+        li.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); tog(); } }); }
+      board.appendChild(li);
+    });
   });
-  box.appendChild(ul);
+  box.appendChild(board);
   // 주석 민감도 발췌
   const fs=d.fx_sens||[];
   if(fs.length){ const dt=fdDetails('주석이 적은 민감도(원문 발췌)','환율 · 금리가 움직이면 세전이익이 얼마나 — 숫자 뒤 단위는 보고서 것');

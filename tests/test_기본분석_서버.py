@@ -35,6 +35,8 @@ BIZ = """1. 사업의 개요
 환율이 오르면 수익성에 긍정적인 영향이 있습니다.
 """
 FIN = "(단위 : 천원)\n환율이 10% 상승할 경우\n1,000\n2,000\n"
+# 최신 반기보고서 — 사업의 내용은 그대로 적되 생산설비 절이 없고, 재무에 관한 사항에 민감도 주석이 없다(흔한 꼴)
+BIZ_H = BIZ.replace("나. 주요 해외 생산설비 현황\n소 재 지\n베트남\n", "").replace("90%", "92%").replace("10%", "8%")
 
 
 def _src():
@@ -50,7 +52,7 @@ def _company(tmp_path, monkeypatch, with_cache=True):
         {"stamp": "2025-12", "label": "사업보고서", "tag": "", "rcept": "20260319000001", "sections": []},
         {"stamp": "2026-06", "label": "반기보고서", "tag": "", "rcept": "20260814000001", "sections": []}]}
     monkeypatch.setattr(SRV, "INDEX", {"companies": [c], "built": 0})
-    monkeypatch.setattr(SRV, "_sec_text", lambda c_, r, norm: (BIZ if norm == "사업의 내용" else FIN) if r["label"] == "사업보고서" else "")
+    monkeypatch.setattr(SRV, "_sec_text", lambda c_, r, norm: (BIZ if norm == "사업의 내용" else FIN) if r["label"] == "사업보고서" else (BIZ_H if norm == "사업의 내용" else ""))
     monkeypatch.setattr(SRV, "_fund_vc", lambda code: ({}, {}, None))
     monkeypatch.setattr(SRV, "_watch_export", lambda code: {})
     pts = [{"n": 8090 + i, "label": "%dQ%d" % (2022 + i // 4, i % 4 + 1), "기준일": "2026%02d14" % (i % 12 + 1), "매출_TTM": 1e12 * (1 + 0.05 * i),
@@ -77,10 +79,13 @@ def _company(tmp_path, monkeypatch, with_cache=True):
 def test_view_assembles_from_text_and_caches(monkeypatch, tmp_path):
     _company(tmp_path, monkeypatch)
     v = SRV.fundamental_view("000001")
-    assert v["code"] == "000001" and v["report"]["rcept"] == "20260319000001" and not v.get("error")
-    assert [(s["name"], s["pct"]) for s in v["segs"]] == [("제조 사업부문", 90.0), ("유통 사업부문", 10.0)]
+    # 기준은 최신 반기보고서(부문 92/8), 반기에 없는 공장 · 주석 민감도는 사업보고서에서 채우고 fills 에 적는다
+    assert v["code"] == "000001" and v["report"]["rcept"] == "20260814000001" and v["report"]["label"] == "반기보고서" and not v.get("error")
+    assert v["report_ann"]["rcept"] == "20260319000001"
+    assert [(s["name"], s["pct"]) for s in v["segs"]] == [("제조 사업부문", 92.0), ("유통 사업부문", 8.0)]
     assert v["export"]["export_pct"] == 90.0 and v["plants"] == ["베트남"]
-    assert v["line"].startswith("시험회사는 제조 사업부문 90% · 유통 사업부문 10%로 매출을 올린다. 수출 90%. 공장 베트남.")
+    assert v["fills"] == {"plants": "2025-12", "fx_sens": "2025-12"}
+    assert v["line"].startswith("시험회사는 제조 사업부문 92% · 유통 사업부문 8%로 매출을 올린다. 수출 90%. 공장 베트남.")
     fx = next(r for r in v["drivers"] if r["factor"].startswith("원/달러"))
     assert fx["up"] == 1 and fx["basis"] == "공시 숫자" and "90%" in fx["why"]
     rate = next(r for r in v["drivers"] if r["factor"] == "금리 ↑")

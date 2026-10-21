@@ -15117,9 +15117,9 @@ FUND_DIR = os.path.join(CACHE_DIR, "기본분석")
 FUND_LOCK = threading.Lock()
 
 
-def _fund_sig(c, r_biz):
+def _fund_sig(c, r_ann, r_main):
     rc = max((r["rcept"] for r in c["reports"]), default="")
-    return "v%d:%s:%s" % (FUND.VERSION if FUND else 0, r_biz["rcept"] if r_biz else "", rc)
+    return "v%d:%s:%s:%s" % (FUND.VERSION if FUND else 0, r_ann["rcept"] if r_ann else "", r_main["rcept"] if r_main else "", rc)
 
 
 def _fund_druck(code):
@@ -15263,19 +15263,37 @@ def _fund_sector(code):
             "phase": s.get("phase"), "signals": (s.get("signals") or [])[:6], "as_of": R.get("as_of")}
 
 
-def _fund_build(c, r_biz, sig):
+def _fund_build(c, r_main, r_ann, sig):
+    """r_main = 최신 정기보고서(반기 · 분기도 「사업의 내용」을 거의 다 적는다 — 효성중공업 · 영원무역 · 삼성전자 확인), r_ann = 최신 사업보고서.
+    주석 민감도처럼 사업보고서에만 있는 것, 최신 보고서에서 못 읽은 칸은 사업보고서로 채우고 fills 에 적는다."""
     code, name = c["code"], c["name"]
-    out = {"code": code, "name": name, "at": time.time(), "sig": sig, "src": {}, "warn": []}
-    out["report"] = {"label": r_biz["label"], "stamp": r_biz["stamp"], "rcept": r_biz["rcept"]} if r_biz else None
-    biz = _sec_text(c, r_biz, "사업의 내용") if r_biz else ""
-    fin = _sec_text(c, r_biz, "재무에 관한 사항") if r_biz else ""
+    out = {"code": code, "name": name, "at": time.time(), "sig": sig, "src": {}, "warn": [], "fills": {}}
+    rep = lambda r: {"label": r["label"], "stamp": r["stamp"], "rcept": r["rcept"]} if r else None
+    biz = _sec_text(c, r_main, "사업의 내용") if r_main else ""
+    biz_ann = _sec_text(c, r_ann, "사업의 내용") if (r_ann and r_ann is not r_main) else ""
+    if biz_ann and len(biz) < 0.35 * len(biz_ann):             # 분기 · 반기에 사업의 내용을 줄여 쓴 회사('사업보고서 참조') — 통째로 사업보고서
+        biz, r_main = biz_ann, r_ann
+        biz_ann = ""
+        out["fills"]["biz"] = r_ann["stamp"]
+    out["report"], out["report_ann"] = rep(r_main), rep(r_ann)
+    fin = _sec_text(c, r_main, "재무에 관한 사항") if r_main else ""
     if not biz:
         out["warn"].append("사업의 내용 원문이 없다")
-    ov, ov_total = FUND.overview(biz)
+    fills = out["fills"]
+
+    def pick(key, fn, empty=lambda v: not v):
+        v = fn(biz)
+        if empty(v) and biz_ann:
+            v2 = fn(biz_ann)
+            if not empty(v2):
+                fills[key] = r_ann["stamp"]
+                return v2
+        return v
+    ov, ov_total = pick("overview", FUND.overview, empty=lambda v: not v[0])
     out["overview"], out["overview_total"] = ov, ov_total
     secs_ = FUND.sections(biz)
-    segs = FUND.segments_pct(biz)
-    out["segs_src"] = ("%s 개요 · 제품 표" % (r_biz["stamp"] if r_biz else "")) if segs else None
+    segs = pick("segs", FUND.segments_pct)
+    out["segs_src"] = ("%s 개요 · 제품 표" % (fills.get("segs") or (r_main["stamp"] if r_main else ""))) if segs else None
     # 밸류체인 캐시 — 제품 · 원재료 · 고객 · 수출 · 판매경로 · 경쟁
     vc, vy, vcraw = _fund_vc(code)
     out["vc_years"] = vy
@@ -15296,7 +15314,7 @@ def _fund_build(c, r_biz, sig):
     ex = vc.get("export") or {}
     export_pct = ex.get("export_pct") if isinstance(ex, dict) else None
     if export_pct is None:
-        ex2 = FUND.export_split(biz)
+        ex2 = pick("export", FUND.export_split)
         if ex2:
             ex, export_pct = ex2, ex2["export_pct"]
     out["export"] = ex if isinstance(ex, dict) and ex else None
@@ -15372,15 +15390,21 @@ def _fund_build(c, r_biz, sig):
         pidx = None
     out["product_index"] = pidx
     # 원문 — 위험 문장 · 업의 본질 · 지역 · 민감도 · 가격표
-    risk = FUND.risk_sentences(biz)
+    risk = pick("risk", FUND.risk_sentences, empty=lambda v: not any(v.values()))
     out["risk"] = risk
-    out["notes"] = FUND.industry_notes(biz)
+    out["notes"] = pick("notes", FUND.industry_notes)
     regs = FUND.regions(biz)
     out["regions"] = regs
-    plants = FUND.plants_from(biz)
+    plants = pick("plants", FUND.plants_from)
     out["plants"] = plants
-    out["fx_sens"] = FUND.fx_sensitivity(fin)
-    out["price_tables"] = {"products": FUND.price_table(secs_.get("products") or ""), "materials": FUND.price_table(secs_.get("materials") or "")}
+    fx_sens = FUND.fx_sensitivity(fin)
+    if not fx_sens and r_ann and r_ann is not r_main:        # 주석 민감도는 사업보고서에만 싣는 회사가 많다
+        fx_sens = FUND.fx_sensitivity(_sec_text(c, r_ann, "재무에 관한 사항"))
+        if fx_sens:
+            fills["fx_sens"] = r_ann["stamp"]
+    out["fx_sens"] = fx_sens
+    out["price_tables"] = pick("price_tables", lambda t: (lambda s: {"products": FUND.price_table(s.get("products") or ""), "materials": FUND.price_table(s.get("materials") or "")})(FUND.sections(t)),
+                               empty=lambda v: not (v["products"] or v["materials"]))
     # 호재 · 악재 판
     out["drivers"] = FUND.drivers(export_pct=export_pct, materials=out["materials"], fx_sens=out["fx_sens"], risk=risk, net_debt_ratio=nd_ratio, backlog=backlog,
                                   regions_=regs, product_index=pidx, competitors=out["competition"], customers=out["customers"], plants=plants)
@@ -15426,9 +15450,11 @@ def fundamental_view(code, refresh=False):
     if FUND is None:
         return {"error": "기본분석.py 를 읽지 못했다 — 서버 콘솔을 본다", "module": True}
     reps = [r for r in c["reports"] if not r.get("tag")] or list(c["reports"])
-    ann = [r for r in reps if r.get("label") == "사업보고서"]
-    r_biz = max(ann, key=lambda r: r["rcept"]) if ann else (max(reps, key=lambda r: r["rcept"]) if reps else None)
-    sig = _fund_sig(c, r_biz)
+    regs = [r for r in reps if r.get("label") in REG_LABELS] or reps
+    r_main = max(regs, key=lambda r: r["rcept"]) if regs else None            # 최신 정기보고서(반기 · 분기 포함)
+    ann = [r for r in regs if r.get("label") == "사업보고서"]
+    r_ann = max(ann, key=lambda r: r["rcept"]) if ann else r_main
+    sig = _fund_sig(c, r_ann, r_main)
     p = os.path.join(FUND_DIR, code + ".json")
     if not refresh:
         try:
@@ -15441,7 +15467,7 @@ def fundamental_view(code, refresh=False):
     with FUND_LOCK:
         t0 = time.time()
         try:
-            out = _fund_build(c, r_biz, sig)
+            out = _fund_build(c, r_main, r_ann, sig)
         except Exception as e:
             return {"code": code, "name": c["name"], "error": "조립 실패: %s" % e, "sig": sig}
         out["secs"] = round(time.time() - t0, 1)
