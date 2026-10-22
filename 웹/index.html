@@ -7939,6 +7939,8 @@ function grTable(rows, cols, st, redraw, cls){
   const w=el('div','grWrap'); w.appendChild(t); return w;
 }
 const grLink=(code,name,next)=>{ const a=el('a',null,name||code); a.href='#'; a.onclick=e=>{ e.preventDefault(); e.stopPropagation(); pick(code).then(()=>jump(next||'orbit')); }; return a; };
+// 같은 회사를 그 탭으로 새 탭에 연다(바로가기 주소 ?co=&tab= — startLink). 산업 성장률 탭의 수출 추적 회사 표(2026-10-22)
+const grLinkNew=(code,name,tab)=>{ const a=el('a',null,name||code); a.href=location.pathname+'?co='+encodeURIComponent(code)+'&tab='+tab; a.target='_blank'; a.rel='noopener'; a.onclick=e=>e.stopPropagation(); return a; };
 function grSubView(d, p){
   // 상자를 먼저 돌려주고(화면에 붙은 뒤) 자료는 뒤에서 채운다 — await 로 돌려주면 붙기 전이라 isConnected 가 늘 거짓이었다
   const box=el('div','grSub');
@@ -8202,11 +8204,11 @@ function grExports(body, x, d, p){
   bars('품목(HS, 12개월 수출 가운데 비중)',E.sub12,true); bars('상대국(12개월 비중)',E.dest12,false);
   // 회사 표
   const co=x.companies||[];
-  body.appendChild(el('h4','grH','이 섹터 안 수출 추적 회사 '+co.length+'곳')); body.lastChild.appendChild(el('span',null,'수출 추적 탭의 회사별 통관(공장 시군구 × HS) — 신뢰도 A · B 먼저. 누르면 수출 추적'));
+  body.appendChild(el('h4','grH','이 섹터 안 수출 추적 회사 '+co.length+'곳')); body.lastChild.appendChild(el('span',null,'수출 추적 탭의 회사별 통관(공장 시군구 × HS) — 신뢰도 A · B 먼저. 누르면 수출 추적(새 탭)'));
   if(!co.length) body.appendChild(el('div','empty','이 섹터에는 통관 통로를 읽은 회사가 없다.'));
   else { S.grSt=S.grSt||{}; const st=S.grSt.exports=S.grSt.exports||{k:99,dir:'desc'}; const wrap=el('div'); body.appendChild(wrap);
     const cols=[
-      ['회사',r=>r.name,r=>{ const c=el('span'); c.appendChild(grLink(r.code,r.name,'exp')); c.appendChild(el('small',null,' '+r.code)); return c; },''],
+      ['회사',r=>r.name,r=>{ const c=el('span'); c.appendChild(grLinkNew(r.code,r.name,'exp')); c.appendChild(el('small',null,' '+r.code)); return c; },'누르면 그 회사 수출 추적 탭을 새 탭으로'],
       ['신뢰도',r=>({A:3,B:2,C:1})[r.grade]||0,r=>r.grade||'—','통관 ↔ 매출이 과거에 맞은 정도(A 가 가장 믿을 만함)'],
       ['이번 분기 통관',r=>r.partial,r=>grP(r.partial)+((r.p_months||[]).length?' ('+r.p_months.length+'달)':''),'나온 달의 전년 대비',r=>grT(r.partial)],
       ['3개월',r=>r.y3,r=>grP(r.y3),'최근 3개월 전년 대비',r=>grT(r.y3)],
