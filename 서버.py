@@ -11301,7 +11301,9 @@ def _tech_auto_loop():
 # 섹터별 매출 · 영업이익(상장사, 자회사 중복 제거) · 생산 · 가동률 · 수출 · 가격 · 시장 규모 · 시가총액 · 전망을 한 표로.
 # 계산은 산업.py → .cache/산업/_result.json. 재료는 산업_패널.py(회사 패널 · 연결 구조) · 산업_부문.py(섞인 회사의 부문) ·
 # 산업_통계.py(KOSIS · ECOS · 관세청) · 산업_외부자료.json(세계 시장 · 기관 전망, 출처 확인한 숫자만). 매일 07:40 재료부터 다시.
-IND_V = 2     # 2: 하위탭 자료(members_all · exports.q · backlog.rows) — 산업.py V 와 같이 올린다 (2026-10-08)
+IND_V = 3     # 2: 하위탭 자료(members_all · exports.q · backlog.rows) — 산업.py V 와 같이 올린다 (2026-10-08)
+              # 3: blog_rows(20섹터 잔고 줄 · 일감 고갈 경보) (2026-10-23)
+IND_ORDER5 = ("조선", "방산·항공우주", "전력기기", "건설", "기계")     # 산업_섹터.ORDER_DRIVEN 과 같다
 IND_DIR = os.path.join(CACHE_DIR, "산업")
 IND = {"running": False, "done": 0, "total": 0, "phase": "", "at": 0, "data": None}
 IND_LOCK = threading.Lock()
@@ -11374,7 +11376,8 @@ def industry_view(force=False):
         if k not in out:
             out[k] = v
     # 큰 칸(42분기 · 섹터 안 전 종목)은 하위탭 API 가 따로 준다 — 캐시 dict 를 직접 pop 하면 첫 호출 뒤 사라지므로(2026-10-08) 얕은 복사
-    out["sectors"] = [{k: v for k, v in s.items() if k not in ("quarters_all", "members_all")} for s in out.get("sectors") or []]
+    out["sectors"] = [dict({k: v for k, v in s.items() if k not in ("quarters_all", "members_all", "blog_rows")}, n_blog=len(s.get("blog_rows") or []))
+                      for s in out.get("sectors") or []]
     bt = _clock_bt()
     if bt:
         out["clock_bt"] = {"labels": {k: (v.get("h12") or {}).get("eq") for k, v in (bt.get("labels") or {}).items()}, "at": bt.get("at")}
@@ -11404,6 +11407,18 @@ def _ind_file(name, path):
 
 def _clock_bt():
     return _ind_file("clock_bt", os.path.join(IND_DIR, "clock_bt.json"))
+
+
+def _lag_bt_view():
+    """일감 고갈 경보 과거 성적(도구/일감고갈_백테스트.py → lag_bt.json) — 화면에 쓰는 칸만. 없으면 None."""
+    bt = _ind_file("lag_bt", os.path.join(IND_DIR, "lag_bt.json"))
+    if not bt or not bt.get("main"):
+        return None
+    m = bt["main"]
+    return {"at": bt.get("at"), "rule": bt.get("rule"),
+            **{k: m.get(k) for k in ("n", "firms", "n_band", "dates", "head", "head_boot", "verdict", "borderline", "boot_lo_range", "boot_b",
+                                     "vs_rest", "vs_rest_boot", "market", "cause", "cover", "group", "years")},
+            "panel_head": (bt.get("panel_def") or {}).get("head"), "notes": bt.get("notes") or []}
 
 
 def _ind_contract_counts(days=90):
@@ -11474,20 +11489,28 @@ def industry_sub(tab, sector):
         rules = rep.get("rules") or {}
         syn = _ind_file("syn_bt", os.path.join(CACHE_DIR, "시너지", "bt_report.json")) or {}
         out["bt"] = {"up": (rules.get("잔고 > 매출 +15%p") or {}).get("ex12m"), "dn": (rules.get("잔고 < 매출 −15%p") or {}).get("ex12m"),
-                     "stages": {k: v for k, v in (syn.get("stages") or {}).items()}}
+                     "stages": {k: v for k, v in (syn.get("stages") or {}).items()}, "lag": _lag_bt_view()}
         cnt = _ind_contract_counts()
         if s:
             b = dict(s.get("backlog") or {})
-            rows = []
-            for r in b.get("rows") or []:
-                rows.append(dict(r, filings90=cnt.get(r["code"], 0)))
-            b["rows"] = rows
+            src = s.get("blog_rows")
+            if src is None:                      # v2 결과(blog_rows 전) — 수주 5섹터 줄만 있다
+                src = b.get("rows") or []
+            b["rows"] = [dict(r, filings90=cnt.get(r["code"], 0)) for r in src]
             out.update(backlog=b, phase=s.get("phase"), ttm=s.get("ttm"), cap=s.get("cap"), ytd=s.get("ytd"), fc_main=s.get("fc_main"), desc=s.get("desc"),
-                       order_driven=sector in ("조선", "방산·항공우주", "전력기기", "건설", "기계"))
+                       order_driven=sector in IND_ORDER5)
         else:
             out["sectors"] = [{"key": x["key"], "phase": x.get("phase"), "backlog": {k: v for k, v in (x.get("backlog") or {}).items() if k != "rows"},
                                "ttm": x.get("ttm"), "filings90": sum(cnt.get(m["code"], 0) for m in x.get("members_all") or [])}
-                              for x in secs if x["key"] in ("조선", "방산·항공우주", "전력기기", "건설", "기계")]
+                              for x in secs if x["key"] in IND_ORDER5]
+            # 일감 고갈 경보 — 20섹터에서 잔고 − 매출 ≤ −15%p 인 회사(산업.blog_row · lag_cause, 원인은 잔고 감소 / 매출이 앞섬)
+            # blog_rows 가 없는 결과(v2 · 계산 전)면 None — 화면이 '경보 0곳'이라고 잘못 말하지 않게
+            has = any("blog_rows" in x for x in secs)
+            out["alerts"] = sorted([dict(r, sector=x["key"], order=x["key"] in IND_ORDER5, filings90=cnt.get(r["code"], 0))
+                                    for x in secs for r in x.get("blog_rows") or [] if r.get("cause")],
+                                   key=lambda r: r["gap"]) if has else None
+            out["n_rows"] = sum(1 for x in secs for r in x.get("blog_rows") or [] if r.get("gap") is not None) if has else None
+            out["n_blog"] = sum(len(x.get("blog_rows") or []) for x in secs) if has else None
         return out
     if tab == "exports":
         xr = _ind_file("exp_track", os.path.join(CACHE_DIR, "수출추적", "result.json")) or {}

@@ -7766,7 +7766,7 @@ function grDetail(s, d){
   const box=el('div','grDet'), T=s.ttm||{}, E=s.exports, K=s.kiet;
   // 0) 하위탭으로 — 이 섹터를 들고 간다
   const nav=el('div','grDetNav'); nav.appendChild(el('span',null,'이 섹터로 더 보기'));
-  GR_TABS.slice(1).forEach(([k,t])=>{ if(k==='orders'&&!GR_ORDER_SECS.includes(s.key)) return; if(k==='exports'&&!E) return;
+  GR_TABS.slice(1).forEach(([k,t])=>{ if(k==='orders'&&!GR_ORDER_SECS.includes(s.key)&&!s.n_blog) return; if(k==='exports'&&!E) return;     // 수주 섹터 밖도 잔고를 적는 회사가 있으면(일감 고갈 경보)
     const b=el('button','ghost',t+' →'); b.onclick=e=>{ e.stopPropagation(); S.grSector=s.key; lsSet('grSector',s.key); S.grTab=k; lsSet('grTab',k); jump('grow'); }; nav.appendChild(b); });
   box.appendChild(nav);
   // 1) 시장 규모 카드
@@ -7910,7 +7910,7 @@ function grTabBar(d, p){
   GR_TABS.forEach(([k,t])=>{ const b=el('button',k===S.grTab?'on':'',t); b.onclick=()=>{ S.grTab=k; lsSet('grTab',k); viewGrowth(p); }; sg.appendChild(b); });
   bar.appendChild(sg);
   const hint={sum:'20섹터 요약 · 업황 시계',stocks:'섹터 안에서 누가 섹터보다 빨리 크고 누가 처지나 — 주가는 앞섰나',clock:'업황 시계 라벨대로 샀다면 과거 성적은',
-    orders:'수주 5섹터 — 일감이 몇 년치, 새 계약이 매출보다 빨리 느나',exports:'통관으로 아직 안 나온 이번 분기 섹터 매출 방향'}[S.grTab];
+    orders:'수주 5섹터 — 일감이 몇 년치, 새 계약이 매출보다 빨리 느나 · 20섹터 일감 고갈 경보',exports:'통관으로 아직 안 나온 이번 분기 섹터 매출 방향'}[S.grTab];
   bar.appendChild(el('span','grTabHint',hint||''));
   return bar;
 }
@@ -8112,7 +8112,68 @@ function grClockBt(body, x, d, p){
     const w4=el('div','grWrap'); w4.appendChild(ts); body.appendChild(w4); }
   body.appendChild(el('div','finnote',(bt.notes||[]).join(' · ')));
 }
-// ③ 일감 — 수주 5섹터의 잔고 · 잔고 증가 vs 매출 증가 · 회사별
+// ③ 일감 — 수주 5섹터의 잔고 · 잔고 증가 vs 매출 증가 · 회사별, 그리고 20섹터 일감 고갈 경보(2026-10-23)
+// 일감 고갈 = 잔고 1년 증가율 − 매출(잔고 시점 분기까지 4분기, 같은 구조) 증가율 ≤ −15%p — 산업.blog_row · LAG_GAP. 원인(잔고 감소 / 매출이 앞섬)은 산업.lag_cause.
+// 과거 성적은 도구/일감고갈_백테스트.py → .cache/산업/lag_bt.json → x.bt.lag(같은 함수로 과거 줄을 다시 만들어 잰 것). 화면은 그리기만 한다.
+// 성적 파일의 숫자는 '같이 간 회사 − 고갈 회사'(+ = 고갈 회사가 뒤처진 폭). 화면의 괄호 · 기간 숫자는 위 '과거 성적' 상자와 같은 방향
+// (고갈 회사 쪽, − 가 뒤처짐)으로 뒤집어 쓰고, 크기는 'x%p 뒤처짐 / 앞섬' 말로 쓴다.
+const grLagN=v=>v==null||!isFinite(v)?'—':(v>=0?'+':'−')+Math.abs(v).toFixed(1);
+const grLagCi=t=>t&&t.lo!=null&&t.hi!=null?' [90% '+grLagN(-t.hi)+' ~ '+grLagN(-t.lo)+']':'';
+const grLagZero=t=>!!(t&&t.lo!=null&&t.hi!=null&&t.lo<=0&&t.hi>=0);
+const grLagLine=t=>!t||t.mean==null?'—':Math.abs(t.mean).toFixed(1)+'%p '+(t.mean>=0?'뒤처짐':'앞섬')+grLagCi(t)+(grLagZero(t)?' · 0과 구별 안 됨':'');
+const grYears=v=>v==null?'—':v<0.1?'0.1년 미만':v.toFixed(1)+'년';
+const grSegTxt=s=>s?(/부문$/.test(s)?s:s+' 부문'):'';
+// 잔고 표 단위 · 범위 오류가 의심되는 줄(몇 년치 10년↑ 또는 1년 변화 ±300%↑) — 표시만, 계산은 그대로
+const grBlogOdd=r=>(r.years!=null&&r.years>10)||(r.yoy!=null&&Math.abs(r.yoy)>=300);
+const grBlogWarn=(c,r)=>{ if(!grBlogOdd(r)) return; const i=el('small','neg',' ⚠ 확인 필요'); i.title='잔고가 매출의 '+grYears(r.years)+'치 · 1년 변화 '+grP(r.yoy)+' — 보고서 단위(원 · 천원 · 억원)나 잔고 범위(총액 · 잔액)를 원문에서 확인하라'; i.style.cursor='help'; c.appendChild(i); };
+function grLagEv(L){
+  const ev=el('div','grEvBox'); ev.appendChild(el('b',null,'일감 고갈의 과거 성적 — 이 표와 같은 규칙, 같은 섹터 대비 12개월'));
+  if(!L){ ev.appendChild(el('small',null,'아직 안 쟀다 — 메인 PC 에서 python 도구/일감고갈_백테스트.py')); return ev; }
+  if(!L.head){ ev.appendChild(el('small',null,'잰 공시 분기가 6개가 안 돼 성적을 내지 않았다 → '+(L.verdict||'약한 근거')+' · 잰 날 '+(L.at||''))); return ev; }
+  const h=L.head, bb=L.head_boot||[], c=L.cause||{}, cv=L.cover||{};
+  const li=(cls,t,s)=>{ const r=el('div','lbr '+cls); r.appendChild(el('b',null,t)); r.appendChild(el('span',null,s)); ev.appendChild(r); };
+  li(L.verdict==='검증 통과'?'neg':'nu','잔고와 매출이 같이 간 회사보다 '+Math.abs(h.mean).toFixed(1)+'%p '+(h.mean>=0?'뒤처졌다':'앞섰다')+' → '+(L.verdict||'—')+(L.borderline?'(경계선)':''),
+    '공시 분기 '+h.n_q+'개 중 '+h.pos+'개에서 뒤처짐'+grLagCi(h)+
+    (h.early!=null&&h.q0&&h.q0<'2020'?' · '+h.q0.slice(0,4)+'~2019 '+grLagN(-h.early):'')+(h.late!=null?' · 2020~ '+grLagN(-h.late):'')+
+    (bb.length>1?' · 같은 회사가 여러 번 든 것을 감안한 구간 '+grLagN(-bb[1])+' ~ '+grLagN(-bb[0])+(grLagZero({lo:bb[0],hi:bb[1]})?'(0 을 걸친다)':''):''));
+  li(grLagZero(c['잔고 감소'])||!c['잔고 감소']?'nu':'neg','원인이 잔고 감소 — '+grLagLine(c['잔고 감소']),'매출이 앞질러 생긴 간극(잔고는 늘었다) '+grLagLine(c['매출이 앞섬']));
+  li(grLagZero(cv['1년치 아래'])||!cv['1년치 아래']?'nu':'neg','잔고가 매출 1년치 아래 — '+grLagLine(cv['1년치 아래']),'1년치 이상 쌓인 회사 '+grLagLine(cv['1년치 이상']));
+  const vr=L.vs_rest, ph=L.panel_head, mk=L.market;
+  ev.appendChild(el('small',null,'판정 — 같은 회사 반복을 감안한 구간이 모두 뒤처짐 쪽이고 두 기간 모두 뒤처지면 \'검증 통과\', 아니면 \'약한 근거\'(규칙은 돌리기 전에 정했다). '+
+    '분기마다 (같이 간 회사 중앙값 − 고갈 회사 중앙값)의 평균, 괄호 · 기간 숫자는 고갈 회사 쪽(− 면 뒤처짐, 위 상자와 같은 방향). 섹터 중립 = 자기 12개월 수익률 − 같은 섹터 다른 회사 중앙값. '+
+    (vr?'나머지 전부와 견주면 '+grLagLine(vr)+'. ':'')+(mk?'시장 대비로는 '+grLagLine(mk)+'. ':'')+(ph?'분기 변화 탭 정의(회사 전체 잔고 · 매출 · 2016년부터)로는 '+grLagLine(ph)+'. ':'')+
+    '원인 · 몇 년치는 나눠 본 결과라 참고. '+(L.notes||[]).join(' · ')+' · '+(L.n||0).toLocaleString('ko-KR')+'줄 · '+(L.firms||0)+'곳 · 잰 날 '+(L.at||'')));
+  return ev;
+}
+const grLagChip=r=>r.cause?el('span','grPh '+(r.cause==='잔고 감소'?'neg':'flat'),r.cause):'—';
+// 전체 모드 — 20섹터 일감 고갈 경보 목록
+function grLagList(body, x){
+  const al=x.alerts; if(al==null) return;          // 잔고 줄(blog_rows)이 아직 없는 결과
+  body.appendChild(el('h4','grH','일감 고갈 경보 — 20섹터 '+al.length+'곳'));
+  body.lastChild.appendChild(el('span',null,'잔고 1년 증가율이 매출(잔고 시점까지 4분기) 증가율보다 15%p 이상 낮은 회사 — 수주잔고를 적는 '+(x.n_blog||0)+'곳 가운데 잔고 − 매출을 잴 수 있는 '+(x.n_rows||0)+'곳에서. 누르면 그 회사 분기 변화를 새 탭으로'));
+  body.appendChild(grLagEv((x.bt||{}).lag));
+  if(!al.length){ body.appendChild(el('div','empty','지금 경보에 든 회사가 없다.')); return; }
+  S.grSt=S.grSt||{}; const st=S.grSt.lag=S.grSt.lag||{k:5,dir:'asc'};
+  const wrap=el('div'); body.appendChild(wrap);
+  const cols=[
+    ['회사',r=>r.name,r=>{ const c=el('span'); c.appendChild(grLink(r.code,r.name,'qtr')); c.appendChild(el('small',null,' '+r.code+' · '+(r.at||'')+(r.seg?' · '+grSegTxt(r.seg):''))); grBlogWarn(c,r); return c; },'누르면 그 회사 분기 변화(수주 → 매출 파이프라인)를 새 탭으로'],
+    ['섹터',r=>r.sector,r=>r.sector,'수주 5섹터 = 조선 · 방산·항공우주 · 전력기기 · 건설 · 기계 — 나머지는 수주잔고를 적는 회사만'],
+    ['원인',r=>r.cause==='잔고 감소'?1:0,grLagChip,'잔고 감소 = 잔고가 1년 전보다 줄었다 · 매출이 앞섬 = 잔고는 늘었는데 매출이 15%p 넘게 더 빨랐다(나눠 본 성적은 위 상자)'],
+    ['잔고 1년',r=>r.yoy,r=>grP(r.yoy),'1년 전 같은 분기 말 대비(같은 방식으로 읽은 잔고끼리)',r=>grT(r.yoy)],
+    ['매출 4분기',r=>r.rev_g,r=>grP(r.rev_g),'잔고 시점까지 4분기 · 같은 구조 전년 대비',r=>grT(r.rev_g)],
+    ['잔고 − 매출',r=>r.gap,r=>grPp(r.gap),'%p',()=> 'neg'],
+    ['몇 년치',r=>r.years,r=>grYears(r.years),'잔고 ÷ 잔고 시점까지 4분기 매출 — 1년치 위 · 아래로 나눈 성적은 위 상자(참고)'],
+    ['90일 계약 공시',r=>r.filings90,r=>String(r.filings90||0),'최근 90일 단일판매ㆍ공급계약체결 건수(금액 없음)'],
+    ['1년 주가',r=>r.ret1y,r=>grP(r.ret1y,0),'',r=>grT(r.ret1y)],
+    ['시총',r=>r.adj,r=>grJo(r.adj),'자기 몫 시총'],
+  ];
+  const redraw=()=>{ wrap.innerHTML=''; wrap.appendChild(grTable(al,cols,st,redraw,'grOrd')); };
+  redraw();
+  const nv=al.filter(r=>r.verified===false).length;
+  body.appendChild(el('div','finnote','매도 신호가 아니다 — 같은 섹터 안에서 다음 1년 뒤처지기 쉬웠던 무리를 먼저 보여 주는 거름망이고, 그 과거 성적은 위 판정 그대로다(원인 · 몇 년치로 나눈 성적은 위 상자, 참고). '+
+    (nv?'경보 '+al.length+'곳 가운데 '+nv+'곳은 잔고 합계 검산이 안 된 값이다(검산된 값들과 5배 넘게 어긋나는 값은 이미 뺐다). ':'')+
+    '잔고 표는 회사마다 적는 범위가 달라 기준 하나가 바뀌어도 크게 움직인다 — 분기 변화 탭에서 원문을 확인하라. 주가는 네이버 자료 · 개인 열람용.'));
+}
 function grOrders(body, x, d, p){
   const bt=x.bt||{}, up=bt.up, dn=bt.dn, stg=bt.stages||{};
   const evbox=()=>{ const ev=el('div','grEvBox'); ev.appendChild(el('b',null,'과거 성적(회사 단위, 분기 변화 · 시너지 백테스트)'));
@@ -8130,35 +8191,44 @@ function grOrders(body, x, d, p){
       td(grJo(b.value)); td(b.years!=null?b.years+'년':'—'); td(grP(b.yoy),grT(b.yoy)); td(grP(T.rev_g),grT(T.rev_g)); td(gap==null?'—':grPp(gap),gap==null?'':gap>=15?'pos':gap<=-15?'neg':''); td(String(s.filings90||0)); td(String(b.n||0)); t.appendChild(tr); });
     const w=el('div','grWrap'); w.appendChild(t); body.appendChild(w); body.appendChild(evbox());
     body.appendChild(el('p','grAsOf','잔고 − 매출 = 잔고 1년 증가율 − 최근 4분기 매출 증가율(%p). +15%p 넘으면 받은 일감이 매출로 아직 다 안 넘어온 것, −15%p 아래면 매출은 늘었는데 새 일감이 안 쌓이는 것. 계약 공시 = 최근 90일 단일판매ㆍ공급계약체결(거래소 목록, 기재정정 제외) 건수.'));
+    grLagList(body, x);
     return;
   }
   body.appendChild(grSecHead(x, d));
-  if(!x.order_driven){ body.appendChild(el('div','empty','이 섹터는 수주로 매출이 정해지지 않는다 — \'수출 먼저\'를 보라.')); return; }
-  const B=x.backlog||{}, T=x.ttm||{};
-  if(!B.n){ body.appendChild(el('div','empty','이 섹터는 잔고를 적은 보고서가 없다.')); return; }
-  const gap=B.yoy!=null&&T.rev_g!=null?B.yoy-T.rev_g:null;
-  const cards=el('div','grCards'); const card=(em,b,sm)=>{ const c=el('div','grCard'); c.appendChild(el('em',null,em)); c.appendChild(el('b',null,b)); if(sm) c.appendChild(el('small',null,sm)); cards.appendChild(c); };
-  card('수주잔고(상장사 '+B.n+'곳)',grJo(B.value),'분기 말 잔고 합 · 상장 자회사 중복 뺌'); card('몇 년치 일감',B.years!=null?B.years+'년':'—','잔고 ÷ 최근 4분기 매출');
-  card('잔고 1년 변화',grP(B.yoy),'전년 점이 있는 '+(B.n_b||0)+'곳끼리 · 매출 4분기 '+grP(T.rev_g)); card('잔고 − 매출',gap==null?'—':grPp(gap),gap==null?'':gap>=15?'받은 일감이 매출로 아직 다 안 넘어왔다':gap<=-15?'매출은 늘었는데 새 일감이 덜 쌓인다':'일감과 매출이 같이 간다');
-  body.appendChild(cards); body.appendChild(evbox());
+  const B=x.backlog||{}, T=x.ttm||{}, rows=B.rows||[];
+  if(!rows.length){ body.appendChild(el('div','empty',x.order_driven?'이 섹터는 잔고를 적은 보고서가 없다.':'이 섹터는 수주로 매출이 정해지지 않고, 수주잔고를 적는 회사도 없다 — \'수출 먼저\'를 보라.')); return; }
+  if(x.order_driven&&B.n){
+    const gap=B.yoy!=null&&T.rev_g!=null?B.yoy-T.rev_g:null;
+    const cards=el('div','grCards'); const card=(em,b,sm)=>{ const c=el('div','grCard'); c.appendChild(el('em',null,em)); c.appendChild(el('b',null,b)); if(sm) c.appendChild(el('small',null,sm)); cards.appendChild(c); };
+    card('수주잔고(상장사 '+B.n+'곳)',grJo(B.value),'분기 말 잔고 합 · 상장 자회사 중복 뺌'); card('몇 년치 일감',grYears(B.years),'잔고 ÷ 잔고 시점까지 4분기 매출');
+    card('잔고 1년 변화',grP(B.yoy),'전년 점이 있는 '+(B.n_b||0)+'곳끼리 · 매출 4분기 '+grP(T.rev_g)); card('잔고 − 매출',gap==null?'—':grPp(gap),gap==null?'':gap>=15?'받은 일감이 매출로 아직 다 안 넘어왔다':gap<=-15?'매출은 늘었는데 새 일감이 덜 쌓인다':'일감과 매출이 같이 간다');
+    body.appendChild(cards); body.appendChild(evbox());
+  } else {
+    body.appendChild(el('h4','grH','이 섹터에서 수주잔고를 적는 회사 '+rows.length+'곳'));
+    body.lastChild.appendChild(el('span',null,'수주로 매출이 정해지는 섹터가 아니라 섹터 합 · 몇 년치는 내지 않는다. 회사마다 잔고 − 매출과 일감 고갈 경보만 본다'));
+  }
+  body.appendChild(grLagEv(bt.lag));
   S.grSt=S.grSt||{}; const st=S.grSt.orders=S.grSt.orders||{k:1,dir:'desc'};
   const wrap=el('div'); body.appendChild(wrap);
   const zone=r=>r.gap==null?null:r.gap>=15?'매출이 따라올 여지':r.gap<=-15?'둔화가 먼저':'같이 감';
   const cols=[
-    ['회사',r=>r.name,r=>{ const c=el('span'); c.appendChild(grLink(r.code,r.name,'qtr')); c.appendChild(el('small',null,' '+r.code+' · '+(r.at||'')+(r.whole?' · 회사 전체 잔고 ÷ 회사 전체 매출':r.seg?' · '+r.seg+' 부문':''))); if(r.whole){ const i=el('small',null,' ⓘ'); i.title='부문 회사 — 보고서 잔고가 회사 전체 값이라 년수 · 잔고 − 매출도 회사 전체 매출로 쟀다(섹터에는 '+r.seg+' 부문만 들어간다)'; i.style.cursor='help'; c.appendChild(i); } return c; },'누르면 그 회사 분기 변화(수주 → 매출 파이프라인)를 새 탭으로'],
+    ['회사',r=>r.name,r=>{ const c=el('span'); c.appendChild(grLink(r.code,r.name,'qtr')); c.appendChild(el('small',null,' '+r.code+' · '+(r.at||'')+(r.whole?' · 회사 전체 잔고 ÷ 회사 전체 매출':r.seg?' · '+grSegTxt(r.seg):''))); grBlogWarn(c,r); if(r.whole){ const i=el('small',null,' ⓘ'); i.title='부문 회사 — 보고서 잔고가 회사 전체 값이라 년수 · 잔고 − 매출도 회사 전체 매출로 쟀다(섹터에는 '+r.seg+' 부문만 들어간다)'; i.style.cursor='help'; c.appendChild(i); } return c; },'누르면 그 회사 분기 변화(수주 → 매출 파이프라인)를 새 탭으로'],
     ['잔고',r=>r.value,r=>grJo(r.value),'분기 말 수주잔고'],
-    ['몇 년치',r=>r.years,r=>r.years!=null?r.years+'년':'—','잔고 ÷ 최근 4분기 매출'],
-    ['잔고 1년',r=>r.yoy,r=>grP(r.yoy),'1년 전 같은 분기 말 대비',r=>grT(r.yoy)],
-    ['매출 4분기',r=>r.rev_g,r=>grP(r.rev_g),'같은 구조 전년 대비',r=>grT(r.rev_g)],
+    ['몇 년치',r=>r.years,r=>grYears(r.years),'잔고 ÷ 잔고 시점까지 4분기 매출'],
+    ['잔고 1년',r=>r.yoy,r=>grP(r.yoy),'1년 전 같은 분기 말 대비(같은 방식으로 읽은 잔고끼리)',r=>grT(r.yoy)],
+    ['매출 4분기',r=>r.rev_g,r=>grP(r.rev_g),'잔고 시점까지 4분기 · 같은 구조 전년 대비',r=>grT(r.rev_g)],
     ['잔고 − 매출',r=>r.gap,r=>r.gap==null?'—':grPp(r.gap),'%p',r=>r.gap==null?'':r.gap>=15?'pos':r.gap<=-15?'neg':''],
-    ['판정',r=>({'매출이 따라올 여지':2,'같이 감':1,'둔화가 먼저':0})[zone(r)],r=>{ const z=zone(r); return z?el('span','grPh '+(z==='매출이 따라올 여지'?'pos':z==='둔화가 먼저'?'neg':'flat'),z):'—'; },'±15%p 기준 — 위 과거 성적'],
+    ['판정',r=>({'매출이 따라올 여지':2,'같이 감':1,'둔화가 먼저':0})[zone(r)],r=>{ const z=zone(r); if(!z) return '—';
+      if(z==='둔화가 먼저'&&r.cause) return el('span','grPh '+(r.cause==='잔고 감소'?'neg':'flat'),'일감 고갈 · '+r.cause);
+      return el('span','grPh '+(z==='매출이 따라올 여지'&&x.order_driven?'pos':z==='둔화가 먼저'?'neg':'flat'),z); },
+      x.order_driven?'±15%p 기준 — 위 과거 성적. −15%p 아래 = 일감 고갈(원인: 잔고 감소 / 매출이 앞섬)':'−15%p 아래 = 일감 고갈(위 과거 성적). 수주 섹터가 아니라 +15%p 쪽 성적은 따로 보이지 않는다'],
     ['90일 계약 공시',r=>r.filings90,r=>String(r.filings90||0),'최근 90일 단일판매ㆍ공급계약체결 건수(금액 없음)'],
     ['1년 주가',r=>r.ret1y,r=>grP(r.ret1y,0),'',r=>grT(r.ret1y)],
     ['시총',r=>r.adj,r=>grJo(r.adj),'자기 몫 시총'],
   ];
-  const redraw=()=>{ wrap.innerHTML=''; wrap.appendChild(grTable(B.rows||[],cols,st,redraw,'grOrd')); };
+  const redraw=()=>{ wrap.innerHTML=''; wrap.appendChild(grTable(rows,cols,st,redraw,'grOrd')); };
   redraw();
-  body.appendChild(el('div','finnote','잔고는 회사마다 적는 범위가 달라(수주 총액 · 계약 잔액 · 부문별) 섹터 합이 한 회사 기준 변경에 흔들린다. 검산이 맞은 값만 썼다. 계약 공시 금액은 원문이 필요해 건수만 센다(둘째 판). 주가는 네이버 자료 · 개인 열람용.'));
+  body.appendChild(el('div','finnote','잔고는 회사마다 적는 범위가 달라(수주 총액 · 계약 잔액 · 부문별) 섹터 합이 한 회사 기준 변경에 흔들린다. 검산(합계 일치)이 안 된 값도 쓰되 검산된 값들 중앙값과 5배 넘게 어긋나면 빼고, 읽는 방식이 바뀐 해는 1년 변화를 내지 않는다(수주 탭과 같은 거름). 계약 공시 금액은 원문이 필요해 건수만 센다(둘째 판). 주가는 네이버 자료 · 개인 열람용.'));
 }
 // ④ 수출 먼저 — 통관(관세청)으로 아직 공시 안 된 이번 분기 섹터 매출 방향
 function grExports(body, x, d, p){

@@ -32,7 +32,10 @@ CACHE = os.path.join(BASE, ".cache")
 DIR = os.path.join(CACHE, "산업")
 OUT = os.path.join(DIR, "_result.json")
 EXT_PATH = os.path.join(BASE, "산업_외부자료.json")
-V = 2          # 2: 하위탭 — members_all(섹터 안 전 종목 업황) · exports.q/fit(수출 분기) · backlog.rows (2026-10-08)
+V = 3          # 2: 하위탭 — members_all(섹터 안 전 종목 업황) · exports.q/fit(수출 분기) · backlog.rows (2026-10-08)
+               # 3: blog_rows — 잔고를 적는 회사 줄을 20섹터 모두(일감 고갈 경보, blog_row 하나로 화면 · 백테스트가 같은 규칙) (2026-10-23)
+LAG_GAP = -15.0   # 일감 고갈 — 잔고 1년 증가율 − 매출(4분기 · 같은 구조) 증가율 ≤ −15%p. 일감 하위탭 '둔화가 먼저'와 같은 문턱(새로 고르지 않았다)
+LAG_LOG = os.path.join(DIR, "lag_log.jsonl")
 FIRST_Y = 2015
 
 
@@ -571,7 +574,7 @@ def _phase(qrows):
 
 
 # ---------------------------------------------------------------- 섹터 하나
-def _sector(key, desc, P, mem, caps, univ, ST, EXT, idx_stamp, blog, latest_q):
+def _sector(key, desc, P, mem, caps, univ, ST, EXT, idx_stamp, blog, latest_q, bmeta=None):
     codes = sorted(mem.get(key) or [])
     stc = SEC.STATS.get(key, {})
     notes = []
@@ -892,56 +895,34 @@ def _sector(key, desc, P, mem, caps, univ, ST, EXT, idx_stamp, blog, latest_q):
                 "rev_g": _r1(_yoy(re_, ra)), "op_g": _r1(_yoy(oe, oa)) if oa > 0 else None, "year": y_now,
                 "names": [m["name"] for m in cc[:6]]}
 
-    # 4) 수주잔고(수주로 매출이 정해지는 섹터)
+    # 4) 수주잔고 — 회사 줄(blog_rows)은 잔고를 적는 모든 회사(20섹터 · 일감 고갈 경보), 섹터 합(backlog)은 수주로 매출이 정해지는 섹터만.
+    # 줄 하나의 규칙은 blog_row 하나 — 도구/일감고갈_백테스트.py 가 과거 성적을 같은 함수로 잰다.
     backlog = None
-    if key in SEC.ORDER_DRIVEN:
-        tot = tot_b = tot_w = rev_cov = 0.0
-        n = n_b = 0
-        blog_rows = []
-        for m in mem_rows:
-            c = m["code"]
-            pts = blog.get(c) or {}
-            if not pts or not m["rev_ttm"]:
-                continue
-            st = max(pts)
-            if st < latest_q[:4] + "-01":
-                continue
-            v = pts[st]
-            v_b = pts.get(str(int(st[:4]) - 1) + st[4:])
-            for ch in P.kids(c, int(latest_q[:4])):
-                cpts = blog.get(ch) or {}
-                if st in cpts:
-                    v -= cpts[st]
-                    if v_b is not None and (str(int(st[:4]) - 1) + st[4:]) in cpts:
-                        v_b -= cpts[str(int(st[:4]) - 1) + st[4:]]
-            if v <= 0:
-                continue
-            tot += v
-            n += 1
-            if v_b and v_b > 0:
-                tot_b += v_b
-                tot_w += v            # 섹터 1년 변화는 전년 점이 있는 회사끼리(같은 표본) — 안 그러면 전년 점이 없는 큰 회사가 증가율을 부풀린다
-                n_b += 1
-            # 부문 회사 가운데 잔고가 회사 전체 값인 곳(SEC.BACKLOG_WHOLE, 현대로템)은 분모 · 기준도 회사 전체 매출로 — 부문 매출로 나누면 년수 · 차이가 부푼다.
-            # 삼성물산처럼 잔고 표가 부문(건설)만의 값이면 부문 매출 그대로.
-            whole = bool(m["seg"]) and c in SEC.BACKLOG_WHOLE
-            if whole:
-                rc = sum(((P.per(c, q) or {}).get("rev") or 0) for q in t4)
-                rcb = sum(((P.per(c, q) or {}).get("rev") or 0) for q in b4)
-                rev_c, rev_gc = (rc or None), (_r1(_yoy(rc, rcb)) if rc and rcb else None)
-            else:
-                rev_c, rev_gc = m["rev_ttm"], m["rev_g"]
-            if rev_c:
-                rev_cov += rev_c
-            b_yoy = _r1(_yoy(v, v_b)) if v_b and v_b > 0 else None
-            blog_rows.append({"code": c, "name": m["name"], "seg": m["seg"], "whole": whole, "value": v, "at": st, "yoy": b_yoy,
-                              "years": _r1(v / rev_c, 1) if rev_c else None, "rev_g": rev_gc,
-                              "gap": _r1(b_yoy - rev_gc) if b_yoy is not None and rev_gc is not None else None,
-                              "ret1y": m["ret1y"], "adj": m["adj"]})
-        if n:
-            backlog = {"value": tot, "n": n, "years": _r1(tot / rev_cov, 1) if rev_cov else None,
-                       "yoy": _r1(_yoy(tot_w, tot_b)) if tot_b else None, "n_b": n_b,
-                       "rows": sorted(blog_rows, key=lambda r: -(r["value"] or 0))}
+    blog_rows = []
+    for m in mem_rows:
+        c = m["code"]
+        pts = blog.get(c) or {}
+        if not pts or not m["rev_ttm"]:
+            continue
+        st = max(pts)
+        if st < latest_q[:4] + "-01":          # 올해 잔고가 없으면(낡은 보고서) 뺀다
+            continue
+        r = blog_row(P, blog, c, key, st, bmeta)
+        if not r:
+            continue
+        r.update(code=c, name=m["name"], seg=m["seg"], ret1y=m["ret1y"], adj=m["adj"])
+        r["cause"] = lag_cause(r)              # 일감 고갈 경보면 '잔고 감소' · '매출이 앞섬', 아니면 None
+        blog_rows.append(r)
+    blog_rows.sort(key=lambda r: -(r["value"] or 0))
+    if key in SEC.ORDER_DRIVEN and blog_rows:
+        tot = sum(r["value"] for r in blog_rows)
+        # 섹터 1년 변화는 전년 점이 있는 회사끼리(같은 표본) — 안 그러면 전년 점이 없는 큰 회사가 증가율을 부풀린다
+        tot_w = sum(r["value"] for r in blog_rows if r["value_b"])
+        tot_b = sum(r["value_b"] for r in blog_rows if r["value_b"])
+        rev_cov = sum(r["rev4"] for r in blog_rows if r["rev4"])
+        backlog = {"value": tot, "n": len(blog_rows), "years": _r1(tot / rev_cov, 1) if rev_cov else None,
+                   "yoy": _r1(_yoy(tot_w, tot_b)) if tot_b else None, "n_b": sum(1 for r in blog_rows if r["value_b"]),
+                   "rows": blog_rows}
 
     # 5) 외부 자료(시장 규모 · 전망 · 동인)
     ex_s = ((EXT or {}).get("sectors") or {}).get(key) or {}
@@ -1005,15 +986,46 @@ def _sector(key, desc, P, mem, caps, univ, ST, EXT, idx_stamp, blog, latest_q):
             "monthly": {"prod": {k: v for k, v in (prod_series or {}).items() if k >= "2019"},
                         "exp": {k: v for k, v in exp_series.items() if k >= "2019"},
                         "xp": {k: v for k, v in (xp_series or {}).items() if k >= "2019"}},
-            "cap": cap, "val": val, "members": top, "members_all": members_all, "n_members_cap": len(mem_rows), "cons": cons, "backlog": backlog,
+            "cap": cap, "val": val, "members": top, "members_all": members_all, "n_members_cap": len(mem_rows), "cons": cons, "backlog": backlog, "blog_rows": blog_rows,
             "world_now": world_now, "world_main": main, "fc_main": fc_main,
             "world": [_gb(i) for i in ex_s.get("world") or []], "korea": [_gb(i) for i in ex_s.get("korea") or []], "leaders": ex_s.get("leaders") or [],
             "definition": ex_s.get("definition"), "drivers": ex_s.get("drivers"), "watch": ex_s.get("watch") or [],
             "kiet": kiet, "forecast": fc, "notes": notes + SECTOR_NOTES.get(key, [])}
 
 
-def _backlog_points(index=None):
-    """{code: {'YYYY-MM': 잔고(원)}} — .cache/수주 의 접수번호를 색인으로 시점에 잇는다.
+BLOG_WIN = 16     # 수주.company_series 의 max_reports — 이상값은 그 점까지(접수 순) 최근 16개 잔고 점으로 판정한다
+
+
+def _blog_pick(items):
+    """[(시점, 접수번호, 수주 캐시 값)] → {시점: (잔고, 읽은 방식, 검산 일치, 접수번호)} — 수주.company_series 와 같은 거름(2026-10-23):
+    검산이 안 된 값이 검산된 값들 중앙값과 5배 넘게 어긋나면 뺀다(수주._drop_outliers — '문장'으로 읽은 값은 남긴다).
+    중앙값은 그 점까지(접수 순) 최근 BLOG_WIN 개 점의 검산된 값 — 수주 탭의 창과 같고, 뒤에 나온 값을 보지 않는다(백테스트에 미래가 안 섞이게).
+    예전 단위 오류 하나가 중앙값을 끌어 최근 값을 다 지우던 일(태영건설 · HJ중공업)도 막는다. 검산된 값이 3개 안 되면 거르지 않는다.
+    같은 시점에 값이 둘 이상이면 먼저 낸 보고서(접수번호가 작은 것) — 그날 알 수 있던 값."""
+    pts, seq = {}, []
+    for st, rc, h in sorted(items, key=lambda x: x[1]):
+        if st not in pts:
+            pts[st] = (h["value"], h.get("method") or "", bool(h.get("verified")), rc)
+            seq.append(st)
+    keep = {}
+    for i, st in enumerate(seq):
+        v = pts[st]
+        if v[2] or v[1] == "문장":
+            keep[st] = v
+            continue
+        good = sorted(pts[s][0] for s in seq[max(0, i - BLOG_WIN + 1): i + 1] if pts[s][2])
+        if len(good) < 3:
+            keep[st] = v
+            continue
+        med = good[len(good) // 2]
+        if med > 0 and 0.2 <= v[0] / med <= 5:
+            keep[st] = v
+    return keep
+
+
+def _backlog_points(index=None, meta=None):
+    """{code: {'YYYY-MM': 잔고(원)}} — .cache/수주 의 접수번호를 색인으로 시점에 잇는다(거름은 _blog_pick).
+    meta 에 dict 를 넘기면 {code: {시점: (읽은 방식, 검산 일치, 접수번호)}} 를 채운다 — blog_row 가 같은 방식끼리만 1년 변화를 낸다.
     index = 서버가 이미 가진 색인(dict). 없으면 .cache/색인.json(133MB)을 읽는데, 32비트 파이썬 서버 안에서는 그것을 한 번 더 올리다
     MemoryError 가 나서 잔고가 전부 비던 문제(2026-10-08)가 있었다 — 서버는 꼭 넘긴다. 못 읽으면 ({}, 사유)."""
     ix = index if isinstance(index, dict) and index.get("companies") else None
@@ -1033,13 +1045,162 @@ def _backlog_points(index=None):
         if not f.endswith(".json"):
             continue
         js = _load(os.path.join(d, f)) or {}
-        pts = {}
-        for rc, v in js.items():
-            if isinstance(v, dict) and v.get("value") and stamp.get(rc):
-                pts[stamp[rc]] = v["value"]
+        pts = _blog_pick([(stamp[rc], rc, v) for rc, v in js.items() if isinstance(v, dict) and v.get("value") and stamp.get(rc)])
         if pts:
-            out[f[:-5]] = pts
+            out[f[:-5]] = {k: v[0] for k, v in pts.items()}
+            if meta is not None:
+                meta[f[:-5]] = {k: v[1:] for k, v in pts.items()}
     return out, None
+
+
+def _kids_at(P, c, y):
+    """y 해 연결 상장 자회사 — 그 해 연결 목록이 아직 없으면(새해 첫 분기 보고서가 먼저 나온 때) 가장 가까운 앞 해 목록."""
+    ed = getattr(P, "edges", None)
+    if ed and str(y) not in ed:
+        ys = [int(k) for k in ed if k.isdigit() and int(k) <= y]
+        if ys:
+            y = max(ys)
+    return P.kids(c, y)
+
+
+def _kset(P, c, y):
+    """y 해 연결 목록이 있으면 그 자회사들, 없으면 빈 집합(앞 해로 메우지 않는다)."""
+    ed = getattr(P, "edges", None)
+    return set(P.kids(c, y)) if ed is None or str(y) in ed else set()
+
+
+def _kids_stamp(P, c, st):
+    """잔고 시점 st 에 연결이던 상장 자회사, 그리고 그 시점 연결인지 모르는 자회사.
+    edges[Y] = Y−1 말과 Y 말 모두 연결(산업_패널.build_edges). 그래서
+      12월 말 잔고 = edges[Y] ∪ edges[Y+1](Y 말에 연결이면 둘 중 하나에 있다 — 그해 들어온 자회사도 뺀다), 모르는 자회사 없음.
+      1~3분기 잔고 = edges[Y]. 그해 들어오거나(edges[Y+1]에만) 나간(edges[Y−1]에만) 자회사는 그 분기 연결인지 모른다."""
+    y = int(st[:4])
+    now = set(_kids_at(P, c, y))
+    nxt, prv = _kset(P, c, y + 1), _kset(P, c, y - 1)
+    if st[5:7] == "12":
+        return now | nxt, set()
+    return now, (nxt - prv - now) | (prv - now - nxt)
+
+
+def _q_of_stamp(st):
+    """'2026-06' → '2026Q2'. 분기 말 달이 아니면 None."""
+    m = {"03": 1, "06": 2, "09": 3, "12": 4}.get(st[5:7])
+    return "%sQ%d" % (st[:4], m) if m else None
+
+
+def blog_row(P, blog, c, key, st, meta=None):
+    """회사 c 의 잔고 시점 st('YYYY-MM' 분기 말) 일감 줄 — 일감 표 · 일감 고갈 경보 · 도구/일감고갈_백테스트.py 가 같이 쓴다.
+    잔고 = 그 시점 잔고 − 그 시점 연결 상장 자회사 잔고(_kids_stamp — 섹터 합에서 두 번 세지 않게). 1년 전 잔고에서는 1년 전에 연결이던 자회사 몫만 뺀다.
+    1년 변화를 내지 않는 경우(2026-10-23 검토 — 다른 범위끼리 견주면 가짜 급감 · 급증이 생긴다):
+      · 두 시점 잔고를 읽은 방식이 다르다(meta 가 있을 때 — 수주.trend · 분기 변화 탭과 같은 규칙)
+      · 두 시점 모두 연결인 자회사(잔고 2%↑)가 한 시점에만 잔고가 있다(상장 전 · 보고서 없음 — 뺄 수 없어 범위가 달라진다)
+      · 그 시점 연결인지 모르는 자회사(그해 1~3분기에 들어오거나 나감)의 잔고가 2%↑
+    매출 = st 분기까지 4분기 합 — 섹터 기여(부문 회사는 그 섹터 부문, 잔여 회사는 상장 자회사를 뺀 몫), 증가율은 '같은 구조'(_growth).
+    부문 회사 가운데 보고서 잔고가 회사 전체 값인 곳(SEC.BACKLOG_WHOLE, 현대로템)은 매출도 회사 전체로 — 부문 매출로 나누면 년수 · 차이가 부푼다.
+    없거나 잔고가 0 이하면 None. kids = st 잔고에서 뺀 자회사(백테스트가 그 공시일까지 기다린다)."""
+    pts = blog.get(c) or {}
+    q = _q_of_stamp(st)
+    if q is None or pts.get(st) is None:
+        return None
+    mc = (meta or {}).get(c) or {}
+    raw = v = pts[st]
+    stb = str(int(st[:4]) - 1) + st[4:]
+    raw_b = v_b = pts.get(stb)
+    if v_b is not None and mc and (mc.get(st) or ("",))[0] != (mc.get(stb) or ("",))[0]:
+        v_b = None
+    kn, an = _kids_stamp(P, c, st)
+    kp, ap = _kids_stamp(P, c, stb)
+    big = 0.02 * max(raw, raw_b or 0)
+    used = []
+    for ch in sorted(kn | kp):
+        cpts = blog.get(ch) or {}
+        a, b = cpts.get(st), cpts.get(stb)
+        if ch in kn and a is not None:
+            v -= a
+            used.append(ch)
+        if v_b is None:
+            continue
+        if ch in kp and b is not None:
+            v_b -= b
+        if ch in kn and ch in kp and (a is None) != (b is None) and max(a or 0, b or 0) >= big:
+            v_b = None
+    # 그 시점 연결인지 모르는 자회사(그해 들어오거나 나감)의 잔고가 크면 범위를 알 수 없어 1년 변화를 내지 않는다
+    if v_b is not None and any((blog.get(ch) or {}).get(s_) is not None and blog[ch][s_] >= big
+                               for chs, s_ in ((an, st), (ap, stb)) for ch in chs):
+        v_b = None
+    if v <= 0:
+        return None
+    t4 = _qs(_qprev(q, 3), q)
+    b4 = [_qprev(x) for x in t4]
+    whole = c in SEC.SEGMENTS and c in SEC.BACKLOG_WHOLE
+    if whole:
+        lv = [P.per(c, x) for x in t4]
+        lb = [P.per(c, x) for x in b4]
+        rc = sum(x["rev"] for x in lv) if all(x and x.get("rev") is not None for x in lv) else None
+        rcb = sum(x["rev"] for x in lb) if all(x and x.get("rev") is not None for x in lb) else None
+        rev_c, rev_gc = rc or None, (_r1(_yoy(rc, rcb)) if rc and rcb else None)
+    else:
+        sy = int(q[:4])
+        lv = [P.contrib(c, x, sy)[0] for x in t4]
+        rev_c = sum(x[key][0] for x in lv) if all(x and key in x for x in lv) else None
+        rev_gc = _r1((_growth(P, [c], key, t4, b4) or {}).get("rev_g"))
+    b_yoy = _r1(_yoy(v, v_b)) if v_b and v_b > 0 else None
+    m0 = mc.get(st) or ()
+    return {"value": v, "value_b": v_b if v_b and v_b > 0 else None, "at": st, "q": q, "whole": whole,
+            "yoy": b_yoy, "rev4": rev_c, "years": _r1(v / rev_c, 1) if rev_c else None, "rev_g": rev_gc,
+            "gap": _r1(b_yoy - rev_gc) if b_yoy is not None and rev_gc is not None else None,
+            "method": m0[0] if m0 else None, "verified": m0[1] if m0 else None, "kids": used}
+
+
+def lag_cause(r):
+    """일감 고갈 줄의 원인 — 잔고가 줄었나(잔고 감소), 잔고는 늘었는데 매출이 훨씬 빨랐나(매출이 앞섬). 경보가 아니면 None."""
+    if not r or r.get("gap") is None or r["gap"] > LAG_GAP:
+        return None
+    return "잔고 감소" if (r.get("yoy") or 0) < 0 else "매출이 앞섬"
+
+
+def lag_log_append(sectors, path=LAG_LOG, today=None):
+    """일감 고갈 경보에 처음 든 (회사, 잔고 시점)을 날짜와 함께 덧붙인다 — 화면이 쓰는 그 규칙의 표본 밖 성적을 나중에 매기려는 기록.
+    이미 적힌 (회사, 시점)은 다시 적지 않는다(한 프로세스 안에서 — 두 곳이 동시에 덧붙이면 겹칠 수 있어, 매길 때는 (회사, 시점)마다 가장 이른 줄만 쓴다).
+    깨진 줄 · BOM · 마지막 줄바꿈 없음을 견딘다. 덧붙인 줄 수를 돌려준다."""
+    today = today or dt.date.today().strftime("%Y%m%d")
+    seen = set()
+    try:
+        with open(path, "r", encoding="utf-8-sig", errors="replace") as fh:
+            for ln in fh:
+                try:
+                    j = json.loads(ln)
+                except ValueError:
+                    continue
+                if isinstance(j, dict):
+                    seen.add((j.get("code"), j.get("at")))
+    except OSError:
+        pass
+    new = []
+    for s in sectors:
+        for r in s.get("blog_rows") or []:
+            cause = lag_cause(r)
+            if cause and (r["code"], r["at"]) not in seen:
+                seen.add((r["code"], r["at"]))
+                new.append({"seen": today, "code": r["code"], "name": r.get("name"), "sector": s.get("key"), "at": r["at"],
+                            "gap": r["gap"], "yoy": r.get("yoy"), "rev_g": r.get("rev_g"), "years": r.get("years"), "cause": cause,
+                            "verified": r.get("verified")})
+    if new:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        lead = ""
+        try:
+            with open(path, "rb") as fh:
+                fh.seek(0, 2)
+                if fh.tell():
+                    fh.seek(-1, 2)
+                    lead = "" if fh.read(1) == b"\n" else "\n"      # 끊긴 마지막 줄에 이어 쓰지 않게
+        except OSError:
+            pass
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(lead)
+            for j in new:
+                fh.write(json.dumps(j, ensure_ascii=False) + "\n")
+    return len(new)
 
 
 def build(progress=None, index=None):
@@ -1056,7 +1217,8 @@ def build(progress=None, index=None):
     univ, snap = _universe()
     caps = _caps(univ, snap)
     say("수주잔고 읽는 중")
-    blog, blog_err = _backlog_points(index)
+    bmeta = {}
+    blog, blog_err = _backlog_points(index, bmeta)
     if blog_err:
         P.notes.append(blog_err)
     mem = _members(P)
@@ -1078,7 +1240,7 @@ def build(progress=None, index=None):
     rows = []
     for i, (k, desc) in enumerate(SEC.SECTORS):
         say("섹터 %s" % k, i, len(SEC.SECTORS))
-        rows.append(_sector(k, desc, P, mem, caps, univ, ST, EXT, None, blog, latest_q))
+        rows.append(_sector(k, desc, P, mem, caps, univ, ST, EXT, None, blog, latest_q, bmeta))
     # 제외(금융 · 지주 · 목록 밖)
     ex = []
     for code, u in univ.items():
@@ -1098,6 +1260,12 @@ def build(progress=None, index=None):
            "macro": EXT.get("macro") or [], "util_mfg": ST.get("util_mfg") and {k: v for k, v in ST["util_mfg"].items() if k >= "2019"},
            "notes": P.notes, "secs": round(time.time() - t0, 1)}
     os.makedirs(DIR, exist_ok=True)
+    try:
+        n_log = lag_log_append(rows, LAG_LOG)
+        if n_log:
+            say("일감 고갈 경보 기록 %d줄 덧붙임" % n_log)
+    except Exception as e:                       # 기록 실패가 섹터 표를 막지 않게
+        P.notes.append("일감 고갈 기록을 못 덧붙였다(%s)" % type(e).__name__)
     tmp = OUT + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(res, fh, ensure_ascii=False)
