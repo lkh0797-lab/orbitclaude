@@ -2619,10 +2619,17 @@ details.infclockwrap{margin-top:12px}details.infclockwrap>summary{cursor:pointer
 @media (max-width:560px){.vfpTop,.vfpBody,.vfpFoot{padding-left:14px;padding-right:14px}.vfpList li{grid-template-columns:24px 1fr}.vfpBasis{grid-column:2;grid-row:3;justify-self:start;margin-top:2px}}
 .bdTbl td.bdMine span.pos{color:var(--add)}.bdTbl td.bdMine span.neg{color:var(--del)}.bdTbl td.bdMine span[title]{cursor:help}
 tr.bdGated td{opacity:.6}
-.bdLegend{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
-.bdLegend .lg{flex:1 1 220px;max-width:300px;border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:var(--fs-3);background:var(--panel);line-height:1.45}
+.bdLgWrap{margin:4px 0 10px}
+.bdLgHead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 6px;font-size:var(--fs-3);color:var(--dim);line-height:1.5}
+.bdLgHead .ghost{margin-left:auto;padding:3px 10px;font-size:var(--fs-3);white-space:nowrap}
+.bdLegend{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+.bdLegend .lg{flex:1 1 250px;max-width:360px;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:var(--fs-3);background:var(--panel);line-height:1.45}
+.bdLegend .lg .h{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;margin-bottom:2px}
 .bdLegend .lg b{color:var(--accent)}.bdLegend .lg.ref b{color:var(--ink)}.bdLegend .lg.gate b{color:var(--del)}
-.bdLegend .lg small{color:var(--faint)}.bdLegend .lg .r{color:var(--dim)}.bdLegend .lg .e{color:var(--faint);font-size:var(--fs-2)}
+.bdLegend .lg .tg{font-style:normal;font-size:var(--fs-2);color:var(--faint)}.bdLegend .lg small{color:var(--faint);margin-left:auto}
+.bdLegend .lg .p{color:var(--ink);line-height:1.5}
+.bdLegend .lg .r{color:var(--dim);margin-top:5px;padding-top:4px;border-top:1px dashed var(--line)}.bdLegend .lg .e{color:var(--faint);font-size:var(--fs-2);margin-top:2px}
+.bdLegend:not(.detail) .lg .r,.bdLegend:not(.detail) .lg .e{display:none}
 .bdOpts{display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:var(--fs-4);color:var(--dim);margin:2px 0 8px}
 .bdOpts input[type=text]{font-size:var(--fs-3);padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
 .bdOpts select{font-size:var(--fs-3)}
@@ -7161,7 +7168,7 @@ const bdState=b=>!b||!b.known?'unk':b.on?'on':'off';
 const bdLabel={'근거 있음':'켜진 신호가 많을수록 나았다(근거 있음)','근거 약함':'켜진 수가 많다고 더 나았다고 확신할 수 없다(근거 약함)','반대':'많이 켜진 쪽이 오히려 못했다(반대)'};
 function bdChip(def, b, line){
   const st=bdState(b), c=el('span','bdChip '+st+(def.kind==='ref'?' ref':' base'),def.name);
-  c.title=def.name+' ['+def.tab_name+'] — '+(st==='on'?'켜짐':st==='off'?'꺼짐':'자료 없음')+'\n문턱: '+def.rule+(line?'\n지금: '+line:'')+'\n과거: '+def.ev;
+  c.title=def.name+' ['+def.tab_name+'] — '+(st==='on'?'켜짐':st==='off'?'꺼짐':'자료 없음')+(def.plain?'\n'+def.plain:'')+'\n문턱: '+def.rule+(line?'\n지금: '+line:'')+'\n과거: '+def.ev;
   return c;
 }
 function bdString(r, D){
@@ -7237,14 +7244,23 @@ function bdExpand(r, D, span){
   const go=el('a','syngo','궤도 ↗'); go.href=location.pathname+'?co='+encodeURIComponent(r.code)+'&tab=orbit'; go.target='_blank'; go.rel='noopener'; go.title=r.name+' 회사 화면(궤도 탭)을 새 탭으로'; ft.appendChild(go);
   wc.appendChild(ft); td.appendChild(wc); tr.appendChild(td); return tr;
 }
+// 신호 설명 상자 — 첫 줄은 뜻(서버 def.plain, 숫자 없이), '자세히 보기'를 누르면 상자마다 문턱(rule) · 과거 검증 숫자(ev)가 펼쳐진다(localStorage bdLgDetail).
+// 2026-10-22 사용자: 상자 안 설명이 직관적으로 안 와닿는다 — 뜻을 먼저, 세부 형식은 단추 뒤로. plain 이 없는 옛 서버(재시작 전)면 문턱 글을 대신 보인다.
 function bdLegend(D, C){
-  const box=el('div','bdLegend');
-  (D.beads_def||[]).forEach(def=>{ const c=(C.beads||{})[def.key]||{}; const g=el('div','lg '+def.kind);
-    g.appendChild(el('b',null,def.name+(def.kind==='base'?'':' (참고)'))); g.appendChild(el('small',null,' ['+def.tab_name+'] 켜짐 '+(c.on||0)+' / 관측 '+(c.known||0)));
-    g.appendChild(el('div','r',def.rule)); g.appendChild(el('div','e',def.ev)); box.appendChild(g); });
-  (D.gates_def||[]).forEach(def=>{ const g=el('div','lg gate'); g.appendChild(el('b',null,'빨간불 '+def.name)); g.appendChild(el('small',null,' '+((C.gates||{})[def.key]||0)+'곳'));
-    g.appendChild(el('div','r',def.rule)); g.appendChild(el('div','e',def.ev)); box.appendChild(g); });
-  return box;
+  const wrap=el('div','bdLgWrap'), detail=!!lsGet('bdLgDetail',false);
+  const hd=el('div','bdLgHead');
+  hd.appendChild(el('span',null,'신호 열 개와 빨간불 셋. 초록 이름의 근거 신호는 그 탭의 과거 검증에서 주가를 앞섰던 것이라 켜진 수를 세어 줄을 세운다(위 결론 줄의 \'2개↑\'). 참고 신호는 보이기만 하고 세지 않는다. 빨간불은 하나라도 있으면 기본 보기에서 가린다(고르기에서 끄면 보인다). 켜진 수가 많다는 건 여러 탭이 같은 회사를 가리킨다는 뜻이지 오른다는 뜻은 아니다.'));
+  const btn=el('button','ghost'+(detail?' on':''),detail?'간단히 보기':'자세히 보기'); btn.title='상자마다 문턱(그 탭 규칙 그대로)과 과거 검증 숫자를 펼친다 / 접는다';
+  hd.appendChild(btn); wrap.appendChild(hd);
+  const box=el('div','bdLegend'+(detail?' detail':'')); wrap.appendChild(box);
+  btn.onclick=()=>{ const on=!box.classList.contains('detail'); box.classList.toggle('detail',on); btn.classList.toggle('on',on); btn.textContent=on?'간단히 보기':'자세히 보기'; lsSet('bdLgDetail',on); };
+  const card=(cls,name,tag,cnt,def)=>{ const g=el('div','lg '+cls), h=el('div','h');
+    h.appendChild(el('b',null,name)); h.appendChild(el('i','tg',tag)); h.appendChild(el('small',null,cnt)); g.appendChild(h);
+    g.appendChild(el('div','p',def.plain||def.rule)); g.appendChild(el('div','r','문턱 — '+def.rule)); g.appendChild(el('div','e','과거 — '+def.ev)); box.appendChild(g); };
+  (D.beads_def||[]).forEach(def=>{ const c=(C.beads||{})[def.key]||{};
+    card(def.kind,def.name,(def.kind==='base'?'근거':'참고')+' · '+def.tab_name,'지금 '+(c.on||0)+'곳 / 자료 있는 '+(c.known||0)+'곳',def); });
+  (D.gates_def||[]).forEach(def=>card('gate','빨간불 '+def.name,'거른다',((C.gates||{})[def.key]||0)+'곳',def));
+  return wrap;
 }
 const bdT=t=>t?tpPp(t.diff,1)+' '+tpCI(t.ci)+' · 해 '+tpCI(t.ci_year)+' · ~2019 '+tpPp(t.early,1)+' · 2020~ '+tpPp(t.late,1)+' · 행 '+t.a.n+' / '+t.b.n:'— (표본 부족)';
 function bdStat(rows){

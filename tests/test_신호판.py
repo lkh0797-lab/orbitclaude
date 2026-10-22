@@ -42,7 +42,8 @@ def test_thresholds_match_their_tabs():
 def test_bead_kinds_and_order():
     assert [b["key"] for b in KM.BEADS] == ["exp", "su", "earn", "text", "gap", "val", "dip", "chain", "chart", "rep"]
     assert KM.BASE_KEYS == ["su", "gap", "val", "dip", "chain"] and KM.REF_KEYS == ["exp", "earn", "text", "chart", "rep"]
-    assert all(b["rule"] and b["ev"] and b["tab"] for b in KM.BEADS)
+    assert all(b["rule"] and b["ev"] and b["tab"] and b["plain"] for b in KM.BEADS)
+    assert all(g["rule"] and g["ev"] and g["plain"] for g in KM.GATES)           # 화면 상자 첫 줄(뜻) — 숫자는 '자세히 보기'로
 
 
 def test_unknown_is_never_on():
