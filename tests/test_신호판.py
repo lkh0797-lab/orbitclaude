@@ -105,7 +105,10 @@ def test_explain_lines_carry_numbers_and_tab_names():
                gap={"dm": 1.8, "dp": -22.0, "label": "2026Q2"}, dip={"tier": "저평가", "score": 58.2, "dd": -31.0, "ni_yoy": 12.0},
                chain={"custs": [{"code": "005930", "name": "삼성전자", "pct": 26.0, "p3": 96.0}], "year": "2026-06"},
                earn={"A": False, "B": False, "op_yoy": 4.0, "rev_yoy": 2.0, "label": "2026Q2"}, text={"x": 2.3, "tier": "격변", "label": "반기보고서", "stamp": "2026-06", "gist": "신규 수주 공시함"},
-               exp=None, chart={"has_journal": True, "rows": []}, rep={"warm": True, "up": 27.0, "n": 3}, risk={}, mine={"watch": True, "n_judge": 2})
+               exp=None, chart={"has_journal": True, "rows": []}, rep={"warm": True, "up": 27.0, "n": 3}, risk={}, mine={"watch": True, "pick": {
+               "v": {"first": "20261002", "entry_d": "20261005", "now": [5.31, 2.1, 12], "to": "20261021", "n": 10, "last": "20261021", "stalled": False, "noprice": False},
+               "t": {"first": "20261021", "entry_d": None, "now": None, "due": "20261023", "n": 1, "last": "20261021", "stalled": False, "noprice": False,
+                     "pats": ["60일선 수급 돌파"]}}})
     e = dict(KM.explain(row))
     assert e["요약"].startswith("근거 신호 5개 켜짐(관측 가능 5/5) · 참고 2개 · 빨간불 없음")
     assert e["● 수주"].startswith("수주 부분 72점(상⅓ = 67↑) — 북투빌 1.9배 · 잔고/연매출 1년 +0.6년 · 단계 점화 [호재기업]")
@@ -116,7 +119,9 @@ def test_explain_lines_carry_numbers_and_tab_names():
     assert e["○ 실적"].startswith("영업이익 YoY +4% · 매출 +2% — A(+20 · +5) 도 B(신고점) 도 아님 (2026Q2)")
     assert e["● 글"].startswith("2026-06 반기보고서 평소 대비 2.3× (격변) — 신규 수주 공시함")
     assert e["◌ 수출"].startswith("통관 통로 없음") and e["○ 차트"].startswith("최근 7일 스캔에 없음") and e["● 리포트"].startswith("증권사 3곳 목표가 평균 상승여력 +27%")
-    assert e["내 기록"] == "관심 장부에 있다 · 판정 기록 2번"
+    assert e["내 기록"] == ("관심 장부에 있다 · 저평가로 처음 뽑힌 10-02 → 10-05 종가부터 10-21까지 +5.3%(전 종목 중앙 대비 +2.1%p, 12거래일, 기록 10일) [기록 채점]"
+                          " · 차트 발굴에 처음 잡힌 10-21(60일선 수급 돌파) — 아직 진입 전, 첫 숫자 10-23(기록 1일) [기록 채점]")
+    assert "판정" not in e["내 기록"]
 
 
 def test_explain_gated_row_lists_gates():

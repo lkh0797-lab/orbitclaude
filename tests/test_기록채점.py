@@ -285,7 +285,7 @@ def test_tech_groups_new_pattern_stage():
             _jrow(D[4], "Z", "vcp", "breakout"),                          # 옛 탐지기 기록 — 빠진다
             _jrow(D[5], "Z", "canslim", "forming")]
     res = M.score([], rows, p, UNIV)
-    assert "tech_legacy" not in res and res["schema"] == M.SCHEMA == 4
+    assert "tech_legacy" not in res and res["schema"] == M.SCHEMA == 5
     tech = res["tech"]
     g = {x["key"]: x for x in tech["groups"]}
     assert tech["dates"] == [D[4], D[5]]
@@ -385,7 +385,7 @@ def test_legacy_rows_dropped_current_rule_kept():
     assert "컵 앤 핸들(사용자 식): 백테스트 아직 없음" in ref
     assert "346거래" in ref and "−2.4%" in ref and "승률 31%" in ref        # 보컬은 이미 백테스트됨(손실) — 숨기지 않는다
     assert "+4.0" not in ref                                          # 옛 식 수치를 새 식에 붙이지 않는다
-    assert res["schema"] == M.SCHEMA == 4
+    assert res["schema"] == M.SCHEMA == 5
     assert "pattern:vcp" not in g and "pattern:-" not in g                   # 옛 기록 묶음은 아예 없다
     assert not hasattr(M, "LEGACY_EMPTY") and not hasattr(M, "TECH_LEGACY_REF")
 
@@ -485,3 +485,61 @@ def test_pending_cells_get_first_due_date():
     assert ev["entry_d"] is None and ev["due"]["now"] == D[201] and ev["due"]["5"] == D[205]
     done = M._evaluate(p, UNIV, "A", D[100])                                 # 다 지난 기간에는 날짜가 없다
     assert "5" not in done["due"] and "now" not in done["due"] and done["due"]["250"] == long_d[100 + 1 + 250]
+
+
+def test_picks_first_record_to_now():
+    """신호판 '내 기록' — 종목마다 처음 뽑힌 기록 하나로 잰 지금까지(묶음 표와 같은 계산). 저평가는 저평가 등급만, 차트는 지금 식 기록만."""
+    _, snaps = _value_setup()
+    p = M.Prices(loader(dict(flat_univ(), A=flat(), L=flat(), **{c: step(5, 100.0 * (1 + r)) for c, r in RET.items()})))
+    tl, fb = dict(rule="tlbrk_v1"), dict(rule="fibpb_v1")
+    rows = [_jrow(D[4], "A", "trendline_break", "breakout", **tl),
+            _jrow(D[5], "A", "trendline_break", "near_pivot", **tl),
+            _jrow(D[4], "L", "ma60_supply", "", rule="ma60s_v1"),
+            _jrow(D[4], "L", "fib_pullback", "forming", **fb),            # 같은 날 같은 종목 — 기록 날은 하루
+            _jrow(D[4], "Z", "vcp", "breakout")]                          # 옛 탐지기 기록 — 빠진다
+    res = M.score(snaps, rows, p, UNIV)
+    v, tk = res["value"]["picks"], res["tech"]["picks"]
+    assert sorted(v) == ["000010", "000020", "000030"]                      # 관찰만 있던 000040 등은 없다
+    a = v["000010"]                                                         # D[4] · D[5] 저평가 — 첫 기록 D[4], 진입 D[5] 종가 100
+    assert (a["first"], a["entry_d"], a["n"], a["last"], a["to"]) == (D[4], D[5], 2, D[5], D[299])
+    assert a["now"] == [10.0, 10.0, 299 - 5] and a["due"] is None and not a["stalled"] and not a["noprice"]
+    assert v["000020"]["now"] == [-5.0, -5.0, 294] and v["000020"]["n"] == 1   # 둘째 날 관찰로 내려가도 첫 기록 그대로
+    assert v["000030"]["first"] == D[5] and v["000030"]["now"] == [0.0, 0.0, 293]   # 진입이 오른 뒤(D[6] 120)
+    assert sorted(tk) == ["A", "L"] and tk["A"]["n"] == 2 and tk["A"]["pats"] == ["빗각 추세선 돌파"]
+    assert tk["A"]["first"] == D[4] and tk["A"]["now"] == [0.0, 0.0, 294]
+    assert tk["L"]["n"] == 1 and tk["L"]["pats"] == ["60일선 수급 돌파", "피보나치 눌림 반등"]
+    json.dumps(res, ensure_ascii=False)
+    pend = M.score([{"data_date": D[-1], "rows": [{"code": "000010", "tier": "저평가", "score": 1.0}]}], [], p, UNIV)["value"]["picks"]
+    assert pend["000010"]["now"] is None and pend["000010"]["entry_d"] is None and pend["000010"]["due"]   # 아직 진입 전
+    gone = M.score([{"data_date": D[4], "rows": [{"code": "없는코드", "tier": "저평가", "score": 1.0}]}], [], p, UNIV)["value"]["picks"]
+    assert gone["없는코드"]["noprice"] and gone["없는코드"]["now"] is None
+
+
+def test_server_beads_mine_uses_score_picks(tmp_path, monkeypatch):
+    """신호판 '내 기록' = 기록 채점 결과의 picks(저평가 v · 차트 t). 맞는 결과가 없으면 뒤에서 재는 것을 기다린다."""
+    sp = ilu.spec_from_file_location("서버_채점시험2", os.path.join(BASE, "서버.py"))
+    srv = ilu.module_from_spec(sp)
+    sp.loader.exec_module(srv)
+    if srv.SCR is None:
+        pytest.skip("서버가 기록채점.py 를 읽지 못함")
+    res = {"schema": srv.SCR.SCHEMA, "inputs_mtime": 1.0, "value": {"picks": {"000010": {"first": D[4], "n": 2}}},
+           "tech": {"picks": {"000010": {"first": D[5], "n": 1}, "000020": {"first": D[5], "n": 1}}}}
+    monkeypatch.setattr(srv, "READONLY", False)
+    monkeypatch.setattr(srv, "WATCH", None)
+    monkeypatch.setattr(srv, "TRD", None)
+    monkeypatch.setattr(srv, "SCORE_DIR", str(tmp_path))                  # 캐시 파일 없음 — 첫 실행
+    monkeypatch.setattr(srv, "_score_inputs_mtime", lambda: 0.0)
+
+    def run():                                                             # 뒤에서 재는 것 — 끝나면 결과가 생긴다
+        with srv.SCORE_LOCK:
+            srv.SCORE.update(result=res, at=srv.time.time(), running=False)
+    monkeypatch.setattr(srv, "_run_score", run)
+    monkeypatch.setattr(srv, "SCORE", {"running": False, "at": None, "result": None, "error": None})
+    m = srv._beads_mine()
+    assert m["000010"]["pick"] == {"v": {"first": D[4], "n": 2}, "t": {"first": D[5], "n": 1}}
+    assert m["000020"]["pick"] == {"t": {"first": D[5], "n": 1}} and "n_judge" not in m["000010"]
+    monkeypatch.setattr(srv, "_run_score", lambda: srv.SCORE.update(running=False))   # 재다 실패 — 기다리지 않고 빈 칸
+    monkeypatch.setattr(srv, "SCORE", {"running": False, "at": None, "result": None, "error": None})
+    assert srv._beads_mine() == {}
+    monkeypatch.setattr(srv, "READONLY", True)
+    assert srv._beads_mine() == {}

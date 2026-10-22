@@ -229,6 +229,26 @@ def _pct_txt(v, d=0):
     return "—" if v is None else ("%+." + str(d) + "f%%") % v
 
 
+def _md(d):
+    """'YYYYMMDD' → 'MM-DD'."""
+    d = str(d or "")
+    return d[4:6] + "-" + d[6:8] if len(d) == 8 else "—"
+
+
+def _pick_txt(lead, p):
+    """'내 기록' 한 조각 — 처음 뽑힌 날부터 지금까지(서버가 넘긴 기록 채점 picks 그대로: 진입 = 다음 거래일 종가 · 분할 보정 · 비용 전)."""
+    s = "%s %s%s" % (lead, _md(p.get("first")), ("(" + " · ".join(p["pats"]) + ")") if p.get("pats") else "")
+    now, n = p.get("now"), "기록 %d일" % (p.get("n") or 0)
+    if now:
+        ex = ("전 종목 중앙 대비 %sp" % _pct_txt(now[1], 1)) if now[1] is not None else "전 종목 대비 없음"
+        s += " → %s 종가부터 %s까지 %s(%s, %d거래일, %s)" % (_md(p.get("entry_d")), _md(p.get("to")), _pct_txt(now[0], 1), ex, now[2], n)
+    elif p.get("noprice"):
+        s += " — 주가 없음(%s)" % n
+    else:
+        s += " — 아직 진입 전, 첫 숫자 %s(%s)" % (_md(p.get("due")), n)
+    return s + (" · 거래 끊김" if p.get("stalled") else "")
+
+
 def _line(key, b, inp):
     nm = BEAD_BY[key]["name"]
     mark = "●" if b["on"] else ("◌" if not b["known"] else "○")
@@ -328,7 +348,11 @@ def explain(row):
         out.append(["빨간불 " + g["name"], g["why"]])
     m = row.get("mine") or {}
     if m:
-        bits = [t for ok, t in ((m.get("watch"), "관심 장부에 있다"), (m.get("hold"), "보유 중"), (m.get("n_judge"), "판정 기록 %s번" % m.get("n_judge"))) if ok]
+        bits = [t for ok, t in ((m.get("watch"), "관심 장부에 있다"), (m.get("hold"), "보유 중")) if ok]
+        pk = m.get("pick") or {}
+        for k, lead in (("v", "저평가로 처음 뽑힌"), ("t", "차트 발굴에 처음 잡힌")):
+            if pk.get(k):
+                bits.append(_pick_txt(lead, pk[k]) + " [기록 채점]")
         if bits:
             out.append(["내 기록", " · ".join(bits)])
     return out

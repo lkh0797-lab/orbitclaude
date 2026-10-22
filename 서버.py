@@ -14475,8 +14475,27 @@ def _beads_rep(code, price, since):
     return {"warm": True, "up": cs.get("up"), "n": cs.get("n"), "n180": len(recent), "tp_avg": cs.get("avg")}
 
 
+def _score_for_beads(wait=300):
+    """신호판 '내 기록'용 기록 채점 결과(score_view 와 같은 것). 형식이 맞는 결과가 아직 없으면(첫 실행 · SCHEMA 가 바뀐 뒤)
+    뒤에서 재는 것을 wait 초까지 기다린다 — 신호판 계산 자체가 뒤 스레드라 탭 화면을 붙잡지 않는다. 못 얻으면 None."""
+    if SCR is None:
+        return None
+    schema = getattr(SCR, "SCHEMA", None)
+    score_view()                          # 파일에서 읽고, 묵었거나 형식이 다르면 뒤에서 다시 잰다
+    end = time.time() + wait
+    while True:
+        with SCORE_LOCK:
+            res, running = SCORE["result"], SCORE["running"]
+        if isinstance(res, dict) and res.get("schema") == schema:
+            return res
+        if not running or time.time() > end:
+            return None
+        time.sleep(2)
+
+
 def _beads_mine():
-    """내 기록(이 PC 의 개인 자료) — {code: {watch, hold, n_judge}}. 조회 전용이면 빈 dict."""
+    """내 기록(이 PC 의 개인 자료) — {code: {watch, hold, pick: {"v": 저평가, "t": 차트 발굴}}}. 조회 전용이면 빈 dict.
+    pick = 기록 채점이 잰 '처음 뽑힌 날부터 지금까지'(기록채점._picks) — 2026-10-22 사용자가 '판정 N'(뽑힌 횟수) 대신 고름."""
     out = {}
     if READONLY:
         return out
@@ -14500,19 +14519,10 @@ def _beads_mine():
     except Exception:
         pass
     try:
-        if SCR is not None:
-            n = {}
-            for s in SCR.load_forward(SCORE_FWD):
-                for r in s.get("rows") or []:
-                    if r.get("tier") == "저평가" and r.get("code"):
-                        n[r["code"]] = n.get(r["code"], 0) + 1
-            p = _score_journal_path()
-            if os.path.exists(p):
-                for r in SCR.load_journal(p):
-                    if r.get("rule"):
-                        n[r["code"]] = n.get(r["code"], 0) + 1
-            for cd, k in n.items():
-                out.setdefault(cd, {})["n_judge"] = k
+        res = _score_for_beads() or {}
+        for part, key in (("value", "v"), ("tech", "t")):
+            for cd, p in ((res.get(part) or {}).get("picks") or {}).items():
+                out.setdefault(cd, {}).setdefault("pick", {})[key] = p
     except Exception:
         pass
     return out

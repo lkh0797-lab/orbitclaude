@@ -50,8 +50,9 @@ VALUE_REF = {"label": "백테스트 기대(README)",
 RESET_DAY = "2026-10-14"
 # 결과 형식 판 — 서버가 캐시(.cache/score/_result.json)의 schema 가 이것과 다르면 옛 코드가 쓴 결과로 보고 보이지 않고 다시 잰다
 # (2 = 패턴 초기화: tech / tech_legacy 분리 · 지금 식 손절 비율 규칙, 3 = 옛 탐지기 기록 묶음(tech_legacy) 뺌 2026-10-16,
-# 4 = 칸마다 due(첫 숫자가 나오는 날) 2026-10-16). 형식을 바꾸면 올린다.
-SCHEMA = 4
+# 4 = 칸마다 due(첫 숫자가 나오는 날) 2026-10-16, 5 = 종목마다 처음 뽑힌 기록의 지금 성적 picks — 신호판 '내 기록' 2026-10-22).
+# 형식을 바꾸면 올린다.
+SCHEMA = 5
 TECH_REF = {"label": "지금 식 백테스트",
             "text": "컵 앤 핸들(사용자 식): 백테스트 아직 없음 · 보컬(관찰용): 기업추적 보컬 백테스트(2013~2026 눌림목) "
                     "346거래 거래당 −2.4% · 승률 31% · 20일 초과 중앙 −4.8%p(손실) · 《차트의 기술》 기법 6개"
@@ -314,6 +315,7 @@ def _evaluate(prices, univ, code, rdate, cutoff=None, not_before=None, stop=None
         r = cs[n - 1] / e - 1.0
         b = bench(prices, univ, d0, ds[n - 1])
         out["now"] = (r, None if b is None else r - b, days)
+        out["now_d"] = ds[n - 1]
     else:
         out["due"]["now"] = _add_weekdays(ds[n - 1], 1 - days)
     for h in HORIZONS:                   # 아직 안 지난 기간 — 이 종목 마지막 주가 날에서 모자란 거래일만큼 평일로 어림
@@ -445,6 +447,33 @@ def _group(key, label, obs, with_exit=False, strict_exit=False):
     return g
 
 
+def _picks(obs, pats=False):
+    """종목마다 처음 뽑힌 기록 하나로 잰 '그 뒤 지금까지' — 신호판 '내 기록' 칸(2026-10-22, 사용자가 '판정 N'(뽑힌 횟수) 대신 고름).
+    obs 는 기록 날 순. 숫자는 묶음 표와 같은 계산(_evaluate 의 now — 진입 = 첫 기록 다음 거래일 종가 · 분할 보정 · 비용 전).
+    {code: {"first", "entry_d", "now": [수익 %, 초과 %p | None, 거래일] | None, "to": 마지막 종가 날, "due": 첫 숫자 나오는 날,
+            "n": 기록 날 수, "last": 마지막 기록 날, "stalled", "noprice"[, "pats": 패턴 이름들]}}"""
+    out = {}
+    for o in _dedupe(obs):
+        p = out.get(o["code"])
+        if p is None:
+            ev = o["ev"] or {}
+            now = ev.get("now")
+            p = out[o["code"]] = {"first": o["date"], "entry_d": ev.get("entry_d"),
+                                  "now": [_pct(now[0]), _pct(now[1]), now[2]] if now else None,
+                                  "to": ev.get("now_d"), "due": None if now else (ev.get("due") or {}).get("now"),
+                                  "n": 0, "last": o["date"], "stalled": bool(ev.get("stalled")), "noprice": o["ev"] is None}
+            if pats:
+                p["pats"] = []
+        p["n"] += 1
+        p["last"] = max(p["last"], o["date"])
+    if pats:
+        for o in obs:
+            nm = _short_name((o.get("row") or {}).get("pattern") or "")
+            if nm not in out[o["code"]]["pats"]:
+                out[o["code"]]["pats"].append(nm)
+    return out
+
+
 # ---------------------------------------------------------------- 읽기
 _FWD_RE = re.compile(r"^(\d{8})\.json$")
 
@@ -559,7 +588,8 @@ def _value_part(snaps, prices, univ, cutoff, glast=None):
     return {"dates": dates, "n_codes": len({o["code"] for o in uniq}),
             "n_obs": len(uniq), "n_noprice": sum(1 for o in uniq if o["ev"] is None),
             "groups": [_group(k, lab, [o for o in obs_all if f(o)]) for k, lab, f in spec],
-            "cohorts": cohorts, "ref": dict(VALUE_REF)}
+            "cohorts": cohorts, "ref": dict(VALUE_REF),
+            "picks": _picks([o for o in obs_all if o["tier"] == V_TIER])}
 
 
 def is_legacy(r):
@@ -603,7 +633,7 @@ def _tech_part(rows, prices, univ, cutoff, glast=None):
     uniq = _dedupe(obs_all)
     return {"dates": dates, "n_codes": len({o["code"] for o in uniq}),
             "n_obs": len(uniq), "n_noprice": sum(1 for o in uniq if o["ev"] is None),
-            "groups": groups, "ref": dict(TECH_REF)}
+            "groups": groups, "ref": dict(TECH_REF), "picks": _picks(obs_all, pats=True)}
 
 
 def score(forward_snaps, journal_rows, prices, universe_codes, today=None):

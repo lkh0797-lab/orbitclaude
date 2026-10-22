@@ -2571,6 +2571,7 @@ details.infclockwrap{margin-top:12px}details.infclockwrap>summary{cursor:pointer
 .bdChip.unk{border-style:dashed;color:var(--faint)}
 .bdChip.gate{background:var(--del);color:#fff;border-color:var(--del)}
 .bdTbl td.bdK{font-weight:700;color:var(--accent)}
+.bdTbl td.bdMine span.pos{color:var(--add)}.bdTbl td.bdMine span.neg{color:var(--del)}.bdTbl td.bdMine span[title]{cursor:help}
 tr.bdGated td{opacity:.6}
 .bdLegend{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
 .bdLegend .lg{flex:1 1 220px;max-width:300px;border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:var(--fs-3);background:var(--panel);line-height:1.45}
@@ -7127,9 +7128,28 @@ function bdRowOk(r,o,pick){
   if(o.gate&&r.gated) return false;
   if(r.k<o.minK) return false;
   if(!o.unk&&r.n_known<(S.bdBase||5)) return false;
-  if(o.mine&&!(r.mine&&(r.mine.watch||r.mine.hold||r.mine.n_judge))) return false;
+  if(o.mine&&!(r.mine&&(r.mine.watch||r.mine.hold||r.mine.pick))) return false;
   if(o.q&&!((r.name||'').includes(o.q)||(r.code||'').includes(o.q))) return false;
   return tpInGroup(r,pick);
+}
+// 내 기록 칸 — 관심 · 보유 + 처음 뽑힌 날부터 지금까지(서버 기록채점._picks — 기록 채점 탭과 같은 계산).
+// 2026-10-22 사용자: 뽑힌 횟수 '판정 N' 대신 그 뒤 성적으로.
+const BD_PICK=[['v','저평가','저평가로 처음 뽑힌 날'],['t','차트','차트 발굴에 처음 잡힌 날']];
+function bdMineTd(m){
+  const td=el('td','tpWhy bdMine'), pk=m.pick||{}, bits=[];
+  if(m.watch) bits.push(el('span',null,'관심'));
+  if(m.hold) bits.push(el('span',null,'보유'));
+  BD_PICK.forEach(([k,nm,lead])=>{ const p=pk[k]; if(!p) return; const now=p.now;
+    const s=el('span',now?tpTone(now[0]):null,nm+' '+(now?tpP(now[0],1):p.noprice?'주가 없음':'대기'));
+    s.title=lead+' '+tpD(p.first)+(p.pats&&p.pats.length?' ('+p.pats.join(' · ')+')':'')+' · 기록 '+p.n+'일(마지막 '+tpD(p.last)+')\n'
+      +(now?'진입 '+tpD(p.entry_d)+' 종가 → '+tpD(p.to)+' 종가: '+tpP(now[0],1)+' · 전 종목 중앙 대비 '+tpPp(now[1],1)+' · '+now[2]+'거래일'
+           :p.noprice?'주가 캐시가 없어 재지 못했다':'아직 진입 전 — 첫 숫자 '+tpD(p.due)+'(평일 어림)')
+      +(p.stalled?'\n주가가 30일 넘게 끊겼다(거래 정지 · 상장폐지) — 끊긴 날 종가로 셈':'')
+      +'\n계산은 기록 채점 탭과 같다(진입 = 기록 다음 거래일 종가 · 분할 보정 · 비용 전)';
+    bits.push(s); });
+  if(!bits.length){ td.textContent='—'; return td; }
+  bits.forEach((b,i)=>{ if(i) td.appendChild(document.createTextNode(' · ')); td.appendChild(b); });
+  return td;
 }
 function bdTable(rows, D){
   const w=el('div','tpWrap'), t=el('table','tbl dipTbl tpTbl bdTbl');
@@ -7150,7 +7170,7 @@ function bdTable(rows, D){
       else if(k==='r3'){ v=tpP(px.r3)+(px.p3==null?'':' ('+Math.round(px.p3)+')'); cls='num '+tpTone(px.r3); tip='3개월 수익률 · 괄호 = 전 종목 가운데 자리(백분위)'; }
       else if(k==='per'){ v=(r.per==null?'—':tpN(r.per,1))+(r.per_pct==null?'':' ('+Math.round(r.per_pct)+'%)'); tip='풍경 PER · 괄호 = 자기 최근 40분기 가운데 지금보다 싼 비율(30 이하 = 값 신호)'; }
       else if(k==='cap'){ v=r.cap_rank==null?'—':r.cap_rank+'위'; }
-      else if(k==='mine'){ const m=r.mine||{}; v=[m.watch?'관심':'',m.hold?'보유':'',m.n_judge?'판정 '+m.n_judge:''].filter(Boolean).join(' · ')||'—'; cls='tpWhy'; }
+      else if(k==='mine'){ tr.appendChild(bdMineTd(r.mine||{})); return; }
       const td=el('td',cls,v); if(tip) td.title=tip; tr.appendChild(td); });
     t.appendChild(tr);
     if(S.bdOpen.has(r.code)) t.appendChild(bdExpand(r,D,cols.length+1));
@@ -7252,7 +7272,7 @@ async function viewBeads(p, run){
   op.appendChild(mk('빨간불 있는 회사 뺌','gate'));
   const sl=el('label'); sl.appendChild(document.createTextNode('근거 신호 최소 ')); const sel=el('select'); [0,1,2,3].forEach(k=>{ const x=el('option',null,k+'개'); x.value=k; if(k===o.minK) x.selected=true; sel.appendChild(x); }); sel.onchange=()=>{ bdSetOpt('minK',+sel.value); viewBeads(p,false); }; sl.appendChild(sel); op.appendChild(sl);
   op.appendChild(mk('자료 없는 신호 있는 회사도','unk'));
-  if(!d.readonly) op.appendChild(mk('내 기록만(관심 · 보유 · 판정)','mine'));
+  if(!d.readonly) op.appendChild(mk('내 기록만(관심 · 보유 · 뽑힌 기록)','mine'));
   const q=el('input'); q.type='text'; q.placeholder='이름 · 코드 찾기'; q.value=o.q||''; q.onchange=()=>{ bdSetOpt('q',q.value.trim()); viewBeads(p,false); }; op.appendChild(q);
   body.appendChild(op);
   const pick=S.bdPick||null;
@@ -7260,7 +7280,7 @@ async function viewBeads(p, run){
     {pk:'bdPick',mk:'bdMore',sub:'수집한 '+R.n+'곳을 묶어 셌다. 굵은 수 = 근거 신호 2개↑ · 빨간불 없음, ↑ = 근거 신호 1개↑ 켜졌는데 6개월 주가가 +30% 넘게 이미 오른 곳. 칩을 누르면 아래 표를 그 묶음만 본다.',candMean:'여러 탭이 같이 가리키는데 아직 덜 오른 쪽'}));
   const rowsF=rows.filter(r=>bdRowOk(r,o,pick));
   const blk=el('div','dipBlock'); const bh=el('div','dipBH'); bh.appendChild(el('b',null,'회사 '+rowsF.length+'곳'+(pick?' — '+pick.name:'')));
-  bh.appendChild(el('span',null,'순서: 근거 신호 켜진 수 → 참고 켜진 수 → 시가총액. ● 켜짐 · ○ 꺼짐 · ◌ 자료 없음 · 빨강 = 빨간불. 회사 이름을 누르면 신호마다 숫자 · 까닭과 그 탭으로 가는 ↗ 가 펼쳐진다. 신호에 마우스를 올리면 문턱 · 지금 값 · 과거 검증.'));
+  bh.appendChild(el('span',null,'순서: 근거 신호 켜진 수 → 참고 켜진 수 → 시가총액. ● 켜짐 · ○ 꺼짐 · ◌ 자료 없음 · 빨강 = 빨간불. 회사 이름을 누르면 신호마다 숫자 · 까닭과 그 탭으로 가는 ↗ 가 펼쳐진다. 신호에 마우스를 올리면 문턱 · 지금 값 · 과거 검증. 내 기록의 저평가 · 차트 = 그 목록에 처음 뽑힌 뒤 진입일(다음 거래일) 종가부터 지금까지 주가 변화(기록 채점 계산, 마우스를 올리면 날짜 · 시장 대비).'));
   if(pick){ const x=el('button','ghost','전체 보기'); x.style.marginLeft='auto'; x.onclick=()=>{ S.bdPick=null; viewBeads(p,false); }; bh.appendChild(x); }
   blk.appendChild(bh);
   if(rowsF.length) blk.appendChild(bdTable(rowsF.slice(0,400),d)); else blk.appendChild(el('div','empty','이 조건에 드는 회사가 없다 — 고르기를 푼다.'));
