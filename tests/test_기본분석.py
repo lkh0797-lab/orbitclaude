@@ -241,6 +241,30 @@ def test_drivers_rules_direction_and_basis():
             assert w not in (r["why"] or "") and w not in r["factor"]
 
 
+def test_drivers_merge_materials_of_same_commodity():
+    # 인화정공(101930) 꼴 — 부문 표마다 '강판' 이 되풀이되고 '소재(단조강/주강/주철)' 도 철강이다 → 철강 한 줄
+    mats = [{"item": "소재(단조강/주강/주철)", "pct": None, "segment": None}, {"item": "강판", "pct": None, "segment": None},
+            {"item": "기타", "pct": None, "segment": None}, {"item": "강판", "pct": None, "segment": None},
+            {"item": "강판", "pct": None, "segment": None}, {"item": "강판", "pct": None, "segment": None}]
+    assert F.commodity_of("소재(단조강/주강/주철)") == "철강·철광석"
+    rows = F.drivers(export_pct=6, materials=mats, net_debt_ratio=0.41, backlog={"value": 7.87e10, "text": "787억"})
+    facs = [r["factor"] for r in rows]
+    assert len(facs) == len(set(facs))                                          # 요인마다 한 줄
+    assert facs == ["원/달러 환율 ↑ (원화 약세)", "금리 ↑", "철강·철광석 가격 ↑", "수주 잔고 ↑"]   # 순서 규칙은 그대로
+    st = rows[2]
+    assert "소재(단조강/주강/주철) · 강판" in st["why"] and st["why"].count("강판") == 1
+    assert st["note"] == "원재료 표 5줄을 한 요인으로 묶었다" and st["basis"] == "공시 문장" and st["strength"] == 1
+    # 매입 비중 — 같은 부문 표 안은 더하고(열연 20 + 냉연 15 = 35 → 세기 3), 부문 표끼리는 큰 쪽(25)
+    one = F.drivers(materials=[{"item": "열연", "pct": 20, "segment": "A"}, {"item": "냉연", "pct": 15, "segment": "A"}, {"item": "강판", "pct": 25, "segment": "B"}])
+    assert len(one) == 1 and one[0]["strength"] == 3 and "(매입의 35%)" in one[0]["why"]
+    two = F.drivers(materials=[{"item": "강판", "pct": 25, "segment": "A"}, {"item": "강판", "pct": 20, "segment": "B"}])
+    assert len(two) == 1 and two[0]["strength"] == 2 and "(매입의 25%)" in two[0]["why"]
+    # 원자재로 못 묶는 같은 이름 줄도 한 줄 · 서로 다른 요인은 처음 나온 순서로 넷까지
+    odd = F.drivers(materials=[{"item": "모터"}, {"item": "모터"}, {"item": "구리"}, {"item": "베어링"}, {"item": "강판"}, {"item": "볼트"}, {"item": "알루미늄"}])
+    assert [r["factor"] for r in odd] == ["원재료 '모터' 가격 ↑", "구리 가격 ↑", "원재료 '베어링' 가격 ↑", "철강·철광석 가격 ↑"]
+    assert odd[0]["why"].startswith("주요 원재료 — ")                           # 이름이 이미 요인에 있으면 다시 적지 않는다
+
+
 def test_summary_line_and_josa():
     assert F.josa("영원무역") == "은" and F.josa("효성중공업") == "은" and F.josa("삼성전자") == "는" and F.josa("LG") == "는"
     line = F.summary_line("영원무역", F.segments_pct(BIZ), [{"name": "The North Face", "kind": "named"}], 96.9, None, ["방글라데시"])

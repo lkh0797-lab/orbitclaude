@@ -22,7 +22,7 @@
 import math
 import re
 
-VERSION = 2            # 2: 최신 정기보고서 우선, 빈 칸만 사업보고서(2026-10-22 사용자: "왜 2분기 보고서가 아니라 사업보고서인가")
+VERSION = 3            # 2: 최신 정기보고서 우선, 빈 칸만 사업보고서(2026-10-22 사용자: "왜 2분기 보고서가 아니라 사업보고서인가") · 3: 같은 원자재로 묶이는 원재료 줄은 호재·악재 한 줄(인화정공 철강 세 줄)
 
 # ── 절 가르기 ─────────────────────────────────────────────────────────────────────────────────
 SEC_HEADS = [
@@ -355,7 +355,7 @@ def fx_sensitivity(fin_text, max_items=4):
 # ── 원재료 → 거시 원자재 ──────────────────────────────────────────────────────────────────────────
 COMMODITY = [
     ("구리", r"구리|전기동|동선|동\s*(?:가격|괴|판)|copper"), ("알루미늄", r"알루미늄|알미늄|aluminum|aluminium"), ("니켈", r"니켈|nickel"), ("아연", r"아연|zinc"), ("리튬", r"리튬|lithium"),
-    ("철강·철광석", r"철강|강판|후판|선재|철근|열연|냉연|철광석|슬라브|빌릿|스틸|steel|코일"), ("유가·나프타", r"(?<![가-힣])유가|원유(?!\s*\(우유)|나프타|석유|벙커|경유|휘발유|LNG|LPG|천연가스|naphtha"),
+    ("철강·철광석", r"철강|강판|후판|선재|철근|열연|냉연|철광석|슬라브|빌릿|스틸|steel|코일|단조강|주강|주철|선철"), ("유가·나프타", r"(?<![가-힣])유가|원유(?!\s*\(우유)|나프타|석유|벙커|경유|휘발유|LNG|LPG|천연가스|naphtha"),
     ("석유화학 원료", r"에틸렌|프로필렌|PVC|ABS|폴리에스터|폴리에스테르|합성수지|레진|수지|PTA|MEG|BTX|벤젠|톨루엔|polyester"), ("면화·섬유", r"면화|원면|원사|원단|섬유|사류|yarn|fabric|다운|down"),
     ("펄프·종이", r"펄프|고지|원지|종이|pulp"), ("곡물·설탕", r"소맥|밀가루|옥수수|대두|원당|설탕|곡물|쌀|팜유|대두유|커피|카카오|corn|wheat|sugar"), ("우유·축산", r"우유|원유\s*\(우유|돈육|돼지|계육|육류"),
     ("반도체·웨이퍼", r"웨이퍼|wafer|실리콘|포토레지스트|감광"), ("귀금속", r"백금|팔라듐|gold|silver"), ("시멘트·골재", r"시멘트|골재|레미콘|유연탄|석탄|coal"), ("전력", r"전력|전기료|전기요금"),
@@ -520,16 +520,33 @@ def drivers(export_pct=None, materials=None, fx_sens=None, risk=None, net_debt_r
     rq = next((x["s"] for x in risk.get("rate", [])), None)
     if rq and not any(r["factor"] == "금리 ↑" for r in rows):
         rows.append(_row("금리 ↑", 0, 1, "공시 문장", "차입 구조 숫자를 못 읽었다 — 회사 문장으로 본다.", rq))
-    # 원재료 — '기타' 줄은 뺀다
-    for m in [x for x in (materials or []) if not OTHER_ITEM.match(x.get("item") or "")][:4]:
+    # 원재료 — '기타' 줄은 뺀다 · 같은 요인(원자재)으로 묶이는 줄은 한 줄로(인화정공: 부문 표마다 '강판' · '소재(단조강/주강/주철)' → 철강 세 줄이던 것)
+    groups = {}
+    for m in materials or []:
         nm = m.get("item") or ""
+        if OTHER_ITEM.match(nm):
+            continue
         cm = commodity_of(nm)
         lab = ("%s 가격 ↑" % cm) if cm else ("원재료 '%s' 가격 ↑" % nm[:18])
-        pct = m.get("pct")
+        if lab not in groups and len(groups) >= 4:
+            continue
+        groups.setdefault(lab, {"cm": cm, "ms": []})["ms"].append(m)
+    for lab, g in groups.items():
+        cm, ms = g["cm"], g["ms"]
+        names = list(dict.fromkeys((m.get("item") or "").strip() for m in ms))
+        # 매입 비중 — 같은 표(부문) 안은 더하고, 부문 표끼리는 분모가 달라 더하지 않고 큰 쪽
+        seg_pct = {}
+        for m in ms:
+            if m.get("pct"):
+                seg_pct[m.get("segment")] = seg_pct.get(m.get("segment"), 0) + m["pct"]
+        pct = max(seg_pct.values()) if seg_pct else None
         strength = 3 if (pct or 0) >= 30 else 2 if (pct or 0) >= 10 else 1
-        why = "주요 원재료" + (" (매입의 %d%%)" % round(pct) if pct else "") + " — 값이 오르면 원가가 올라 이익률이 깎인다. 제품값에 얼마나 빨리 옮기느냐가 관건."
-        iq = next((x["s"] for x in risk.get("input", []) if (cm and re.search(COMMODITY[[c[0] for c in COMMODITY].index(cm)][1], x["s"], re.I)) or (nm[:4] and nm[:4] in x["s"])), None)
-        rows.append(_row(lab, -1, strength, "공시 숫자" if pct else "공시 문장", why, iq))
+        why = "주요 원재료" + ((" " + " · ".join(names[:4]) + (" 외 %d" % (len(names) - 4) if len(names) > 4 else "")) if cm else "") + \
+              (" (매입의 %d%%)" % round(pct) if pct else "") + " — 값이 오르면 원가가 올라 이익률이 깎인다. 제품값에 얼마나 빨리 옮기느냐가 관건."
+        note = ("원재료 표 %d줄을 한 요인으로 묶었다" % len(ms)) if len(ms) > 1 else None
+        iq = next((x["s"] for x in risk.get("input", []) if (cm and re.search(COMMODITY[[c[0] for c in COMMODITY].index(cm)][1], x["s"], re.I))
+                   or any(n[:4] and n[:4] in x["s"] for n in names)), None)
+        rows.append(_row(lab, -1, strength, "공시 숫자" if pct else "공시 문장", why, iq, note))
     # 제품 가격(업종 수출물가)
     if product_index and product_index.get("chg12") is not None:
         rows.append(_row("제품 값 ↑ (업종 수출물가 지수)", +1, 2, "공시 밖 통계",
