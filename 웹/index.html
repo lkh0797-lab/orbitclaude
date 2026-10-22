@@ -2571,6 +2571,52 @@ details.infclockwrap{margin-top:12px}details.infclockwrap>summary{cursor:pointer
 .bdChip.unk{border-style:dashed;color:var(--faint)}
 .bdChip.gate{background:var(--del);color:#fff;border-color:var(--del)}
 .bdTbl td.bdK{font-weight:700;color:var(--accent)}
+/* 저평가 표 이름 → 기본적분석 요약 팝업(2026-10-22) — 앱 색 토큰 그대로(라이트 · 다크) */
+.vfpBg{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(20,18,15,.42);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);word-break:keep-all;animation:vfpIn .14s ease-out both}
+.vfpPop{width:min(720px,100%);max-height:86vh;display:flex;flex-direction:column;overflow:hidden;border-radius:14px;background:var(--panel);color:var(--ink);border:1px solid var(--line);box-shadow:0 30px 80px -24px rgba(0,0,0,.45);font:400 var(--fs-4)/1.6 var(--sans);text-align:left;animation:vfpUp .2s cubic-bezier(.2,.8,.2,1) both}
+.vfpPop:focus{outline:none}
+.vfpTop{flex:none;display:flex;align-items:flex-start;gap:12px;padding:14px 18px 12px;border-bottom:1px solid var(--line)}
+.vfpTtl{min-width:0}.vfpEb{display:block;font:600 var(--fs-1)/1.6 var(--mono);color:var(--accent);letter-spacing:.08em}
+.vfpTtl h4{margin:0;font:700 var(--fs-7)/1.3 var(--sans)}.vfpTtl small{display:block;margin-top:2px;color:var(--faint);font:500 var(--fs-2) var(--mono)}
+.vfpNav{margin-left:auto;display:flex;gap:6px;flex:none}
+.vfpBtn{width:30px;height:30px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:15px;line-height:1;cursor:pointer}
+.vfpBtn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}.vfpBtn:disabled{opacity:.35;cursor:default}
+.vfpBody{flex:1;overflow:auto;padding:2px 18px 12px}
+.vfpWait{padding:28px 0;color:var(--dim);text-align:center}
+.vfpSec{padding:12px 0;border-bottom:1px dashed var(--line)}.vfpSec:last-child{border-bottom:0}
+.vfpSec h5{margin:0 0 6px;font:700 var(--fs-4)/1.4 var(--sans);color:var(--accent)}
+.vfpLine{margin:0 0 4px;font-weight:600;font-size:var(--fs-5)}
+.vfpQ{margin:4px 0;color:var(--dim);font-size:var(--fs-3);line-height:1.65}
+.vfpSub{margin:-2px 0 6px;color:var(--faint);font-size:var(--fs-2)}
+.vfpSeg{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:8px 0 6px;background:var(--line2)}.vfpSeg i{min-width:3px}
+.vfpSeg i.s0,.vfpSegL .s0 u{background:var(--vb-s0)}.vfpSeg i.s1,.vfpSegL .s1 u{background:var(--vb-s1)}.vfpSeg i.s2,.vfpSegL .s2 u{background:var(--vb-s2)}
+.vfpSeg i.s3,.vfpSegL .s3 u{background:var(--vb-s3)}.vfpSeg i.s4,.vfpSegL .s4 u{background:var(--vb-s4)}.vfpSeg i.etc{background:var(--tier-1)}
+.vfpSegL{display:flex;flex-wrap:wrap;gap:3px 14px;font-size:var(--fs-3);color:var(--dim)}
+.vfpSegL u{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}.vfpSegL b{color:var(--ink);font-family:var(--mono)}
+.vfpFacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.vfpFacts span{padding:2px 9px;border:1px solid var(--line);border-radius:999px;font-size:var(--fs-3);background:var(--bg)}
+.vfpFacts em{font-style:normal;color:var(--faint);margin-right:6px}
+.vfpGrp{margin:8px 0 12px}.vfpK{display:block;font-size:var(--fs-3);margin-bottom:2px}
+.vfpList{list-style:none;margin:0;padding:0}
+.vfpList li{display:grid;grid-template-columns:30px 1fr auto;column-gap:10px;padding:6px 0;border-top:1px solid var(--line2);align-items:baseline}
+.vfpList .vfpLvl{grid-column:1;grid-row:1/3;color:var(--add);font-size:var(--fs-2);letter-spacing:-1px}
+.vfpList li>b{grid-column:2;grid-row:1;font-size:var(--fs-4)}.vfpList .why{grid-column:2;grid-row:2;color:var(--dim);font-size:var(--fs-3)}
+.vfpBasis{grid-column:3;grid-row:1;color:var(--faint);font-size:var(--fs-1);border:1px solid var(--line);border-radius:4px;padding:0 5px;white-space:nowrap}
+.vfpNote{margin:4px 0 0;color:var(--faint);font-size:var(--fs-2)}
+.vfpRepSum{margin:2px 0;font-size:var(--fs-3)}
+.vfpChips{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}.vfpChips span{font-size:var(--fs-2);padding:1px 7px;border-radius:4px;background:var(--accent-soft);color:var(--accent)}
+.vfpRep{margin:6px 0;padding:4px 10px;border-left:2px solid var(--line)}
+.vfpRep small{display:block;color:var(--faint);font:500 var(--fs-2) var(--mono)}.vfpRep b{font-size:var(--fs-3)}.vfpRep .vfpQ{margin:2px 0 0}
+.vfpCorr{list-style:none;margin:0;padding:0}
+.vfpCorr li{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:var(--fs-3);border-top:1px solid var(--line2)}
+.vfpCorr b{font-family:var(--mono);font-weight:600}.vfpCorr b.pos{color:var(--add)}.vfpCorr b.neg{color:var(--del)}
+.vfpFoot{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 18px;border-top:1px solid var(--line);background:var(--bg);font-size:var(--fs-2);color:var(--faint)}
+.vfpFoot>span{flex:1;min-width:220px}
+.vfpLink{font:600 var(--fs-3) var(--sans);padding:5px 12px;border-radius:8px;border:1px solid var(--accent);color:var(--accent);background:var(--panel);text-decoration:none;cursor:pointer}
+.vfpLink:hover{background:var(--accent-soft)}.vfpLink.ghost{border-color:var(--line);color:var(--ink)}
+@keyframes vfpIn{from{opacity:0}}@keyframes vfpUp{from{opacity:0;transform:translateY(10px)}}
+@media (prefers-reduced-motion:reduce){.vfpBg,.vfpPop{animation:none}}
+@media (max-width:560px){.vfpTop,.vfpBody,.vfpFoot{padding-left:14px;padding-right:14px}.vfpList li{grid-template-columns:24px 1fr}.vfpBasis{grid-column:2;grid-row:3;justify-self:start;margin-top:2px}}
 .bdTbl td.bdMine span.pos{color:var(--add)}.bdTbl td.bdMine span.neg{color:var(--del)}.bdTbl td.bdMine span[title]{cursor:help}
 tr.bdGated td{opacity:.6}
 .bdLegend{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
@@ -9655,6 +9701,157 @@ function valSorted(rows, st) {
     return c ? c * dir : a[2] - b[2];
   }).map(z => z[0]);
 }
+// 저평가 표 회사 이름 → 기본적분석 요약 팝업(2026-10-22 사용자: "기본적분석 탭의 핵심 내용만 추려서 이 회사가 뭐하는 회사인지와
+// 주가 상승의 내러티브만 팝업식으로"). /api/fundamental 결과를 줄이기만 한다 — 생성 문장 없이 원문 · 규칙 · 캐시(기본적분석 탭과 같은 재료).
+// ← → 같은 표의 앞뒤 회사 · Esc 닫기. 이름 링크 주소는 ?co=&tab=fund 라 Ctrl · 가운데 클릭은 기본적분석 탭 전체를 새 탭으로.
+let VFP = null;
+const VFP_CACHE = new Map();
+const vfpCut = (t, n) => { t = String(t || ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+function vfpLead(t) {          // 개요 첫 단락 — 머리('1. 사업의 개요')를 떼고 앞 문장을 240자 안에서
+  t = String(t || '').replace(/^\s*(\d+\.\s*)?사업의\s*개요\s*/, '').replace(/^\s*[가-하]\.\s*/, '').trim();
+  if (!t) return '';
+  const ss = t.split(/(?<=다\.)\s*/); let s = ss[0];
+  for (let k = 1; k < ss.length && (s + ' ' + ss[k]).length <= 240; k++) {
+    if (!/다\.$/.test(ss[k]) || /^※/.test(ss[k])) break;     // 잘린 조각('당사는') · 표 주석(※)은 잇지 않는다
+    s += ' ' + ss[k]; }
+  // 팝업에 없는 표를 가리키는 꼬리('… 주요 매출 구분은 다음과 같습니다.')는 원문을 고치지 않고 말줄임으로 자른다
+  s = s.replace(/^(.*(?:며|고|,))\s+[^,.]*?(?:다음과|아래와)\s*같(?:습니다|다)\.?$/, '$1 …');
+  return vfpCut(s, 260);
+}
+function vfpOpen(list, i) {
+  vfpClose(true);
+  const bg = el('div', 'vfpBg'), pop = el('div', 'vfpPop');
+  pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-modal', 'true'); pop.setAttribute('aria-labelledby', 'vfpT'); pop.tabIndex = -1;
+  const top = el('div', 'vfpTop'), ttl = el('div', 'vfpTtl'), h = el('h4'), sub = el('small');
+  h.id = 'vfpT'; ttl.appendChild(el('span', 'vfpEb', '기본적분석 요약')); ttl.appendChild(h); ttl.appendChild(sub);
+  const nav = el('div', 'vfpNav');
+  const mk = (t, lab) => { const b = el('button', 'vfpBtn', t); b.type = 'button'; b.setAttribute('aria-label', lab); b.title = lab; return b; };
+  const prev = mk('‹', '앞 회사 (←)'), next = mk('›', '다음 회사 (→)'), x = mk('✕', '닫기 (Esc)');
+  nav.append(prev, next, x); top.append(ttl, nav);
+  const body = el('div', 'vfpBody'), foot = el('div', 'vfpFoot');
+  pop.append(top, body, foot); bg.appendChild(pop); (document.fullscreenElement || document.body).appendChild(bg);
+  const st = VFP = {bg, pop, list, i, h, sub, body, foot, prev, next, down: false};
+  prev.onclick = () => vfpShow(st, st.i - 1); next.onclick = () => vfpShow(st, st.i + 1); x.onclick = () => vfpClose();
+  bg.addEventListener('mousedown', e => { st.down = e.target === bg; });
+  bg.addEventListener('click', e => { if (e.target === bg && st.down) vfpClose(); });
+  document.addEventListener('keydown', vfpKey, true);
+  vfpShow(st, i); pop.focus({preventScroll: true});
+}
+function vfpKey(e) {
+  const st = VFP; if (!st) return;
+  if (!st.bg.isConnected) { vfpClose(true); return; }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); vfpClose(); }
+  else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault(); e.stopPropagation(); vfpShow(st, st.i + (e.key === 'ArrowLeft' ? -1 : 1)); }
+  else if (e.key === 'Tab') {      // 포커스는 팝업 안에서만 돈다
+    const f = [...st.pop.querySelectorAll('button:not(:disabled),[href]')]; if (!f.length) return;
+    const k = f.indexOf(document.activeElement);
+    if (e.shiftKey && k <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && (k === -1 || k === f.length - 1)) { e.preventDefault(); f[0].focus(); } }
+}
+function vfpClose(silent) {
+  const st = VFP; if (!st) return;
+  VFP = null; document.removeEventListener('keydown', vfpKey, true); st.bg.remove();
+  if (silent) return;
+  const a = st.list[st.i] && st.list[st.i].a; if (a && a.isConnected) a.focus({preventScroll: true});
+}
+async function vfpShow(st, i) {
+  if (i < 0 || i >= st.list.length) return;
+  st.i = i; const r = st.list[i].r;
+  st.prev.disabled = i <= 0; st.next.disabled = i >= st.list.length - 1;
+  st.h.textContent = r.name; st.sub.textContent = r.code + (r.industry ? ' · ' + r.industry : '') + ' · 표의 ' + (i + 1) + '/' + st.list.length + '번째';
+  st.body.innerHTML = ''; st.foot.innerHTML = ''; st.body.scrollTop = 0;
+  st.body.appendChild(el('div', 'vfpWait', '보고서 원문과 캐시를 읽는 중… (처음은 몇 초)'));
+  let d = VFP_CACHE.get(r.code);
+  if (!d) {
+    try { const res = await fetch('/api/fundamental?code=' + encodeURIComponent(r.code)); d = await res.json(); if (!res.ok && !d.error) d = {error: 'HTTP ' + res.status}; }
+    catch (e) { d = {error: '불러오지 못했다'}; }
+    if (!d.error) VFP_CACHE.set(r.code, d);
+  }
+  if (VFP !== st || st.i !== i) return;
+  st.body.innerHTML = '';
+  if (d.error) st.body.appendChild(el('div', 'vfpWait', d.error === 'no route' ? '서버가 아직 기본적분석 API 를 모른다 — 뷰어 재시작 뒤에 보인다' : d.error));
+  else vfpFill(st.body, d);
+  const rep = d.report || {};
+  st.foot.appendChild(el('span', null, (rep.stamp ? rep.stamp + ' ' + rep.label + ' 원문 · ' : '') + '캐시에서 규칙으로 고른 것 — 생성 문장 없음. 호재는 방향이지 판정이 아니고, 사고 팔라는 말이 아니다.'));
+  const full = el('a', 'vfpLink', '기본적분석 전체 ↗'); full.href = location.pathname + '?co=' + encodeURIComponent(r.code) + '&tab=fund'; full.target = '_blank'; full.rel = 'noopener'; full.title = '이 회사 기본적분석 탭을 새 탭으로';
+  const open = el('button', 'vfpLink ghost', '이 회사로 열기'); open.type = 'button'; open.title = '이 창에서 회사 화면으로(팝업 닫힘)';
+  open.onclick = () => { vfpClose(true); pick(r.code); };
+  st.foot.append(full, open);
+}
+function vfpFacts(rows, cls) {
+  const f = el('div', 'vfpFacts' + (cls ? ' ' + cls : ''));
+  rows.forEach(([k, v, tip]) => { const s = el('span'); s.appendChild(el('em', null, k)); s.appendChild(document.createTextNode(v)); if (tip) s.title = tip; f.appendChild(s); });
+  return f;
+}
+function vfpFill(box, d) {
+  // ① 무엇을 하는 회사 — 한 줄 · 개요 첫 문장 · 매출 구성 막대 · 수출 · 고객 · 사 오는 것
+  const a = el('section', 'vfpSec'); a.appendChild(el('h5', null, '무엇을 하는 회사'));
+  if (d.line) a.appendChild(el('p', 'vfpLine', d.line));
+  const ov = vfpLead((d.overview || []).find(t => t && !/^\s*※/.test(t))); if (ov) a.appendChild(el('p', 'vfpQ', ov));     // 표 주석(※) 단락은 건너뛴다
+  const segs = (d.segs || []).filter(s => s.pct > 0).sort((x, y) => y.pct - x.pct).slice(0, 5);
+  if (segs.length) {
+    const bar = el('div', 'vfpSeg'), lg = el('div', 'vfpSegL');
+    bar.title = '매출 구성 — ' + (d.segs_src || '보고서 표');
+    segs.forEach((s, k) => { const b = el('i', 's' + k); b.style.flexGrow = s.pct; bar.appendChild(b);
+      const t = el('span', 's' + k); t.title = s.name + ' ' + s.pct + '%' + (s.desc ? ' — ' + s.desc : ''); t.appendChild(el('u'));
+      t.appendChild(document.createTextNode(vfpCut(s.name, 22) + ' ')); t.appendChild(el('b', null, Math.round(s.pct) + '%')); lg.appendChild(t); });
+    const rest = 100 - segs.reduce((p, s) => p + s.pct, 0); if (rest >= 2) { const b = el('i', 'etc'); b.style.flexGrow = rest; bar.appendChild(b); }
+    a.appendChild(bar); a.appendChild(lg);
+  }
+  const fa = [], ex = d.export || {};
+  if (ex.export_pct != null) fa.push(['수출', Math.round(ex.export_pct) + '% · 내수 ' + Math.round(100 - ex.export_pct) + '%', '사업의 내용 매출 절']);
+  const cu = (d.customers || []).filter(x => x.kind === 'named' && x.name).slice(0, 3).map(x => x.name + (x.pct != null ? ' ' + Math.round(x.pct) + '%' : ''));
+  if (cu.length) fa.push(['주요 고객', cu.join(' · '), '사업의 내용 주요 매출처']);
+  if (!segs.length) { const pr = (d.products || []).map(x => x.item).filter(Boolean).slice(0, 3); if (pr.length) fa.push(['주요 제품', pr.map(x => vfpCut(x, 18)).join(' · '), '밸류체인 캐시 — 제품 표']); }
+  const mt = [...new Set((d.materials || []).filter(m => m.item && !/^\s*(기\s*타|그\s*밖)/.test(m.item)).map(m => vfpCut(m.item, 16)))].slice(0, 3);
+  if (mt.length) fa.push(['사 오는 것', mt.join(' · '), '주요 원재료 표']);
+  if (fa.length) a.appendChild(vfpFacts(fa));
+  box.appendChild(a);
+  // ② 주가 상승의 내러티브 — 무엇이 오르면 좋은가(호재 요인) · 시장이 말하는 이야기 · 주가가 같이 움직인 숫자 · 지금 자리
+  const b = el('section', 'vfpSec'); b.appendChild(el('h5', null, '주가 상승의 내러티브'));
+  b.appendChild(el('p', 'vfpSub', '무엇이 오르면 좋은가 · 시장이 말하는 이야기 · 주가가 같이 움직인 숫자 — 판정이 아니라 재료'));
+  const BR = {'공시 숫자': 0, '공시 문장': 1, '공시 밖 통계': 2, '구조에서 추론': 3};
+  const uniq = arr => { const seen = new Set(); return arr.filter(r => !seen.has(r.factor) && seen.add(r.factor)); };
+  const DV = d.drivers || [];
+  const P = uniq(DV.filter(r => r.up > 0)).sort((x, y) => y.strength - x.strength || (BR[x.basis] ?? 9) - (BR[y.basis] ?? 9)).slice(0, 3);
+  const N = uniq(DV.filter(r => r.up < 0)).sort((x, y) => y.strength - x.strength);
+  const g1 = el('div', 'vfpGrp'); g1.appendChild(el('b', 'vfpK', '오르면 호재인 것'));
+  if (P.length) { const ul = el('ul', 'vfpList');
+    P.forEach(r => { const li = el('li'); const m = el('span', 'vfpLvl', '▲'.repeat(Math.max(1, r.strength))); m.title = '세기 ' + r.strength + '/3 — 공시 숫자(비중 · 차입 · 수출)가 클수록. 확률이 아니다';
+      li.appendChild(m); li.appendChild(el('b', null, r.factor)); li.appendChild(el('span', 'why', vfpCut(r.why, 120))); li.appendChild(el('small', 'vfpBasis', r.basis)); ul.appendChild(li); });
+    g1.appendChild(ul); }
+  else g1.appendChild(el('p', 'vfpNote', '보고서에서 호재 쪽 요인을 못 뽑았다.'));
+  if (N.length) g1.appendChild(el('p', 'vfpNote', '반대로 오르면 악재 ' + N.length + '개 — ' + N.slice(0, 3).map(r => r.factor).join(' · ') + (N.length > 3 ? ' …' : '')));
+  b.appendChild(g1);
+  const R = d.reports || {}, sec = d.sector;
+  const g2 = el('div', 'vfpGrp'); g2.appendChild(el('b', 'vfpK', '시장이 말하는 이야기'));
+  if (R.n180) {
+    g2.appendChild(el('p', 'vfpRepSum', '최근 180일 리포트 ' + R.n180 + '건' + (R.brokers ? ' · 증권사 ' + R.brokers + '곳' : '') + (R.tp_med ? ' · 목표가 중앙 ' + Math.round(R.tp_med).toLocaleString('ko-KR') + '원' : '') + (R.upside != null ? '(지금 주가 대비 ' + fdPct(R.upside, 0) + ')' : '')));
+    if (R.hot && R.hot.length) { const ch = el('div', 'vfpChips'); R.hot.slice(0, 6).forEach(x => { const s = el('span', null, x.w + ' ' + x.n); s.title = '최근 120일 리포트 제목에 나온 횟수'; ch.appendChild(s); }); g2.appendChild(ch); }
+    const L = R.latest || [], wc = L.find(x => x.concl);
+    (wc ? [wc] : []).concat(L.filter(x => x !== wc).slice(0, wc ? 1 : 2)).forEach(x => { const q = el('div', 'vfpRep');
+      q.appendChild(el('small', null, (x.date || '') + (x.broker ? ' · ' + x.broker : ''))); q.appendChild(el('b', null, x.title || ''));
+      if (x.concl) q.appendChild(el('p', 'vfpQ', vfpCut(x.concl, 220))); g2.appendChild(q); });
+  } else g2.appendChild(el('p', 'vfpNote', '최근 180일 쌓인 증권사 리포트가 없다.'));
+  if (sec && sec.drivers) { const s = el('div', 'vfpRep'); s.appendChild(el('small', null, '업종(' + sec.key + ')의 주가 동인 — 산업 탭')); s.appendChild(el('p', 'vfpQ', vfpCut(sec.drivers, 240))); g2.appendChild(s); }
+  b.appendChild(g2);
+  const F = (d.followers || []).filter(f => f.r != null);
+  const g3 = el('div', 'vfpGrp'); g3.appendChild(el('b', 'vfpK', '주가가 같이 움직인 숫자'));
+  const Fs = F.filter(f => Math.abs(f.r) >= 0.3).slice(0, 3);
+  if (Fs.length) { const ul = el('ul', 'vfpCorr');
+    Fs.forEach(f => { const li = el('li'); li.appendChild(el('span', null, f.name)); const v = el('b', f.r >= 0 ? 'pos' : 'neg', (f.r >= 0 ? '같은 쪽 r +' : '반대쪽 r ') + f.r.toFixed(2)); v.title = '피어슨 r · 분기 ' + f.n + '개 · 둘 다 1년 변화'; li.appendChild(v); ul.appendChild(li); });
+    g3.appendChild(ul); g3.appendChild(el('p', 'vfpNote', '분기 ' + Fs[0].n + '개, 둘 다 1년 변화끼리 견준 상관 — 인과도 앞날도 아니다.')); }
+  else g3.appendChild(el('p', 'vfpNote', F.length ? '뚜렷하게 같이 움직인 숫자가 없다(|r| 0.3 미만, 분기 ' + F[0].n + '개).' : '분기 주가와 숫자가 충분히 겹치지 않아 재지 않았다.'));
+  b.appendChild(g3);
+  const Pf = d.profit || {}, V = d.value || {}, nw = [];
+  if (Pf.phase) nw.push(['흐름', (DRK_PLAIN[Pf.phase] || Pf.phase) + ' (' + (Pf.basis === '영업이익' ? '영업이익' : '매출') + ' 반년 ' + fdPct(Pf.speed, 0) + ')', '가속도 탭']);
+  if (V.zone) nw.push(['값 자리', V.zone + ' · PER ' + fdN(V.per, 1) + '배 · 자기 역사 ' + Math.round(V.pct || 0) + '% 자리', '풍경 탭']);
+  if (d.px && d.px.chg1y != null) nw.push(['주가 1년', fdPct(d.px.chg1y, 0)]);
+  if (d.backlog) nw.push(['수주잔고', fdWon(d.backlog.value) + (d.backlog.ratio != null ? ' · 연 매출의 ' + d.backlog.ratio.toFixed(1) + '배' : ''), '수주 캐시']);
+  if (nw.length) { const g4 = el('div', 'vfpGrp'); g4.appendChild(el('b', 'vfpK', '지금 자리')); g4.appendChild(vfpFacts(nw, 'now')); b.appendChild(g4); }
+  box.appendChild(b);
+}
 function valTable(rows0, title, sub) {
   const w = el('div', 'dipBlock');
   const h = el('div', 'dipBH'); h.appendChild(el('b', null, title + ' ' + rows0.length + '곳')); h.appendChild(el('span', null, sub)); w.appendChild(h);
@@ -9685,10 +9882,14 @@ function valTable(rows0, title, sub) {
   S.valOpen = S.valOpen || new Set();
   const LIM = 30, t2 = rows.length > LIM ? el('table', 'tbl dipTbl') : null;
   if (t2) t2.appendChild(head());
+  const plist = [];          // 이름 팝업의 ← → 순서 = 이 표의 지금 정렬 순서
   rows.forEach((r, ri) => {
     const tb = ri < LIM ? t : t2;
     const tr = el('tr', 'dipRow');
-    const td = el('td'); const a = el('a', null, r.name); a.href = '#'; a.onclick = e => { e.preventDefault(); e.stopPropagation(); pick(r.code); }; td.appendChild(a);
+    const td = el('td'); const a = el('a', null, r.name); a.href = location.pathname + '?co=' + encodeURIComponent(r.code) + '&tab=fund';
+    a.title = '누르면 기본적분석 요약(뭐하는 회사 · 주가 상승의 내러티브) 팝업 · Ctrl+클릭 = 기본적분석 탭 전체를 새 탭으로';
+    plist.push({r, a});
+    a.onclick = e => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) { e.stopPropagation(); return; } e.preventDefault(); e.stopPropagation(); vfpOpen(plist, ri); }; td.appendChild(a);
     td.appendChild(el('small', null, ' ' + r.code + ' · ' + (r.industry || '') + (r.cap_rank ? ' · 시총 ' + r.cap_rank + '위' : '')));
     const rp = valRiskPill(r.risk); if (rp) td.appendChild(rp);
     (r.kst || []).forEach(k => { const p = el('span', 'vdRiskP ' + (/관리|정지|정리|위험/.test(k) ? 'r' : 'o'), k);
