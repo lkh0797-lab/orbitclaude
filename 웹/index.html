@@ -7938,9 +7938,8 @@ function grTable(rows, cols, st, redraw, cls){
     if(v instanceof Node) td.appendChild(v); else td.textContent=v==null?'—':v; tr.appendChild(td); }); t.appendChild(tr); });
   const w=el('div','grWrap'); w.appendChild(t); return w;
 }
-const grLink=(code,name,next)=>{ const a=el('a',null,name||code); a.href='#'; a.onclick=e=>{ e.preventDefault(); e.stopPropagation(); pick(code).then(()=>jump(next||'orbit')); }; return a; };
-// 같은 회사를 그 탭으로 새 탭에 연다(바로가기 주소 ?co=&tab= — startLink). 산업 성장률 탭의 수출 추적 회사 표(2026-10-22)
-const grLinkNew=(code,name,tab)=>{ const a=el('a',null,name||code); a.href=location.pathname+'?co='+encodeURIComponent(code)+'&tab='+tab; a.target='_blank'; a.rel='noopener'; a.onclick=e=>e.stopPropagation(); return a; };
+// 산업 성장률 탭의 회사 이름 — 그 회사를 그 탭(기본 궤도)으로 새 탭에 연다(바로가기 주소 ?co=&tab= — startLink, 2026-10-22)
+const grLink=(code,name,tab)=>{ const a=el('a',null,name||code); a.href=location.pathname+'?co='+encodeURIComponent(code)+'&tab='+(tab||'orbit'); a.target='_blank'; a.rel='noopener'; a.onclick=e=>e.stopPropagation(); return a; };
 function grSubView(d, p){
   // 상자를 먼저 돌려주고(화면에 붙은 뒤) 자료는 뒤에서 채운다 — await 로 돌려주면 붙기 전이라 isConnected 가 늘 거짓이었다
   const box=el('div','grSub');
@@ -8013,7 +8012,7 @@ function grStocks(body, x, d, p){
   S.grSt=S.grSt||{}; const st=S.grSt.stocks=S.grSt.stocks||{k:7,dir:'desc'};
   const wrap=el('div'); body.appendChild(wrap);
   const cols=[
-    ['회사',m=>m.name,m=>{ const c=el('span'); c.appendChild(grLink(m.code,m.name)); c.appendChild(el('small',null,' '+m.code+(m.seg?' · '+m.seg:''))); if(m.note){ const i=el('small',null,' ⓘ'); i.title=m.note; i.style.cursor='help'; c.appendChild(i); } return c; },'누르면 그 회사 궤도'],
+    ['회사',m=>m.name,m=>{ const c=el('span'); c.appendChild(grLink(m.code,m.name)); c.appendChild(el('small',null,' '+m.code+(m.seg?' · '+m.seg:''))); if(m.note){ const i=el('small',null,' ⓘ'); i.title=m.note; i.style.cursor='help'; c.appendChild(i); } return c; },'누르면 그 회사 궤도를 새 탭으로'],
     ['업황',m=>({'확장 가속':6,'확장 유지':5,'회복':4,'정체':3,'둔화':2,'부진 지속':1,'수축 심화':0})[m.label],m=>m.label?el('span','grPh '+((GR_PHASE[m.label]||[''])[0]),m.label):'—','회사 자신의 2분기 속도 · 가속으로 매긴 라벨'],
     ['속도',m=>m.speed,m=>grP(m.speed),'최근 2분기 분기 매출 전년 대비 평균',m=>grT(m.speed)],
     ['가속',m=>m.accel,m=>grPp(m.accel),'속도 − 앞 2분기 평균',m=>grT(m.accel)],
@@ -8130,7 +8129,7 @@ function grOrders(body, x, d, p){
   const wrap=el('div'); body.appendChild(wrap);
   const zone=r=>r.gap==null?null:r.gap>=15?'매출이 따라올 여지':r.gap<=-15?'둔화가 먼저':'같이 감';
   const cols=[
-    ['회사',r=>r.name,r=>{ const c=el('span'); c.appendChild(grLink(r.code,r.name,'qtr')); c.appendChild(el('small',null,' '+r.code+' · '+(r.at||'')+(r.whole?' · 회사 전체 잔고 ÷ 회사 전체 매출':r.seg?' · '+r.seg+' 부문':''))); if(r.whole){ const i=el('small',null,' ⓘ'); i.title='부문 회사 — 보고서 잔고가 회사 전체 값이라 년수 · 잔고 − 매출도 회사 전체 매출로 쟀다(섹터에는 '+r.seg+' 부문만 들어간다)'; i.style.cursor='help'; c.appendChild(i); } return c; },'누르면 분기 변화(수주 → 매출 파이프라인)'],
+    ['회사',r=>r.name,r=>{ const c=el('span'); c.appendChild(grLink(r.code,r.name,'qtr')); c.appendChild(el('small',null,' '+r.code+' · '+(r.at||'')+(r.whole?' · 회사 전체 잔고 ÷ 회사 전체 매출':r.seg?' · '+r.seg+' 부문':''))); if(r.whole){ const i=el('small',null,' ⓘ'); i.title='부문 회사 — 보고서 잔고가 회사 전체 값이라 년수 · 잔고 − 매출도 회사 전체 매출로 쟀다(섹터에는 '+r.seg+' 부문만 들어간다)'; i.style.cursor='help'; c.appendChild(i); } return c; },'누르면 그 회사 분기 변화(수주 → 매출 파이프라인)를 새 탭으로'],
     ['잔고',r=>r.value,r=>grJo(r.value),'분기 말 수주잔고'],
     ['몇 년치',r=>r.years,r=>r.years!=null?r.years+'년':'—','잔고 ÷ 최근 4분기 매출'],
     ['잔고 1년',r=>r.yoy,r=>grP(r.yoy),'1년 전 같은 분기 말 대비',r=>grT(r.yoy)],
@@ -8208,7 +8207,7 @@ function grExports(body, x, d, p){
   if(!co.length) body.appendChild(el('div','empty','이 섹터에는 통관 통로를 읽은 회사가 없다.'));
   else { S.grSt=S.grSt||{}; const st=S.grSt.exports=S.grSt.exports||{k:99,dir:'desc'}; const wrap=el('div'); body.appendChild(wrap);
     const cols=[
-      ['회사',r=>r.name,r=>{ const c=el('span'); c.appendChild(grLinkNew(r.code,r.name,'exp')); c.appendChild(el('small',null,' '+r.code)); return c; },'누르면 그 회사 수출 추적 탭을 새 탭으로'],
+      ['회사',r=>r.name,r=>{ const c=el('span'); c.appendChild(grLink(r.code,r.name,'exp')); c.appendChild(el('small',null,' '+r.code)); return c; },'누르면 그 회사 수출 추적 탭을 새 탭으로'],
       ['신뢰도',r=>({A:3,B:2,C:1})[r.grade]||0,r=>r.grade||'—','통관 ↔ 매출이 과거에 맞은 정도(A 가 가장 믿을 만함)'],
       ['이번 분기 통관',r=>r.partial,r=>grP(r.partial)+((r.p_months||[]).length?' ('+r.p_months.length+'달)':''),'나온 달의 전년 대비',r=>grT(r.partial)],
       ['3개월',r=>r.y3,r=>grP(r.y3),'최근 3개월 전년 대비',r=>grT(r.y3)],
