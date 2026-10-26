@@ -210,6 +210,21 @@ def test_fear_map_excludes_current_run():
     assert here["n_runs"] == 0 and here["cur_start"] == D[0]                 # 지금 국면 하나뿐 — 과거로 세지 않는다
 
 
+def test_now_state_merges_realized_vol_into_vkospi_row():
+    D = weekdays("20200102", 400)
+    data = {"kospi": {d: 100.0 + (i % 7) for i, d in enumerate(D)}, "vix": {d: 20.0 for d in D}, "vix3m": {d: 21.0 for d in D},
+            "vkospi": {d: 20.0 + (i % 30) for i, d in enumerate(D[:-1])}}         # 마지막 한국 날엔 아직 안 붙었다
+    F = G.build_frame(data)
+    n = G.now_state(F, {})
+    keys = [x["key"] for x in n["ind"]]
+    assert "vkospi" in keys and "rv20" not in keys                          # 한국 변동성은 한 줄
+    vk = [x for x in n["ind"] if x["key"] == "vkospi"][0]
+    assert vk["asof"] == D[-2] and vk["sub"]["name"] == "실제 출렁임(20일)" and vk["win_n"] == 399
+    data.pop("vkospi")
+    n2 = G.now_state(G.build_frame(data), {})
+    assert "rv20" in [x["key"] for x in n2["ind"]] and "vkospi" not in [x["key"] for x in n2["ind"]]   # 못 받으면 실현변동성으로
+
+
 def test_rules_hash_changes_with_primary(monkeypatch):
     h0 = G.rules_hash()
     assert len(h0) == 12 and G.rules_hash() == h0

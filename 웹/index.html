@@ -1249,6 +1249,8 @@ button.vbCo small{font:500 var(--fs-1) var(--mono);color:var(--faint)}button.vbC
 .frGaugeSvg,.frHistSvg,.frConeSvg,.frStripSvg{width:100%;height:auto;display:block;overflow:visible}
 .frZ.z0{fill:var(--fr-z0)}.frZ.z1{fill:var(--fr-z1)}.frZ.z2{fill:var(--fr-z2)}.frZ.z3{fill:var(--fr-z3)}.frZ.z4{fill:var(--fr-z4)}
 .frZl{font:600 11px var(--f-body);fill:var(--p-faint)}.frZl.on{fill:var(--p-hi)}
+.frScaleL{font:700 12px var(--f-body);fill:var(--p-gold)}
+.frGauge .frGs{margin-bottom:6px}
 .frTick{font:500 10.5px var(--f-num);fill:var(--p-faint)}
 .frMark{fill:var(--p-hi)}.frMarkL{stroke:var(--p-hi);stroke-width:2}.frMarkT{font:700 16px var(--f-num);fill:var(--p-hi)}
 .frGs{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:2px}
@@ -4444,7 +4446,7 @@ p.sub,.qtrHead .sub,.expHead .sub,.finnote,.pipeNote,.pipeHead span,.pipeCalls .
     <main>
       <div class="tabs" id="tabs" hidden>
         <span class="tabLab" title="전 종목을 보는 탭 · 내 기록">전체</span>
-        <button data-t="fear" title="지금 얼마나 무서운가(지표 8개 — 미국 2 · 한국 6 — 의 10년 자리) · 과거 공포 때 샀다면 평균과 최악(사건 13개, 평소와 비교) · 공포 때 싸진 회사">공포 국면</button>
+        <button data-t="fear" title="지금 얼마나 무서운가(VIX · VKOSPI 눈금 · 지표 8개 — 미국 2 · 한국 6 — 의 10년 자리) · 과거 공포 때 샀다면 평균과 최악(사건 13개, 평소와 비교) · 공포 때 싸진 회사">공포 국면</button>
         <button data-t="val">저평가</button>
         <button data-t="top">탑픽</button>
         <button data-t="beads">신호판</button>
@@ -7263,7 +7265,7 @@ function tpRuleBox(L, th){
 // ---------------------------------------------------------- 공포 국면 (EXHIBIT 10, 2026-10-26) — 지금 얼마나 무서운가 · 과거 공포 때 샀다면 · 공포 때 싸진 회사
 // 계산은 모두 도구/공포_백테스트.py(사건 · 주 지표 · 규칙 지문은 공포.py). 화면은 그리기만 — 숫자를 새로 만들지 않는다.
 // 문구 규칙(설계 비평 반영): '공포 = 매수 기회' · '바닥 신호' · '평균 몇 % 기대' 같은 말은 쓰지 않는다. 판정 문장은 주 지표 한 칸에만.
-const FR_FAM=['미국 공포','한국 낙폭','한국 수급','한국 신용','묶음'];
+const FR_FAM=['미국 공포','한국 공포','한국 낙폭','한국 수급','한국 신용','묶음'];
 const FR_H=['5','20','60','120','250'];
 const FR_US=['vix','vix_ratio'];
 const FR_SER={kospi:'KOSPI',kospi_usd:'KOSPI 달러 기준',kosdaq:'KOSDAQ'};
@@ -7345,7 +7347,7 @@ function frPlate(plate, d, p){
   ft.innerHTML='<span></span><b>ORBIT · 기업궤도추적</b>';
   const ru=R.rules||{};
   ft.querySelector('span').textContent='출처: CBOE VIX · VIX3M 일별 종가(지수를 만드는 거래소 원자료), 한국은행 ECOS(KOSPI · KOSDAQ · 외국인 순매수 · 시가총액 · 국고채 · 회사채 · 원/달러), '+
-    '이 뷰어의 가격 · 가속도 · 거래 캐시(시장 폭 · 종목 PBR), Tech KIS 스냅샷(종목 수급). 규칙 지문 '+(ru.hash||'—')+' · 고정 '+frDot(ru.frozen)+'. '+
+    '이 뷰어의 가격 · 가속도 · 거래 캐시(시장 폭 · 종목 PBR), Tech KIS 스냅샷(종목 수급), 공공데이터포털 금융위원회 지수시세정보(VKOSPI, 2020~). 규칙 지문 '+(ru.hash||'—')+' · 고정 '+frDot(ru.frozen)+'. '+
     '용어 — VIX = 옵션 값에 매겨진 미국 주식의 한 달 출렁임 예상(연율 %), 거래일 = 장이 열린 날(60 거래일 ≈ 석 달), 최대 추가 하락 = 산 뒤 그 기간 가장 낮았던 종가까지 더 빠진 폭, '+
     '백분위 = 지난 10년 값 가운데 자리, 위기 묶음 = 120 거래일(또는 그 기간) 안에 붙은 사건들 — 한 위기를 여러 번 세지 않으려고 통째로 다룬다.';
   plate.appendChild(ft);
@@ -7369,14 +7371,15 @@ function frHeadline(R){
   const n=R.now||{}, ind=n.ind||[], f=k=>ind.find(x=>x.key===k)||{};
   const v=n.vix!=null?n.vix.toFixed(1):'—', vz=n.vix_zone||'—', dd=n.dd, krx=n.kr_extreme||0, krn=n.kr_n||0;
   const usFear=vz==='공포'||vz==='극단 공포', usUneasy=vz==='불안';
-  const krHit=dd!=null&&dd<=-0.20, krDent=dd!=null&&dd<=-0.10;
+  const krHit=(dd!=null&&dd<=-0.20)||(n.vkospi!=null&&n.vkospi>=30), krDent=(dd!=null&&dd<=-0.10)||(n.vkospi!=null&&n.vkospi>=20);
   const fg=f('frgn20_cap'), dds=f('dd252');
-  const ddTxt=dd!=null?'KOSPI 는 1년 고점보다 '+Math.round(-dd*100)+'% 낮고'+(dds.pct!=null&&dds.pct<=1?'(지난 10년 중 가장 깊음)':''):'';
+  const vk=n.vkospi, vkTxt=vk!=null?'한국 공포지수 VKOSPI '+vk.toFixed(1)+(n.vkospi_zone?'('+n.vkospi_zone+')':'')+', ':'';
+  const ddTxt=vkTxt+(dd!=null?'KOSPI 는 1년 고점보다 '+Math.round(-dd*100)+'% 낮고'+(dds.pct!=null&&dds.pct<=1?'(지난 10년 중 가장 깊음)':''):'');
   const flTxt=fg.raw!=null&&fg.raw<0?', 외국인은 20 거래일 동안 '+frWon(fg.raw).replace('−','')+'원(시가총액의 '+Math.abs(fg.value).toFixed(2)+'%)을 팔았다':'';
   let h, s=null;
   if(usFear&&krHit){ h='미국 · 한국이 함께 무너진 장 — VIX '+v+'('+vz+'), '+ddTxt+flTxt; }
   else if(usFear){ h='미국발 공포 — VIX '+v+'('+vz+'), 한국 지표는 '+krn+'개 중 '+krx+'개가 10년 극단'; }
-  else if(krHit){ h='미국은 '+(usUneasy?'불안한 정도':'조용한')+'데 한국만 무너진 장 — VIX '+v+', '+ddTxt+flTxt;
+  else if(krHit){ h='미국은 '+(usUneasy?'불안한 정도':'조용한')+'데 한국만 무너진 장 — VIX '+v+'인데 '+ddTxt+flTxt;
     s='아래 ②의 "VIX 30 첫 돌파" 성적은 미국발 공포 때의 기록이라 지금 같은 한국 단독 급락의 근거가 아니다. 지금과 같은 자리의 과거는 ①의 지도에서.'; }
   else if(usUneasy||krDent){ h='불안 구간 — VIX '+v+'('+vz+'), KOSPI 고점 대비 '+frPct(dd,0)+', 극단 지표 '+(n.n_extreme||0)+' / '+(n.n_ind||0); }
   else { h='공포 구간이 아니다 — VIX '+v+'('+vz+'), KOSPI 고점 대비 '+frPct(dd,0)+', 극단 지표 '+(n.n_extreme||0)+' / '+(n.n_ind||0); }
@@ -7390,7 +7393,7 @@ function frHeadline(R){
 // ── ① 지금 자리 — VIX 눈금 · 30년 VIX · 지표 8줄(같은 꼴) · 미국 × 한국 지도 · 이번 국면 성적표
 function frNow(R){
   const n=R.now||{}, box=el('div','fdSec frSec');
-  box.appendChild(fdH('① 지금 얼마나 무서운가','미국 공포는 VIX 눈금으로, 한국은 여섯 지표의 10년 자리로. 막대 오른쪽일수록 무섭다'));
+  box.appendChild(fdH('① 지금 얼마나 무서운가','미국 공포는 VIX, 한국 공포는 VKOSPI 눈금으로 · 한국 손상은 여섯 지표의 10년 자리로. 막대 오른쪽일수록 무섭다'));
   const top=el('div','frNowTop');
   top.appendChild(frGauge(n));
   top.appendChild(frVixHist(R));
@@ -7401,30 +7404,48 @@ function frNow(R){
   return box;
 }
 
-function frGauge(n){
-  const g=el('div','frGauge');
-  const v=n.vix, zones=[[0,15,'평온'],[15,20,'보통'],[20,30,'불안'],[30,40,'공포'],[40,60,'극단 공포']];
-  const W=440, H=118, L=14, Rr=14, x=t=>L+(Math.min(60,Math.max(0,t))/60)*(W-L-Rr);
-  const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+H,class:'frGaugeSvg',role:'img','aria-label':'VIX 눈금 '+(v!=null?v.toFixed(2):'')});
-  zones.forEach((z,i)=>{ svg.appendChild(svgEl('rect',{x:x(z[0]),y:46,width:x(z[1])-x(z[0])-1.5,height:16,rx:3,class:'frZ z'+i}));
-    const t=svgEl('text',{x:(x(z[0])+x(z[1]))/2,y:80,class:'frZl'+(n.vix_zone===z[2]?' on':''),'text-anchor':'middle'}); t.textContent=z[2]; svg.appendChild(t); });
-  [15,20,30,40].forEach(t=>{ const e=svgEl('text',{x:x(t),y:98,class:'frTick','text-anchor':'middle'}); e.textContent=t; svg.appendChild(e); });
+// 공포 눈금 둘 — 미국 VIX · 한국 VKOSPI(같은 구간: 15 · 20 · 30 · 40)
+function frScale(v, zoneName, label){
+  const zones=[[0,15,'평온'],[15,20,'보통'],[20,30,'불안'],[30,40,'공포'],[40,60,'극단 공포']];
+  const W=440, H=104, L=14, Rr=14, x=t=>L+(Math.min(60,Math.max(0,t))/60)*(W-L-Rr);
+  const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+H,class:'frGaugeSvg',role:'img','aria-label':label+' 눈금 '+(v!=null?v.toFixed(2):'')});
+  zones.forEach((z,i)=>{ svg.appendChild(svgEl('rect',{x:x(z[0]),y:36,width:x(z[1])-x(z[0])-1.5,height:14,rx:3,class:'frZ z'+i}));
+    const t=svgEl('text',{x:(x(z[0])+x(z[1]))/2,y:68,class:'frZl'+(zoneName===z[2]?' on':''),'text-anchor':'middle'}); t.textContent=z[2]; svg.appendChild(t); });
+  [15,20,30,40].forEach(t=>{ const e=svgEl('text',{x:x(t),y:86,class:'frTick','text-anchor':'middle'}); e.textContent=t; svg.appendChild(e); });
+  const lb=svgEl('text',{x:L,y:16,class:'frScaleL'}); lb.textContent=label; svg.appendChild(lb);
   if(v!=null){
     const X=x(v);
-    svg.appendChild(svgEl('path',{d:'M'+(X-7)+' 30 L'+(X+7)+' 30 L'+X+' 42 Z',class:'frMark'}));
-    svg.appendChild(svgEl('line',{x1:X,x2:X,y1:42,y2:64,class:'frMarkL'}));
-    const t=svgEl('text',{x:Math.min(W-60,Math.max(40,X)),y:22,class:'frMarkT','text-anchor':'middle'}); t.textContent=v.toFixed(2); svg.appendChild(t);
+    svg.appendChild(svgEl('path',{d:'M'+(X-7)+' 21 L'+(X+7)+' 21 L'+X+' 33 Z',class:'frMark'}));
+    svg.appendChild(svgEl('line',{x1:X,x2:X,y1:33,y2:52,class:'frMarkL'}));
+    const t=svgEl('text',{x:Math.min(W-40,Math.max(120,X)),y:16,class:'frMarkT','text-anchor':'middle'}); t.textContent=v.toFixed(2)+(v>60?' ▶':''); svg.appendChild(t);
   }
-  g.appendChild(el('div','frGh','VIX — 미국 주식이 앞으로 한 달 얼마나 출렁일지 옵션 값에 매겨진 숫자'));
-  g.appendChild(svg);
-  const ind=(n.ind||[]), vi=ind.find(x=>x.key==='vix')||{}, ri=ind.find(x=>x.key==='vix_ratio')||{};
-  const s=el('div','frGs');
-  const it=(k,vv,cls,tt)=>{ const b=el('span','frGi'+(cls?' '+cls:'')); b.appendChild(el('small',null,k)); b.appendChild(el('b',null,vv)); if(tt) b.title=tt; s.appendChild(b); };
-  it('하루 변화', frPct(n.vix_chg1,1), frSgn(n.vix_chg1)==='up'?'warm':'', '전 미국 거래일 종가 대비');
-  it('10년 중 자리', vi.pct!=null?'상위 '+Math.max(0,100-vi.pct).toFixed(0)+'%':'—', vi.extreme?'hot':'', '지난 10년(미국 거래일 2,520일) VIX 가운데 지금보다 높았던 날의 비율');
-  it('VIX ÷ VIX3M', ri.value!=null?ri.value.toFixed(3):'—', ri.value>=1?'hot':'', '1 을 넘으면 기간구조 역전 — 당장의 공포가 석 달 뒤 공포보다 비싸다(공황 때 흔하지만 VIX 20 밑에서도 가끔 나온다)');
-  it('기준', frDot(n.vix_d)+' 뉴욕', '', '이 값은 한국에선 다음 거래일 아침에 안다 — 사건 연구도 그 다음 한국 종가에 산 것으로 센다');
-  g.appendChild(s);
+  return svg;
+}
+
+function frGauge(n){
+  const g=el('div','frGauge');
+  g.appendChild(el('div','frGh','공포지수 둘 — 앞으로 한 달 얼마나 출렁일지 옵션 값에 매겨진 숫자(연율 %). 미국은 S&P500(VIX), 한국은 코스피200(VKOSPI)'));
+  const ind=(n.ind||[]), vi=ind.find(x=>x.key==='vix')||{}, ri=ind.find(x=>x.key==='vix_ratio')||{}, ki=ind.find(x=>x.key==='vkospi');
+  const row=()=>el('div','frGs');
+  const it=(s,k,vv,cls,tt)=>{ const b=el('span','frGi'+(cls?' '+cls:'')); b.appendChild(el('small',null,k)); b.appendChild(el('b',null,vv)); if(tt) b.title=tt; s.appendChild(b); };
+  g.appendChild(frScale(n.vix, n.vix_zone, '미국 VIX'));
+  const s1=row();
+  it(s1,'하루 변화', frPct(n.vix_chg1,1), frSgn(n.vix_chg1)==='up'?'warm':'', '전 미국 거래일 종가 대비');
+  it(s1,'10년 중 자리', vi.pct!=null?'상위 '+Math.max(0,100-vi.pct).toFixed(0)+'%':'—', vi.extreme?'hot':'', '지난 10년(미국 거래일 2,520일) VIX 가운데 지금보다 높았던 날의 비율');
+  it(s1,'VIX ÷ VIX3M', ri.value!=null?ri.value.toFixed(3):'—', ri.value>=1?'hot':'', '1 을 넘으면 기간구조 역전 — 당장의 공포가 석 달 뒤 공포보다 비싸다(공황 때 흔하지만 VIX 20 밑에서도 가끔 나온다)');
+  it(s1,'기준', frDot(n.vix_d)+' 뉴욕', '', '이 값은 한국에선 다음 거래일 아침에 안다 — 사건 연구도 그 다음 한국 종가에 산 것으로 센다');
+  g.appendChild(s1);
+  if(ki&&ki.value!=null){
+    g.appendChild(frScale(ki.value, n.vkospi_zone, '한국 VKOSPI'));
+    const s2=row(), yrs=ki.win_n?(ki.win_n/252).toFixed(1):null;
+    it(s2,(yrs?yrs+'년':'')+' 중 자리', ki.pct!=null?'상위 '+Math.max(0,100-ki.pct).toFixed(0)+'%':'—', ki.extreme?'hot':'', 'VKOSPI 는 2020-01 부터만 받을 수 있어 그 기간('+(ki.win_n||0)+' 거래일) 안의 자리 — 10년이 안 된다');
+    if(ki.sub) it(s2,'실제 출렁임(20일)', ki.sub.value!=null?ki.sub.value.toFixed(1)+'%':'—', (ki.sub.fear_pct||0)>=90?'hot':'', 'KOSPI 지난 20 거래일 실제 변동성(연율) — 10년 중 무서운 쪽 '+(ki.sub.fear_pct!=null?Math.round(ki.sub.fear_pct)+'%':'—'));
+    if(n.vix!=null) it(s2,'VKOSPI − VIX', (ki.value-n.vix>0?'+':'')+(ki.value-n.vix).toFixed(1), (ki.value-n.vix)>=10?'hot':'', '한국 공포가 미국보다 얼마나 큰가 — 평소엔 몇 포인트 차이');
+    it(s2,'기준', frDot(ki.asof)+' 서울', '', '공공데이터포털 금융위원회 지수시세정보(하루 늦게 붙는다)');
+    g.appendChild(s2);
+  } else {
+    g.appendChild(el('p','frNote','한국 VKOSPI 를 아직 못 받았다 — 한국 변동성은 아래 판의 KOSPI 20일 실현변동성으로 본다.'));
+  }
   return g;
 }
 
@@ -7480,7 +7501,7 @@ function frBoard(n){
   const ind=n.ind||[], box=el('div','frBoard');
   const hd=el('div','frBoardH');
   hd.appendChild(el('b',null,'극단 '+(n.n_extreme||0)+' / '+(n.n_ind||0)));
-  hd.appendChild(el('span',null,'극단 = 지난 10년 가운데 무서운 쪽 10% 안. 줄마다 같은 꼴 — [무서운 쪽 자리] [지금] [무엇인가] [1년 흐름] [기준일]. 세어 보일 뿐 더해서 점수를 내지 않는다'+(n.n_ind<8?' (자료 없는 지표 '+(8-n.n_ind)+'개는 셈에서 뺐다)':'')+'.'));
+  hd.appendChild(el('span',null,'극단 = 지난 10년(VKOSPI 는 2020~) 가운데 무서운 쪽 10% 안. 줄마다 같은 꼴 — [무서운 쪽 자리] [지금] [무엇인가] [1년 흐름] [기준일]. 세어 보일 뿐 더해서 점수를 내지 않는다'+(n.n_ind<8?' (자료 없는 지표 '+(8-n.n_ind)+'개는 셈에서 뺐다)':'')+'.'));
   box.appendChild(hd);
   const th=el('div','frRow th'); ['10년 중 무서운 쪽 자리','지금','무엇인가','1년','기준일'].forEach(t=>th.appendChild(el('span',null,t))); box.appendChild(th);
   [['미국',ind.filter(x=>FR_US.includes(x.key))],['한국',ind.filter(x=>!FR_US.includes(x.key))]].forEach(([lab,rows])=>{
@@ -7488,11 +7509,12 @@ function frBoard(n){
     rows.forEach(x=>{
       const r=el('div','frRow'+(x.extreme?' ext':''));
       const c1=el('div','frC1'); c1.appendChild(frMeter(x.fear_pct));
-      c1.appendChild(el('small',null,x.fear_pct==null?'자리 없음(10년 자료 부족)':(x.extreme?'극단 · ':'')+'무서운 쪽 '+Math.round(x.fear_pct)+'%'));
+      c1.appendChild(el('small',null,x.fear_pct==null?'자리 없음(10년 자료 부족)':(x.extreme?'극단 · ':'')+'무서운 쪽 '+Math.round(x.fear_pct)+'%'+(x.key==='vkospi'&&x.win_n?' (2020~ '+(x.win_n/252).toFixed(1)+'년 중)':'')));
       r.appendChild(c1);
       const c2=el('div','frC2'); c2.appendChild(el('b',null,frInd(x.key,x.value)));
       if(x.key==='frgn20_cap'&&x.raw!=null) c2.appendChild(el('small',null,frWon(x.raw)+'원'));
       if(x.key==='above200'&&x.n) c2.appendChild(el('small',null,x.n+' 종목 중'));
+      if(x.key==='vkospi'&&x.sub) c2.appendChild(el('small',null,'실제 출렁임 '+(x.sub.value!=null?x.sub.value.toFixed(1)+'%':'—')));
       r.appendChild(c2);
       const c3=el('div','frC3'); c3.appendChild(el('b',null,x.name)); c3.appendChild(el('small',null,x.plain||'')); r.appendChild(c3);
       const c4=el('div','frC4'); c4.appendChild(frSpark(x.spark)); r.appendChild(c4);
@@ -7954,6 +7976,7 @@ function frSources(R){
    '종목 PBR = 그날 종가 × 그날까지 알던 역산 주식 수 ÷ 그날까지 접수된 마지막 분기 자본총계(비지배 포함). 판단은 사기 하루 전 종가, 산 값은 그날 종가.'
   ].forEach(x=>ul.appendChild(el('li',null,x)));
   det.appendChild(el('div','frGh','시점 규칙 · 계산')); det.appendChild(ul);
+  if((ru.log||[]).length){ const ul3=el('ul','frList'); ru.log.forEach(([d,t])=>ul3.appendChild(el('li',null,frDot(d)+' — '+t))); det.appendChild(el('div','frGh','규칙이 바뀐 기록')); det.appendChild(ul3); }
   const ul2=el('ul','frList'); (R.limits||[]).forEach(x=>ul2.appendChild(el('li',null,x)));
   if(R.spliced&&((R.spliced.kospi||[]).length)) ul2.appendChild(el('li',null,'KOSPI 마지막 '+R.spliced.kospi.length+'일은 한국은행 자료가 아직 없어 이 뷰어의 기존 지수 캐시로 이었다(겹친 5일이 0.05% 안에서 같을 때만).'));
   det.appendChild(el('div','frGh','한계')); det.appendChild(ul2);

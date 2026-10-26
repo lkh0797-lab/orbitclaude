@@ -19,7 +19,8 @@
   CBOE  VIX(1990~) · VIX3M(2009-09~) 일별 종가 — 지수를 만드는 거래소가 내는 CSV(cdn.cboe.com). 2009-09 뒤 VIX3M 에 없는 VIX 날(미국 휴일의 얇은 값)은 뺀다.
   ECOS  802Y001 KOSPI(1995~) · KOSDAQ(2003~) · 외국인 순매수 유가증권(2003~, 억원) · 유가증권 시가총액(2003~, 억원) /
         817Y002 국고채 3년 · 회사채 3년 AA- / 731Y001 원/달러 매매기준율 — 한국은행 경제통계. 2000-07 전 토요일 반일장은 뺀다.
-  VKOSPI 는 공식 무료 경로(공공데이터포털 금융위원회_지수시세정보)가 활용신청을 해야 열린다 — 신청 전에는 KOSPI 20일 실현변동성으로 대신하고 화면에 그렇게 적는다.
+  공공데이터포털 금융위원회_지수시세정보 V2 · 파생상품지수 '코스피 200 변동성지수'(VKOSPI, 2020-01~, 키 DATA_GO_KR_KEY) — 한국 공포지수.
+        그 전 기간은 이 경로로 받을 수 없어, 30년 사건 연구의 한국 변동성 사건은 KOSPI 20일 실현변동성으로 잰다.
 이 파일은 받기(fetch_*) + 순수 함수 — 도구/공포_백테스트.py 와 시험이 같이 쓴다. 캐시 .cache/공포/.
 """
 import bisect
@@ -53,7 +54,10 @@ SERIES = {
     "ktb3":    ("ecos", "817Y002", "010200000", "국고채 3년", "%"),
     "aa3":     ("ecos", "817Y002", "010300000", "회사채 3년 AA-", "%"),
     "usdkrw":  ("ecos", "731Y001", "0000001", "원/달러", "원"),
+    "vkospi":  ("dgk", "getDerivationProductMarketIndex_V2", "코스피 200 변동성지수", "VKOSPI (코스피200 30일 내재변동성)", "pt"),
 }
+DGK_URL = "https://apis.data.go.kr/1160100/GetMarketIndexInfoService_V2/%s"
+VK_MIN_N = 250                 # VKOSPI 는 2020~ 뿐이라 백분위 최소 창을 1년으로(화면에 창 길이를 적는다)
 ECOS_START = {"802Y001": "19950103", "817Y002": "19950103", "731Y001": "19950103"}
 VIX3M_FROM = "20090918"        # 이 날 뒤 VIX3M 에 없는 VIX 날은 미국 휴일의 얇은 값으로 보고 뺀다
 
@@ -64,6 +68,8 @@ CLUSTER = 120                  # 위기 묶음 — 앞 사건과 이 거래일(�
 HORIZONS = (5, 20, 60, 120, 250)
 PATH_MAX = 250
 FROZEN = "20261026"            # 규칙을 정한 날 — 이 뒤 사건만 표본 밖
+RULES_LOG = [("20261026", "주 지표 · 사건 12 · 문턱을 정함"),
+             ("20261027", "VKOSPI(2020~) 지표와 탐색 사건 'VKOSPI 30 첫 돌파'를 더함 — 주 지표 · 다른 사건 · 문턱은 그대로")]
 PRIMARY = {"event": "vix30", "h": 60, "series": "kospi",
            "text": "VIX 30 첫 돌파 → KOSPI 60 거래일 수익률 − 같은 기간 평소 60 거래일 수익률(평균 − 평균), 위기 묶음 부트스트랩 90% 구간 — 2026-10-26 설계 때 정함(자료를 받은 날 · 외부 검증 없음)"}
 ERAS = (("19950101", "20021231", "1995–2002"), ("20030101", "20091231", "2003–2009"), ("20100101", "20191231", "2010–2019"), ("20200101", "29991231", "2020–"))
@@ -206,6 +212,42 @@ def fetch_ecos(table, item, start=None, net=True, ttl=TTL):
     return (d or {}).get("v") or {}, (d or {}).get("ts")
 
 
+def fetch_dgk(op, idx_nm, net=True, ttl=TTL):
+    """공공데이터포털 금융위원회_지수시세정보 V2 — 지수 하나의 일별 종가 {YYYYMMDD: 값} · 받은 시각. 1천 줄씩. 키는 오류 문자열에서도 지운다."""
+    path = os.path.join(CACHE, "dgk_%s.json" % idx_nm.replace(" ", "_"))
+    d = _load(path)
+    if d and (not net or time.time() - d.get("ts", 0) < ttl):
+        return d.get("v") or {}, d.get("ts")
+    key = _get("DATA_GO_KR_KEY")
+    if not key or not net:
+        return (d or {}).get("v") or {}, (d or {}).get("ts")
+    v, page, err = {}, 1, None
+    try:
+        import requests
+        while page < 60:
+            js = requests.get(DGK_URL % op, timeout=60, params={"serviceKey": key, "resultType": "json", "numOfRows": "1000",
+                                                                 "pageNo": str(page), "idxNm": idx_nm}).json()
+            body = (js.get("response") or {}).get("body") or {}
+            items = (body.get("items") or {}).get("item") or []
+            for x in items:
+                try:
+                    if x.get("idxNm") == idx_nm:
+                        v[str(x["basDt"])] = float(x["clpr"])
+                except (KeyError, TypeError, ValueError):
+                    pass
+            if not items or page * 1000 >= int(body.get("totalCount") or 0):
+                break
+            page += 1
+    except Exception as e:
+        err = _scrub(e, key)
+    if len(v) > 100:
+        _save(path, {"ts": time.time(), "v": v, "op": op, "idx": idx_nm})
+        return v, time.time()
+    if err:
+        print("공공데이터포털 받기 실패 %s: %s" % (idx_nm, err), flush=True)
+    return (d or {}).get("v") or {}, (d or {}).get("ts")
+
+
 def fetch_all(net=True):
     """SERIES 전부 → ({이름: {날짜: 값}}, {이름: {label, unit, src, n, from, to, ts}}). 비어 돌아온 자료는 meta 에 empty=True."""
     data, meta = {}, {}
@@ -213,6 +255,9 @@ def fetch_all(net=True):
         if src == "cboe":
             v, ts = fetch_cboe(a, net)
             where = "CBOE %s_History.csv" % a
+        elif src == "dgk":
+            v, ts = fetch_dgk(a, b, net)
+            where = "공공데이터포털 금융위원회_지수시세정보 · %s" % b
         else:
             v, ts = fetch_ecos(a, b, net=net)
             where = "ECOS %s · %s" % (a, b)
@@ -236,7 +281,7 @@ def clean(data):
         log["vix_holiday"] = drop
         log["vix_after_v3"] = sum(1 for d in vix if d > hi)                     # VIX3M 이 아직 없는 최근 날(비율만 비고 VIX 는 그대로)
     sat = []
-    for name in ("kospi", "kosdaq", "frgn", "mcap", "ktb3", "aa3", "usdkrw"):
+    for name in ("kospi", "kosdaq", "frgn", "mcap", "ktb3", "aa3", "usdkrw", "vkospi"):
         s = out.get(name) or {}
         for d in [d for d in s if _weekday(d) == 5]:
             s.pop(d)
@@ -417,7 +462,7 @@ def build_frame(data, kospi_extra=None, kosdaq_extra=None, breadth=None):
     F["vix_fresh"] = [d is not None and (i == 0 or d != F["vix_d"][i - 1]) for i, d in enumerate(F["vix_d"])]
     F["vix_chg1"] = [(F["vix"][i] / F["vix"][i - 1] - 1) if (i and F["vix_fresh"][i] and F["vix"][i] and F["vix"][i - 1]) else None
                      for i in range(len(D))]
-    for name in ("frgn", "mcap", "ktb3", "aa3", "usdkrw"):
+    for name in ("frgn", "mcap", "ktb3", "aa3", "usdkrw", "vkospi"):
         sd, sv = sorted_series(data.get(name) or {})
         v, dd = asof(sd, sv, D, strict=False)
         v = [x if (x is not None and xd is not None and _fresh(xd, d, 7)) else None for x, xd, d in zip(v, dd, D)]   # 일주일 넘게 묵은 값은 없음
@@ -443,6 +488,17 @@ def build_frame(data, kospi_extra=None, kosdaq_extra=None, breadth=None):
         F["breadth_n"] = [None] * len(D)
     for k in ("rv20", "dd252", "frgn20_cap", "spread_aa", "fx20", "above200"):
         F[k + "_pct"] = trailing_pct(F[k])
+    # VKOSPI — 백분위 · 사건은 그날 값만(앞날 값을 끌어온 날을 표본에 두 번 넣지 않게), 화면의 '지금'만 일주일 안의 마지막 값을 끌어온다
+    F["vkospi_s"] = [v if dd == d else None for v, dd, d in zip(F["vkospi"], F["vkospi_d"], D)]
+    ps = trailing_pct(F["vkospi_s"], WIN, VK_MIN_N)                          # 2020~ 뿐 — 창이 10년이 안 된다(화면에 적는다)
+    F["vkospi_pct"], F["vkospi_n"] = [], []
+    c, lp = 0, None
+    for x, xs, p_ in zip(F["vkospi"], F["vkospi_s"], ps):
+        if xs is not None:
+            c += 1
+            lp = p_
+        F["vkospi_pct"].append(lp if x is not None else None)
+        F["vkospi_n"].append(min(c, WIN))
     return F
 
 
@@ -490,6 +546,7 @@ EVENTS = [
     ("inv", "VIX 기간구조 역전", "미국 공포", "VIX ÷ VIX3M ≥ 1 — 단기 공포가 3개월 공포보다 비싸진 첫날(2009-09~, 2008 은 자료 없음)", 0),
     ("kdd20", "KOSPI 고점 대비 −20%", "한국 낙폭", "KOSPI 가 지난 1년 최고 종가보다 20% 이상 내려선 첫날", 1),
     ("krv95", "KOSPI 변동성 10년 중 상위 5%", "한국 낙폭", "KOSPI 20일 실현변동성이 지난 10년 상위 5% 안으로 들어선 첫날(VKOSPI 대신)", 1),
+    ("vkospi30", "VKOSPI 30 첫 돌파", "한국 공포", "한국 공포지수 VKOSPI(코스피200 내재변동성) 종가가 30 이상으로 올라선 첫날(2020~ 자료뿐 — 2026-10-27 추가, 탐색)", 1),
     ("breadth15", "200일선 위 종목 15% 밑", "한국 낙폭", "가격 캐시 종목 가운데 200일 이동평균 위에 있는 비율이 15% 밑으로 내려선 첫날(2011~, 지금 살아 있는 종목만)", 1),
     ("frgn5", "외국인 20일 순매도 10년 중 하위 5%", "한국 수급", "유가증권 외국인 20일 순매수 ÷ 시가총액이 지난 10년 하위 5% 안으로 들어선 첫날", 1),
     ("spread95", "회사채 스프레드 10년 중 상위 5%", "한국 신용", "회사채 3년 AA- − 국고채 3년 금리차가 지난 10년 상위 5% 안으로 들어선 첫날", 1),
@@ -511,7 +568,7 @@ def event_conditions(F):
     return {
         "vix30": _ge(vix, 30), "vix20": _ge(vix, 20), "vix40": _ge(vix, 40), "vixjump": _ge(F["vix_chg1"], 0.30),
         "vixp95": _ge(F["vix_pct"], 95), "inv": _ge(F["vix_ratio"], 1.0),
-        "kdd20": _le(F["dd252"], -0.20), "krv95": _ge(F["rv20_pct"], 95), "frgn5": _le(F["frgn20_cap_pct"], 5),
+        "kdd20": _le(F["dd252"], -0.20), "krv95": _ge(F["rv20_pct"], 95), "frgn5": _le(F["frgn20_cap_pct"], 5), "vkospi30": _ge(F["vkospi_s"], 30),
         "spread95": _ge(F["spread_aa_pct"], 95), "breadth15": _le(F["above200"], 15.0),
         "fear_dd": [a and b for a, b in zip(fear10, dd15)],
         "fear_dd_flow": [a and b and c for a, b, c in zip(fear10, dd15, flow)],
@@ -520,7 +577,7 @@ def event_conditions(F):
 
 NEED = {"vix30": ["vix"], "vix20": ["vix"], "vix40": ["vix"], "vixjump": ["vix"], "vixp95": ["vix_pct"], "inv": ["vix_ratio"],
         "kdd20": ["dd252"], "krv95": ["rv20_pct"], "frgn5": ["frgn20_cap_pct"], "spread95": ["spread_aa_pct"], "breadth15": ["above200"],
-        "fear_dd": ["vix", "dd252"], "fear_dd_flow": ["vix", "dd252", "frgn20"]}
+        "fear_dd": ["vix", "dd252"], "fear_dd_flow": ["vix", "dd252", "frgn20"], "vkospi30": ["vkospi_s"]}
 
 
 def event_window(F, key):
@@ -894,14 +951,15 @@ INDICATORS = [
     # key, 이름, 쉬운 말, 공포 쪽(+1 = 클수록 무섭다), 단위, 출처 키
     ("vix", "VIX", "미국 주식이 앞으로 한 달 얼마나 출렁일 거라고 옵션 값에 매겨졌나", 1, "pt", "vix"),
     ("vix_ratio", "VIX ÷ VIX3M", "1 을 넘으면 '당장'이 '석 달 뒤'보다 무섭다(기간구조 역전) — 공황 때 흔하지만 VIX 20 밑에서도 가끔 나온다", 1, "배", "vix3m"),
-    ("rv20", "KOSPI 20일 변동성", "지난 20 거래일 KOSPI 가 실제로 얼마나 출렁였나(연율) — VKOSPI 대신, 실제 출렁임이라 한발 늦다", 1, "%", "kospi"),
+    ("vkospi", "VKOSPI", "한국 공포지수 — 코스피200 이 앞으로 한 달 얼마나 출렁일지 옵션 값에 매겨진 숫자(2020~ 자료라 자리는 그 기간 안에서)", 1, "pt", "vkospi"),
+    ("rv20", "KOSPI 20일 변동성", "지난 20 거래일 KOSPI 가 실제로 얼마나 출렁였나(연율) — VKOSPI 가 없을 때 대신, 실제 출렁임이라 한발 늦다", 1, "%", "kospi"),
     ("dd252", "KOSPI 고점 대비", "지난 1년 최고 종가에서 얼마나 내려와 있나(가격지수 · 원화)", -1, "%", "kospi"),
     ("above200", "200일선 위 종목", "가격 캐시 종목 가운데 200일 이동평균 위에 있는 비율 — 낮을수록 시장 전체가 무너졌다(지금 살아 있는 종목만)", -1, "%", "breadth"),
     ("frgn20_cap", "외국인 20일 순매수", "유가증권 외국인이 지난 20 거래일 사고판 합 ÷ 시가총액 — 시장이 커진 만큼 금액도 커지니 비율로 잰다", -1, "%", "frgn"),
     ("spread_aa", "회사채 스프레드", "회사채 3년 AA- − 국고채 3년(bp) — 벌어지면 돈 빌리기가 무서워졌다", 1, "bp", "aa3"),
     ("fx20", "원/달러 20일 변화", "원/달러가 20 거래일 동안 얼마나 올랐나(+ = 원화 약세) — 외국인 이탈 압력", 1, "%", "usdkrw"),
 ]
-KR_KEYS = ("rv20", "dd252", "above200", "frgn20_cap", "spread_aa", "fx20")
+KR_KEYS = ("vkospi", "rv20", "dd252", "above200", "frgn20_cap", "spread_aa", "fx20")
 
 
 def last_valid(xs, i):
@@ -949,6 +1007,8 @@ def now_state(F, meta, breadth_asof=None, us=None):
             asof_d = F["aa3_d"][i]
         elif key == "fx20":
             asof_d = F["usdkrw_d"][i]
+        elif key == "vkospi":
+            asof_d = F["vkospi_d"][i]                                            # 자료 날짜(하루 늦게 붙어 한국 판 마지막 날보다 앞설 수 있다)
         else:
             asof_d = F["d"][i]
         spark = [_r(F[key][k], 4) for k in range(max(0, i - 250), i + 1, 5)]
@@ -959,7 +1019,18 @@ def now_state(F, meta, breadth_asof=None, us=None):
             x["raw"] = _r(F["frgn20"][i], 0)
         if key == "above200":
             x["n"] = F["breadth_n"][i]
+        if key == "vkospi":
+            x["win_n"] = F["vkospi_n"][i]
         out.append(x)
+    # 한국 변동성은 한 줄만 — VKOSPI 가 있으면 그 줄에 실현변동성을 작은 글로 붙이고 실현변동성 줄은 뺀다(같은 것을 두 번 세지 않게)
+    vk = next((x for x in out if x["key"] == "vkospi"), None)
+    rv = next((x for x in out if x["key"] == "rv20"), None)
+    if vk and vk.get("value") is not None and (vk.get("stale_days") or 0) <= 7:
+        if rv:
+            vk["sub"] = {"name": "실제 출렁임(20일)", "value": rv.get("value"), "fear_pct": rv.get("fear_pct")}
+            out.remove(rv)
+    elif vk:
+        out.remove(vk)
     vi = last_valid(F["vix"], last)
     vix = F["vix"][vi] if vi >= 0 else None
     vix_d = F["vix_d"][vi] if vi >= 0 else None
@@ -969,7 +1040,10 @@ def now_state(F, meta, breadth_asof=None, us=None):
     di = last_valid(F["dd252"], last)
     dd = F["dd252"][di] if di >= 0 else None
     kr = [x for x in out if x["key"] in KR_KEYS and x.get("value") is not None]
+    vk = next((x for x in out if x["key"] == "vkospi"), None)
     return {"asof": F["d"][last], "vix": vix, "vix_d": vix_d, "vix_zone": zone(vix, VIX_ZONES), "vix_chg1": _r(vchg, 4),
+            "vkospi": vk["value"] if vk else None, "vkospi_d": vk["asof"] if vk else None, "vkospi_zone": zone(vk["value"], VIX_ZONES) if vk else None,
+            "vkospi_pct": vk["pct"] if vk else None, "vkospi_win": vk.get("win_n") if vk else None,
             "dd": _r(dd, 4), "map_vix": zone(vix, MAP_VIX), "map_dd": zone(dd, MAP_DD),
             "ind": out, "n_extreme": sum(1 for x in out if x.get("extreme")), "n_ind": sum(1 for x in out if x.get("value") is not None),
             "kr_extreme": sum(1 for x in kr if x.get("extreme")), "kr_n": len(kr)}
@@ -1130,7 +1204,7 @@ def run_index(data, meta, kospi_extra=None, kosdaq_extra=None, breadth=None, nbo
             "live": live_signals(F, ev_dates, lag),
             "events": [{"key": e[0], "name": e[1], "family": e[2], "rule": e[3], "buy_lag": e[4]} for e in EVENTS],
             "studies": studies, "episodes": episodes, "ev_dates": ev_dates, "primary": PRIMARY,
-            "rules": {"hash": rules_hash(), "frozen": FROZEN, "oos_primary": oos, "family": len(fam), "min_neff": MIN_NEFF},
+            "rules": {"hash": rules_hash(), "frozen": FROZEN, "oos_primary": oos, "family": len(fam), "min_neff": MIN_NEFF, "log": RULES_LOG},
             "grid": grid(F) if with_grid else None,
             "params": {"win": WIN, "min_n": MIN_N, "cool": COOL, "cluster": CLUSTER, "horizons": list(HORIZONS), "nboot": nboot, "nplacebo": nplacebo},
             "chart": chart, "meta": meta, "cleaned": {"vix_holiday": cleaned.get("vix_holiday", []), "saturday": cleaned.get("saturday", 0)},
