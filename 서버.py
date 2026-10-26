@@ -14331,6 +14331,86 @@ def qualdip_view():
             "run": dict(QUALDIP), "files": {"latest": mt("latest.json"), "bt": mt("bt.json")}}
 
 
+# ---------------------------------------------------------------- 공포 국면 — 지금 얼마나 무서운가 · 공포 때 샀다면 · 공포 때 싸진 회사(2026-10-26, EXHIBIT 10)
+# 사건 · 주 지표는 공포.py(2026-10-26 설계 때 정함 · 외부 검증 없음 — docs/superpowers/specs/2026-10-26-fear-regime-design.md), 받기(CBOE · ECOS) · 계산은 도구/공포_백테스트.py
+# (64비트 BT_PY 자식 프로세스). 서버는 파일을 읽어 주고 띄우기만 한다. 매일 07:30(뉴욕 종가 뒤) · 20:40(한국 종가가 굳은 뒤) 최신, 검증이 7일 넘으면 전체.
+FEAR_DIR = os.path.join(CACHE_DIR, "공포")
+FEAR = {"running": None, "mode": None, "at": None, "rc": None, "py": None, "secs": None, "error": None}
+FEAR_LOCK = threading.Lock()
+FEAR_BT_MAX_AGE = 7 * 86400
+FEAR_STALE = 6 * 3600          # 화면을 열 때 결과가 이보다 묵었으면 최신을 띄운다
+FEAR_AT = ((7, 30), (20, 40))
+FEAR_VIEW = {"at": 0.0}        # 화면이 마지막으로 띄운 때
+FEAR_VIEW_EVERY = 1800
+
+
+def _fear_path(name):
+    return os.path.join(FEAR_DIR, name)
+
+
+def _fear_age(name):
+    try:
+        return time.time() - os.path.getmtime(_fear_path(name))
+    except OSError:
+        return None
+
+
+def _fear_run(mode="latest"):
+    """mode 'latest' = 받기 + 시장 폭 + 지수 연구 + 최신 후보(1~2분) · 'full' = + 섹터 · 후보 검증(몇 분)."""
+    FEAR["mode"] = mode
+    return _tool_run(FEAR, FEAR_LOCK, os.path.join(BASE, "도구", "공포_백테스트.py"), _fear_path("run.log"),
+                     ["fear", mode] + (["--full"] if mode == "full" else []))
+
+
+def fear_kick(mode="latest"):
+    if FEAR["running"] or READONLY:
+        return False
+    threading.Thread(target=_fear_run, args=(mode,), daemon=True).start()
+    return True
+
+
+def _fear_auto():
+    age = _fear_age("bt.json")
+    return _fear_run("full" if (age is None or age > FEAR_BT_MAX_AGE) else "latest")
+
+
+def _fear_auto_loop():
+    """뷰어를 켜고 5분 뒤 결과가 묵었으면 한 번, 그 뒤 매일 FEAR_AT 마다."""
+    time.sleep(300)
+    while True:
+        try:
+            age = _fear_age("result.json")
+            if age is None or age > FEAR_STALE:
+                _fear_auto()
+        except Exception as e:
+            print("공포 국면 자동 갱신: %s" % e, flush=True)
+        n = dt.datetime.now()
+        cands = [n.replace(hour=h, minute=m, second=0, microsecond=0) for h, m in FEAR_AT]
+        cands = [c if c > n else c + dt.timedelta(days=1) for c in cands]
+        time.sleep(max(60, (min(cands) - n).total_seconds()))
+        try:
+            _fear_auto()
+        except Exception as e:
+            print("공포 국면 자동 갱신: %s" % e, flush=True)
+
+
+def fear_view():
+    """탭이 읽는 것 — result.json(지금 · 지수 연구 · 최신 후보) · bt.json(섹터 · 후보 검증) · 실행 상태 · 파일 시각.
+    결과가 없거나 FEAR_STALE 넘게 묵었으면(조회 전용 아니면) 최신을 띄운다 — 화면은 받아 둔 것을 먼저 보여 준다."""
+    def mt(name):
+        try:
+            return dt.datetime.fromtimestamp(os.path.getmtime(_fear_path(name))).isoformat(timespec="seconds")
+        except OSError:
+            return None
+    age = _fear_age("result.json")
+    # 화면이 띄우는 것은 FEAR_VIEW_EVERY 에 한 번까지 — 받기 실패처럼 결과를 못 쓰고 끝나는 실행을 화면 폴링이 끝없이 다시 띄우지 않게
+    if (age is None or age > FEAR_STALE) and not FEAR["running"] and time.time() - FEAR_VIEW["at"] > FEAR_VIEW_EVERY:
+        FEAR_VIEW["at"] = time.time()
+        fear_kick("full" if _fear_age("bt.json") is None else "latest")
+    return {"result": _ind_file("fear_result", _fear_path("result.json")), "bt": _ind_file("fear_bt", _fear_path("bt.json")),
+            "run": dict(FEAR), "files": {"result": mt("result.json"), "bt": mt("bt.json")}}
+
+
 # ---------------------------------------------------------------- 신호판 — 흩어진 탭의 신호를 회사마다 한 줄로 (2026-10-20, docs/superpowers/specs/2026-10-20-beads-design.md)
 # 신호 함수 · 문턱 · 해석은 신호판.py(순수) 한 곳 — 백테스트(도구/신호판_백테스트.py)와 같은 함수. 서버는 캐시에서 재료를 모아 넘기고 결과를 저장만 한다.
 # 새 DART · 네이버 · KIS · 관세청 · 텔레그램 호출 없음. 재료: 저평가 행(공시 위험 · KIS 반영 뒤) · 시너지(메모리, 없으면 forward 스냅샷) · 수출 선행 ·
@@ -15845,6 +15925,12 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(403, {"error": "이 PC 의 화면에서 온 요청만 받습니다"})
                     qualdip_kick(q["run"])
                 return self._send(200, qualdip_view())
+            if path == "/api/fear":             # 공포 국면 — ?run=latest|full 은 이 PC 의 이 화면에서만(같은 출처)
+                if q.get("run") in ("latest", "full"):
+                    if not self._same_origin_get():
+                        return self._send(403, {"error": "이 PC 의 화면에서 온 요청만 받습니다"})
+                    fear_kick(q["run"])
+                return self._send(200, fear_view())
             if path == "/api/toppick":          # 탑픽 — ?run=latest|full 은 이 PC 의 이 화면에서만(같은 출처)
                 if q.get("run") in ("latest", "full"):
                     if not self._same_origin_get():
@@ -16092,6 +16178,7 @@ def main():
         threading.Thread(target=_druck_auto_loop, daemon=True).start()
         threading.Thread(target=_watch_auto_loop, daemon=True).start()
         threading.Thread(target=_prebuild_auto_loop, daemon=True).start()
+        threading.Thread(target=_fear_auto_loop, daemon=True).start()
     # 예전 보컬 탭은 '차트 발굴'(Tech)로 바뀌어 매일 07:00 전 시장 일봉 · 깔때기 계산을 껐다(2026-10-09, 사용자 결정).
     # /api/vocal 은 그대로 살아 있다(부르면 그때 센다). 다시 켜려면 아래 줄을 되살린다.
     # if VOC is not None:

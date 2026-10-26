@@ -1235,6 +1235,165 @@ button.vbCo small{font:500 var(--fs-1) var(--mono);color:var(--faint)}button.vbC
 .fdSector{margin-top:12px;padding:10px 12px;border-left:2px solid rgba(214,180,106,.5);background:rgba(241,217,160,.05);border-radius:0 8px 8px 0}
 .fdSector b{display:block;font:600 var(--fs-3) var(--f-body);color:var(--p-gold);margin-bottom:4px}
 .fdSector p{margin:0;font-size:var(--fs-3);line-height:1.55;color:var(--p-ink)}
+/* ---------- 공포 국면 (EXHIBIT 10) — 공포 세기는 금빛 밝기(어두운 회색 → 밝은 금), 수익은 뷰어 관례대로 오름 빨강 · 내림 파랑 ---------- */
+.frplate{container-type:inline-size;--fr-up:#ff8b7b;--fr-dn:#86a9ff;--fr-z0:#2b3542;--fr-z1:#46505c;--fr-z2:#86683a;--fr-z3:#c08a3a;--fr-z4:#f0b54a}
+.frplate button:focus-visible,.frplate a:focus-visible,.frplate summary:focus-visible{outline:2px solid var(--p-gold2);outline-offset:2px}
+.frplate .up{color:var(--fr-up)}.frplate .dn{color:var(--fr-dn)}.frplate .dim{color:var(--p-faint)}
+.frSec{margin-top:30px}
+.frRun{margin:12px 0 0;padding:8px 12px;border-left:2px solid var(--p-gold);background:rgba(241,217,160,.05);font-size:var(--fs-3);color:var(--p-ink);border-radius:0 8px 8px 0}
+.frRun b{color:var(--p-gold2)}.frRun.bad{border-left-color:#e0837a}
+.frGh{font-size:var(--fs-3);color:var(--p-dim);line-height:1.5;margin-bottom:6px}
+.frNote{font-size:var(--fs-3);color:var(--p-faint);line-height:1.6;margin:8px 0 0;max-width:86em}
+.frNowTop{display:grid;grid-template-columns:minmax(300px,440px) minmax(0,1fr);gap:14px 18px;align-items:stretch}
+.frGauge,.frHist,.frFig{padding:12px 14px;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:rgba(255,255,255,.02)}
+.frGaugeSvg,.frHistSvg,.frConeSvg,.frStripSvg{width:100%;height:auto;display:block;overflow:visible}
+.frZ.z0{fill:var(--fr-z0)}.frZ.z1{fill:var(--fr-z1)}.frZ.z2{fill:var(--fr-z2)}.frZ.z3{fill:var(--fr-z3)}.frZ.z4{fill:var(--fr-z4)}
+.frZl{font:600 11px var(--f-body);fill:var(--p-faint)}.frZl.on{fill:var(--p-hi)}
+.frTick{font:500 10.5px var(--f-num);fill:var(--p-faint)}
+.frMark{fill:var(--p-hi)}.frMarkL{stroke:var(--p-hi);stroke-width:2}.frMarkT{font:700 16px var(--f-num);fill:var(--p-hi)}
+.frGs{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:2px}
+.frGi{display:flex;flex-direction:column;gap:1px}.frGi small{font-size:var(--fs-1);color:var(--p-faint)}
+.frGi b{font:600 var(--fs-4) var(--f-num);color:var(--p-ink)}.frGi.hot b{color:var(--fr-z4)}.frGi.warm b{color:var(--fr-up)}
+.frGl{stroke:rgba(255,255,255,.07);stroke-width:1}.frGl.k{stroke:rgba(214,180,106,.4);stroke-dasharray:3 3}.frGl.z{stroke:rgba(255,255,255,.3)}
+.frVixLine{fill:none;stroke:var(--p-gold);stroke-width:1.2}
+.frKosLine{fill:none;stroke:#7fa7d9;stroke-width:1.1;opacity:.55}
+.frEvDot{fill:var(--p-gold2);stroke:#0e1319;stroke-width:1}
+.frLab{font:600 11px var(--f-body)}.frLab.v{fill:var(--p-gold)}.frLab.k{fill:#7fa7d9}.frLab.m{fill:var(--p-gold2)}.frLab.b{fill:var(--p-dim)}.frLab.w{fill:var(--p-faint);font-size:10.5px;font-weight:500}
+/* 지표 판 — 줄마다 같은 꼴, 자리(눈금)는 늘 맨 왼쪽 */
+.frBoard{margin-top:14px;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:4px 0 6px;background:rgba(255,255,255,.015)}
+.frBoardH{display:flex;align-items:baseline;gap:14px;padding:10px 16px 8px;flex-wrap:wrap}
+.frBoardH b{font:700 var(--fs-7) var(--f-num);color:var(--fr-z4);white-space:nowrap}.frBoardH span{flex:1;min-width:260px;font-size:var(--fs-3);color:var(--p-dim);line-height:1.5}
+.frRow{display:grid;grid-template-columns:200px 112px minmax(0,1fr) 124px 92px;grid-template-areas:"c1 c2 c3 c4 c5";gap:16px;align-items:center;padding:8px 16px;border-top:1px solid rgba(255,255,255,.05)}
+.frRow.th{border-top:0;padding-top:0;padding-bottom:2px}.frRow.th span{font-size:var(--fs-2);color:var(--p-faint)}
+.frRow.th span:nth-child(1){grid-area:c1}.frRow.th span:nth-child(2){grid-area:c2}.frRow.th span:nth-child(3){grid-area:c3}.frRow.th span:nth-child(4){grid-area:c4}.frRow.th span:nth-child(5){grid-area:c5}
+.frRow.ext{background:linear-gradient(90deg,rgba(240,181,74,.11),transparent 62%)}
+.frC1{grid-area:c1}.frC2{grid-area:c2}.frC3{grid-area:c3;min-width:0}.frC4{grid-area:c4}.frC5{grid-area:c5}
+.frGrp{padding:10px 16px 2px;font:600 var(--fs-2) var(--f-body);color:var(--p-gold)}
+.frC1 small{display:block;font-size:var(--fs-2);color:var(--p-faint);margin-top:4px;white-space:nowrap}.frRow.ext .frC1 small{color:var(--fr-z4)}
+.frMeter{position:relative;height:8px;border-radius:4px;background:rgba(255,255,255,.07)}
+.frMeter .frMFill{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--fr-z1)}
+.frMeter.mid .frMFill{background:var(--fr-z2)}.frMeter.ext .frMFill{background:var(--fr-z4)}
+.frMeter .frM50,.frMeter .frM90{position:absolute;top:-3px;bottom:-3px;width:1px;background:rgba(255,255,255,.2)}.frMeter .frM50{left:50%}.frMeter .frM90{left:90%}
+.frMeter .frMKnob{position:absolute;top:50%;width:10px;height:10px;border-radius:50%;transform:translate(-50%,-50%);background:var(--p-hi);box-shadow:0 0 0 2px #0e1319}
+.frC2 b{font:700 var(--fs-6) var(--f-num);color:var(--p-hi);white-space:nowrap}
+.frC3 b{display:block;font:600 var(--fs-4) var(--f-body);color:var(--p-ink)}.frC3 small{display:block;font-size:var(--fs-2);color:var(--p-faint);line-height:1.45}
+.frSpark{width:120px;height:28px;display:block}.frSpL{fill:none;stroke:var(--p-dim);stroke-width:1.3}.frSpD{fill:var(--p-gold2)}
+.frC5 span{font:500 var(--fs-2) var(--f-num);color:var(--p-dim)}.frC5 small.warn{display:block;color:#e0a35a;font-size:var(--fs-1)}
+/* 같은 자리 · 표 */
+.frAnalog{margin-top:14px;padding:12px 16px;border-left:2px solid rgba(214,180,106,.5);background:rgba(241,217,160,.04);border-radius:0 10px 10px 0}
+.frAH{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}.frAH b{font:700 var(--fs-5) var(--f-disp);color:var(--p-hi);line-height:1.45}
+.frAH span{font-size:var(--fs-3);color:var(--p-dim);line-height:1.55;max-width:86em}
+.frTblWrap{overflow-x:auto}
+.frTbl{border-collapse:collapse;width:100%;font-size:var(--fs-3)}
+.frTbl th{font-weight:500;color:var(--p-faint);text-align:right;padding:5px 9px;border-bottom:1px solid rgba(255,255,255,.08);white-space:nowrap}
+.frTbl td{text-align:right;padding:5px 9px;font-family:var(--f-num);color:var(--p-ink);border-bottom:1px solid rgba(255,255,255,.04);white-space:nowrap}
+.frTbl tr>th:first-child{text-align:left;color:var(--p-dim)}
+/* 사건 고르기 */
+.frPick{display:flex;flex-wrap:wrap;gap:10px 22px;margin:2px 0 14px}
+.frPickG{display:flex;flex-wrap:wrap;align-items:center;gap:5px;max-width:100%}.frPickG>small{width:100%;font-size:var(--fs-2);color:var(--p-faint)}
+.frChip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.03);color:var(--p-ink);font:500 var(--fs-3) var(--f-body);cursor:pointer}
+.frChip em{font:500 var(--fs-1) var(--f-num);font-style:normal;color:var(--p-faint)}
+.frChip:hover{border-color:rgba(255,255,255,.3)}
+.frChip.on{background:rgba(241,217,160,.14);border-color:rgba(241,217,160,.6);color:var(--p-hi)}
+.frChip.pri::before{content:'★';color:var(--p-gold);font-size:10px}
+.frOpt{display:flex;flex-wrap:wrap;gap:10px 22px;width:100%;margin:2px 0 6px}
+.frSeg{display:inline-flex;align-items:center;gap:3px;flex-wrap:wrap}.frSeg small{font-size:var(--fs-2);color:var(--p-faint);margin-right:6px}
+.frSeg button{padding:4px 10px;border:1px solid rgba(255,255,255,.12);background:transparent;color:var(--p-dim);font:500 var(--fs-3) var(--f-num);cursor:pointer;border-radius:6px}
+.frSeg button:hover{color:var(--p-ink)}.frSeg button.on{background:rgba(255,255,255,.1);color:var(--p-hi);border-color:rgba(255,255,255,.3)}
+/* 결론 상자 */
+.frVerdict{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:14px 26px;padding:16px 18px;border:1px solid rgba(255,255,255,.1);border-radius:14px;background:rgba(255,255,255,.025)}
+.frVerdict.pri{border-color:rgba(214,180,106,.5);box-shadow:0 0 0 1px rgba(214,180,106,.12) inset}
+.frVL small{display:block;font-size:var(--fs-2);color:var(--p-gold);line-height:1.45}
+.frBig{display:flex;align-items:baseline;gap:8px;margin:8px 0 3px}.frBig b{font:700 40px/1 var(--f-num);letter-spacing:-.02em;color:var(--p-hi)}
+.frBig.up b{color:var(--fr-up)}.frBig.dn b{color:var(--fr-dn)}.frBig span{font-size:var(--fs-4);color:var(--p-dim)}
+.frCI{font:500 var(--fs-3) var(--f-num);color:var(--p-dim)}
+.frVc{display:inline-block;margin-top:10px;padding:3px 11px;border-radius:999px;font:600 var(--fs-3) var(--f-body);border:1px solid rgba(255,255,255,.2);color:var(--p-dim)}
+.frVc.up{color:var(--fr-up);border-color:rgba(255,139,123,.5)}.frVc.dn{color:var(--fr-dn);border-color:rgba(134,169,255,.5)}
+.frVR p{margin:0 0 7px;font-size:var(--fs-4);line-height:1.62;color:var(--p-ink)}.frVR p.frNote{font-size:var(--fs-3);color:var(--p-faint)}
+.frCards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:10px}
+.frCard{padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);min-width:0}
+.frCard small{display:block;font-size:var(--fs-2);color:var(--p-faint)}
+.frCard b{display:block;font:700 var(--fs-7) var(--f-num);color:var(--p-hi);margin:3px 0 2px;white-space:nowrap}
+.frCard.up b{color:var(--fr-up)}.frCard.dn b{color:var(--fr-dn)}.frCard span{display:block;font-size:var(--fs-2);color:var(--p-dim);font-family:var(--f-num);line-height:1.4}
+.frFigs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.frBand{fill:rgba(240,181,74,.20)}.frMedL{fill:none;stroke:var(--p-gold2);stroke-width:2.2}
+.frBaseL{fill:none;stroke:var(--p-dim);stroke-width:1.3;stroke-dasharray:4 4}.frHline{stroke:rgba(255,255,255,.25);stroke-dasharray:2 3}
+.frMeanL{stroke:var(--p-gold2);stroke-width:2}
+.frPt{stroke:#0e1319;stroke-width:1}.frPt.up{fill:var(--fr-up)}.frPt.dn{fill:var(--fr-dn)}
+/* 펼침 */
+.frDet{margin-top:12px;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:rgba(255,255,255,.015)}
+.frDet>summary{cursor:pointer;padding:11px 16px;display:flex;gap:12px;align-items:baseline;list-style:none}
+.frDet>summary::-webkit-details-marker{display:none}
+.frDet>summary b{font:700 var(--fs-5) var(--f-disp);color:var(--p-hi);white-space:nowrap}.frDet>summary span{flex:1;font-size:var(--fs-3);color:var(--p-dim)}
+.frDet>summary::after{content:'▾';color:var(--p-dim)}.frDet[open]>summary::after{content:'▴'}
+.frDet>:not(summary){margin-left:16px;margin-right:16px}.frDet>:last-child{margin-bottom:14px}
+.frSrc{margin-top:30px}.frSrc .frGh{margin-top:12px}.frSrc .frTbl td{text-align:left}.frSrc .frTbl td.num{text-align:right}
+.frList{margin:2px 0 6px;padding-left:18px;font-size:var(--fs-3);line-height:1.6;color:var(--p-ink)}.frList li{margin:2px 0}
+/* 13 사건 숲 그림 · 섹터 — 막대 = 90% 구간, 점 = 평균 차이 */
+.frForest{margin-top:16px;padding-top:12px;border-top:1px solid rgba(255,255,255,.08)}
+.frFr{display:grid;grid-template-columns:minmax(150px,1.3fr) 40px 128px minmax(160px,2fr) 84px 48px 150px;gap:10px;align-items:center;padding:6px 8px;width:100%;border:0;border-top:1px solid rgba(255,255,255,.045);background:none;color:inherit;font:inherit;text-align:left}
+button.frFr{cursor:pointer}button.frFr:hover{background:rgba(255,255,255,.035)}
+.frFr.th,.frFr.ax{border-top:0}.frFr.th span{font-size:var(--fs-2);color:var(--p-faint)}
+.frFr.on{background:rgba(241,217,160,.08)}.frFr.pri .n{color:var(--p-gold2)}
+.frFr .n{font-size:var(--fs-3);color:var(--p-ink)}.frFr .n em{font-style:normal;margin-left:6px;font:600 var(--fs-1) var(--f-body);color:#11151b;background:var(--p-gold);padding:1px 6px;border-radius:999px}
+.frFr .num,.frSr .num{font:500 var(--fs-3) var(--f-num);color:var(--p-dim);text-align:right;white-space:nowrap}
+.frFr .num.few{color:#e0a35a}.frFr .num.strong{color:var(--p-gold2);font-weight:700}
+.frFr .vd{font-size:var(--fs-2)}.frFr .vd.up{color:var(--fr-up)}.frFr .vd.dn{color:var(--fr-dn)}.frFr .vd.mid{color:var(--p-faint)}
+.frFb{position:relative;height:18px;display:block}
+.frFb i.z{position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.32)}
+.frFb b{position:absolute;top:7px;height:4px;border-radius:2px;background:rgba(255,255,255,.35)}.frFb b.up{background:var(--fr-up)}.frFb b.dn{background:var(--fr-dn)}
+.frFb em{position:absolute;top:4px;width:10px;height:10px;border-radius:50%;transform:translateX(-50%);background:var(--p-hi);box-shadow:0 0 0 2px #0e1319}
+.frFax{display:flex;justify-content:space-between;font:500 var(--fs-1) var(--f-num);color:var(--p-faint)}.frFax i{font-style:normal}
+.frSecT{margin-top:4px}
+.frSr{display:grid;grid-template-columns:150px 44px 72px minmax(160px,1fr) 70px 84px;gap:10px;align-items:center;padding:6px 8px;border-top:1px solid rgba(255,255,255,.045)}
+.frSr.th{border-top:0}.frSr.th span{font-size:var(--fs-2);color:var(--p-faint)}.frSr .n{font-size:var(--fs-3);color:var(--p-ink)}
+/* 공포 때 싸진 회사 */
+.frRule{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 12px}
+.frRuleC{display:inline-flex;gap:7px;align-items:baseline;padding:5px 10px;border-radius:8px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);font-size:var(--fs-3)}
+.frRuleC b{color:var(--p-gold2);font-weight:600;white-space:nowrap}.frRuleC span{color:var(--p-ink)}.frRuleC.inf{border-style:dashed}.frRuleC.inf span{color:var(--p-dim)}
+.frBt{margin:4px 0 14px;padding:12px 14px;border:1px solid rgba(255,255,255,.08);border-radius:12px}
+.frBtT th{text-align:center}.frBtT th.sub{text-align:right}.frBtT td b{font-weight:600}.frBtT td small{display:block;color:var(--p-faint);font-size:var(--fs-1)}
+.frBtT td.strong b{color:var(--p-gold2)}.frBtT tr.c th,.frBtT tr.c td{background:rgba(241,217,160,.05)}
+.frCandBox{margin-top:8px}.frCandBox>.frSeg{margin:0 0 8px}
+.frCand td.nm{text-align:left;font-family:var(--f-body)}.frCand td.nm a{color:var(--p-hi);font-weight:600;text-decoration:none}
+.frCand td.nm a:hover{text-decoration:underline}.frCand td.nm small{color:var(--p-faint);font-size:var(--fs-2)}.frCand tr.c td.nm a{color:var(--p-gold2)}
+.frCand td.gates{text-align:left}
+.frCand td.gates i{display:inline-block;width:18px;height:18px;line-height:17px;text-align:center;border-radius:50%;margin-right:3px;font:600 10px var(--f-body);font-style:normal;color:var(--p-faint);border:1px solid rgba(255,255,255,.14)}
+.frCand td.gates i.on{color:#11151b;background:var(--p-gold);border-color:var(--p-gold)}.frCand td.gates i.flow{color:#11151b;background:#9fc7ea;border-color:#9fc7ea}
+.frplate .spHead p.frSub{margin:8px 0 0;font-size:var(--fs-4);line-height:1.6;color:var(--fr-z4);max-width:72em}
+.frC2 small{display:block;font:500 var(--fs-2) var(--f-num);color:var(--p-faint);margin-top:2px}
+.frBandB{fill:none;stroke:rgba(154,164,176,.45);stroke-width:1;stroke-dasharray:1 3}
+/* 미국 공포 × 한국 손상 지도 */
+.frMapBox,.frLive,.frGridBox{margin-top:14px;padding:12px 16px;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:rgba(255,255,255,.015)}
+.frMap{display:grid;grid-template-columns:110px repeat(4,minmax(0,1fr));gap:5px;margin-top:4px}
+.frMapH,.frMapR{font-size:var(--fs-2);color:var(--p-faint);align-self:end;padding:0 2px 2px}.frMapR{align-self:center;color:var(--p-dim)}
+.frMapCell{position:relative;padding:10px 10px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.07);--a:.08;background:rgba(154,164,176,var(--a));min-height:58px}
+.frMapCell.up{background:rgba(255,139,123,var(--a))}.frMapCell.dn{background:rgba(134,169,255,var(--a))}.frMapCell.na{background:transparent;border-style:dashed}
+.frMapCell b{display:block;font:700 var(--fs-6) var(--f-num);color:var(--p-hi)}.frMapCell small{display:block;font:500 var(--fs-2) var(--f-num);color:var(--p-dim);margin-top:2px}
+.frMapCell.here{border:2px solid var(--fr-z4);box-shadow:0 0 0 3px rgba(240,181,74,.15)}
+.frMapCell.here{padding-top:24px}.frMapCell em{position:absolute;top:5px;left:8px;font:700 var(--fs-1) var(--f-body);font-style:normal;color:#11151b;background:var(--fr-z4);padding:1px 6px;border-radius:999px}
+/* 무너짐 점검 */
+.frRob{margin-top:10px;padding:10px 14px;border:1px dashed rgba(255,255,255,.14);border-radius:12px}
+.frRobH{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.frRobH b{font:700 var(--fs-5) var(--f-num);color:var(--p-gold2);white-space:nowrap}.frRobH span{flex:1;min-width:240px;font-size:var(--fs-3);color:var(--p-dim)}
+.frRobC{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.frRc{display:inline-flex;flex-direction:column;gap:1px;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.02);min-width:96px;cursor:help}
+.frRc small{font-size:var(--fs-1);color:var(--p-faint)}.frRc b{font:600 var(--fs-3) var(--f-num);color:var(--p-dim)}.frRc i{font:500 var(--fs-1) var(--f-num);font-style:normal;color:var(--p-faint)}
+.frRc.ok{border-color:rgba(214,180,106,.55);background:rgba(241,217,160,.06)}.frRc.ok b{color:var(--p-gold2)}.frRc.no b{color:var(--p-faint)}
+/* 문턱 × 기간 격자 */
+.frGrid{display:grid;grid-template-columns:90px repeat(var(--cols),minmax(0,1fr));gap:4px;margin-top:4px;max-width:720px}
+.frGridC,.frGridH,.frGridR{font-size:var(--fs-2);color:var(--p-faint);align-self:center}.frGridR{color:var(--p-dim)}
+.frGridCell{padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.06);--a:.06;background:rgba(154,164,176,var(--a))}
+.frGridCell.up{background:rgba(255,139,123,var(--a))}.frGridCell.dn{background:rgba(134,169,255,var(--a))}
+.frGridCell.pos{border-color:rgba(240,181,74,.7)}.frGridCell.neg{border-color:rgba(134,169,255,.7)}.frGridCell.pri{outline:2px solid var(--p-hi);outline-offset:1px}
+.frGridCell b{display:block;font:600 var(--fs-3) var(--f-num);color:var(--p-hi)}.frGridCell small{font:500 var(--fs-1) var(--f-num);color:var(--p-faint)}
+@container (max-width:1100px){.frCards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container (max-width:700px){.frMap{grid-template-columns:72px repeat(4,minmax(0,1fr))}.frMapCell{padding:7px 6px}.frMapCell b{font-size:var(--fs-4)}.frMapCell small{font-size:var(--fs-1)}}
+@container (max-width:980px){.frNowTop{grid-template-columns:1fr}.frFigs{grid-template-columns:1fr}
+  .frFr{grid-template-columns:minmax(120px,1fr) 36px minmax(130px,1.6fr) 44px 120px}.frFr>:nth-child(3),.frFr>:nth-child(5){display:none}}
+@container (max-width:860px){.frRow{grid-template-columns:150px 92px minmax(0,1fr);grid-template-areas:"c1 c2 c3"}.frC4,.frC5,.frRow.th span:nth-child(4),.frRow.th span:nth-child(5){display:none}
+  .frVerdict{grid-template-columns:1fr}.frSr{grid-template-columns:110px 34px 64px minmax(100px,1fr)}.frSr>:nth-child(5),.frSr>:nth-child(6){display:none}}
+@container (max-width:560px){.frRow{grid-template-columns:minmax(0,1fr) 90px;grid-template-areas:"c1 c2" "c3 c3";gap:6px 12px}.frRow.th{display:none}
+  .frCards{grid-template-columns:repeat(2,minmax(0,1fr))}.frFr{grid-template-columns:minmax(100px,1fr) 30px minmax(90px,1.2fr)}.frFr>:nth-child(6),.frFr>:nth-child(7){display:none}}
 .fdFacts{list-style:none;margin:0;padding:0}
 .fdFacts li{padding:7px 0;border-top:1px solid rgba(255,255,255,.06)}
 .fdFacts li:first-child{border-top:0}
@@ -4285,6 +4444,7 @@ p.sub,.qtrHead .sub,.expHead .sub,.finnote,.pipeNote,.pipeHead span,.pipeCalls .
     <main>
       <div class="tabs" id="tabs" hidden>
         <span class="tabLab" title="전 종목을 보는 탭 · 내 기록">전체</span>
+        <button data-t="fear" title="지금 얼마나 무서운가(지표 8개 — 미국 2 · 한국 6 — 의 10년 자리) · 과거 공포 때 샀다면 평균과 최악(사건 13개, 평소와 비교) · 공포 때 싸진 회사">공포 국면</button>
         <button data-t="val">저평가</button>
         <button data-t="top">탑픽</button>
         <button data-t="beads">신호판</button>
@@ -4666,7 +4826,7 @@ function show(t){
   ({orbit:viewOrbit, fund:viewFund, orbit2:viewOrbit2, land:viewLand, story:viewStory, brief:viewBrief, qtr:viewQuarter, earn:viewBriefClassic, druck:viewDruck,
     tl:viewTimeline, rep:viewReports, read:viewRead,
     traj:viewTraj, diff:viewDiff, find:viewFind, trend:viewTrend,
-    cat:viewCatalyst, exp:viewExport, ovl:viewOverlay, val:viewValue, top:viewTop, beads:viewBeads, qd:viewQd, vocal:viewVocal, tech:viewTech, grow:viewGrowth, score:viewScore, trd:viewTrades, watch:viewWatch}[t])(p);
+    cat:viewCatalyst, exp:viewExport, ovl:viewOverlay, fear:viewFear, val:viewValue, top:viewTop, beads:viewBeads, qd:viewQd, vocal:viewVocal, tech:viewTech, grow:viewGrowth, score:viewScore, trd:viewTrades, watch:viewWatch}[t])(p);
 }
 
 // ---------------------------------------------------------- 분기 변화 — 보고서가 나올 때마다 직전 공시(3개월 전)와 맞댄다
@@ -7100,6 +7260,706 @@ function tpRuleBox(L, th){
   det.appendChild(notes);
   return det;
 }
+// ---------------------------------------------------------- 공포 국면 (EXHIBIT 10, 2026-10-26) — 지금 얼마나 무서운가 · 과거 공포 때 샀다면 · 공포 때 싸진 회사
+// 계산은 모두 도구/공포_백테스트.py(사건 · 주 지표 · 규칙 지문은 공포.py). 화면은 그리기만 — 숫자를 새로 만들지 않는다.
+// 문구 규칙(설계 비평 반영): '공포 = 매수 기회' · '바닥 신호' · '평균 몇 % 기대' 같은 말은 쓰지 않는다. 판정 문장은 주 지표 한 칸에만.
+const FR_FAM=['미국 공포','한국 낙폭','한국 수급','한국 신용','묶음'];
+const FR_H=['5','20','60','120','250'];
+const FR_US=['vix','vix_ratio'];
+const FR_SER={kospi:'KOSPI',kospi_usd:'KOSPI 달러 기준',kosdaq:'KOSDAQ'};
+function frPct(v,d,sign){ if(v==null||isNaN(v)) return '—'; const x=v*100; return (sign!==false&&x>0?'+':'')+x.toFixed(d==null?1:d)+'%'; }
+function frPp(v,d){ if(v==null||isNaN(v)) return '—'; const x=v*100; return (x>0?'+':'')+x.toFixed(d==null?1:d)+'%p'; }
+function frPpRaw(v,d){ if(v==null||isNaN(v)) return '—'; return (v>0?'+':'')+(+v).toFixed(d==null?1:d)+'%p'; }      // bt.json 은 이미 % 단위
+function frCIs(ci,d){ return ci?frPp(ci[0],d)+' ~ '+frPp(ci[1],d):'—'; }
+function frSgn(v){ return v==null?'':v>0?'up':v<0?'dn':''; }
+function frInd(key,v){
+  if(v==null) return '—';
+  if(key==='vix') return v.toFixed(2);
+  if(key==='vix_ratio') return v.toFixed(3);
+  if(key==='rv20') return v.toFixed(1)+'%';
+  if(key==='dd252'||key==='fx20') return frPct(v,1);
+  if(key==='above200') return v.toFixed(1)+'%';
+  if(key==='frgn20_cap') return (v>0?'+':'')+v.toFixed(2)+'%';
+  if(key==='spread_aa') return v.toFixed(0)+'bp';
+  return String(v);
+}
+function frWon(v){ if(v==null) return '—'; const a=Math.abs(v); return (v<0?'−':'+')+(a>=10000?(a/10000).toFixed(1)+'조':Math.round(a).toLocaleString('ko-KR')+'억'); }
+function frDot(t){ return t?dDate(t).slice(2).replace(/-/g,'.'):'—'; }
+function frEvName(R,k){ return ((R.events||[]).find(e=>e.key===k)||{}).name||k; }
+
+async function viewFear(p, run){
+  p.innerHTML='';
+  const plate=el('section','synplate orbplate fdplate frplate'); p.appendChild(plate);
+  plate.appendChild(el('div','orbWait','공포 지수 · 사건 연구를 읽는 중…'));
+  let d;
+  try{ const r=await fetch('/api/fear'+(run?'?run='+run:'')); d=await r.json(); if(!r.ok&&!d.error) d={error:'HTTP '+r.status}; }
+  catch(e){ d={error:'불러오지 못했다'}; }
+  if(S.tab!=='fear'||!plate.isConnected) return;
+  plate.innerHTML='';
+  if(d.error){
+    const w=el('div','orbWait'); w.appendChild(el('b',null,d.error==='no route'?'서버가 아직 이 탭의 API(/api/fear)를 모른다':d.error));
+    if(d.error==='no route') w.appendChild(el('p',null,'서버 코드는 들어갔고 뷰어를 다시 시작해야 켜진다(재시작 절차로).'));
+    plate.appendChild(w); return; }
+  frPlate(plate, d, p);
+}
+
+function frPlate(plate, d, p){
+  const R=d.result, B=d.bt, run=d.run||{};
+  // ── 머리
+  const top=el('div','spTop');
+  const eb=el('div','spEyebrow'); eb.innerHTML='<b>EXHIBIT 10</b><span>공포 국면</span><em></em>';
+  if(R){ const n=R.now||{}; eb.querySelector('em').textContent='KOSPI '+frDot(R.kr_last)+' 종가 · VIX '+frDot(n.vix_d)+' 뉴욕 종가 · 계산 '+(R.built||'').replace('T',' ').slice(0,16); }
+  top.appendChild(eb);
+  const tools=el('div','spTools');
+  const b1=el('button','spFull drkAll','최신 다시'); b1.title='CBOE · 한국은행 자료를 다시 받고(6시간 캐시) 지금 판 · 사건 연구 · 최신 후보를 다시 센다(1~2분)';
+  b1.onclick=()=>viewFear(p,'latest');
+  const b2=el('button','spFull drkAll','검증 전체 다시'); b2.title='섹터 · 후보 검증(공포 날 · 모든 달말)까지 다시(몇 분). 사건 · 문턱은 바뀌지 않는다';
+  b2.onclick=()=>viewFear(p,'full');
+  const fs=el('button','spFull','⛶ 발표 모드'); fs.title='전시판만 전체 화면으로 (Esc 로 나가기)';
+  fs.onclick=()=>{ if(document.fullscreenElement){ document.exitFullscreen(); return; } if(plate.requestFullscreen) plate.requestFullscreen().catch(()=>{}); };
+  plate.onfullscreenchange=()=>{ const on=document.fullscreenElement===plate; plate.classList.toggle('full',on); fs.textContent=on?'발표 모드 끝내기':'⛶ 발표 모드'; };
+  tools.append(b1,b2,fs); top.appendChild(tools); plate.appendChild(top);
+  if(run.running){
+    const pr=el('div','frRun'); pr.appendChild(el('b',null,(run.running==='full'?'검증 전체':'최신')+' 계산 중'));
+    pr.appendChild(el('span',null,run.running==='full'?' — 자료 받기 · 시장 폭 · 사건 연구 · 섹터 · 후보 검증(몇 분). 끝나면 저절로 바뀐다.':' — 자료 받기 · 시장 폭 · 사건 연구 · 최신 후보(1~2분). 끝나면 저절로 바뀐다.'));
+    plate.appendChild(pr);
+    frPoll(p, plate, pr, 0);
+  } else if(run.at&&((run.rc!=null&&run.rc!==0)||run.error)){
+    plate.appendChild(el('div','frRun bad','마지막 계산이 실패했다('+(run.rc!=null?'코드 '+run.rc:run.error)+', '+run.at.replace('T',' ')+') — .cache/공포/run.log 를 본다. 화면은 받아 둔 결과.'));
+  }
+  if(!R){ plate.appendChild(el('div','orbWait','아직 계산 전 — 처음 한 번은 자료를 받고 세는 데 2~3분. 위 "최신 다시"를 누르거나 잠시 기다린다.')); return; }
+  // ── 한 줄
+  const hl=el('div','spHead');
+  const H=frHeadline(R);
+  hl.appendChild(el('h3',null,H[0]));
+  if(H[1]) hl.appendChild(el('p','frSub',H[1]));
+  hl.appendChild(el('p','fdWhat','이 화면은 셋을 답한다 — ① 지금 얼마나 무서운가(미국 공포 × 한국 손상) ② 과거 공포 때 샀다면 평균은, 최악은, 그 숫자는 얼마나 단단한가 ③ 공포 때 싸진 회사는 어디인가. '+
+    '숫자는 모두 그날 알 수 있던 값만 쓰고(뉴욕 종가는 다음 한국 거래일에 산다), 늘 같은 기간 "아무 날에나 샀을 때"와 비교한다. 사고팔라는 말은 없다.'));
+  plate.appendChild(hl);
+  plate.appendChild(frNow(R));
+  plate.appendChild(frStudy(R));
+  if(B) plate.appendChild(frSectors(B));
+  plate.appendChild(frScreen(R, B));
+  plate.appendChild(frSources(R));
+  const ft=el('div','spFoot');
+  ft.innerHTML='<span></span><b>ORBIT · 기업궤도추적</b>';
+  const ru=R.rules||{};
+  ft.querySelector('span').textContent='출처: CBOE VIX · VIX3M 일별 종가(지수를 만드는 거래소 원자료), 한국은행 ECOS(KOSPI · KOSDAQ · 외국인 순매수 · 시가총액 · 국고채 · 회사채 · 원/달러), '+
+    '이 뷰어의 가격 · 가속도 · 거래 캐시(시장 폭 · 종목 PBR), Tech KIS 스냅샷(종목 수급). 규칙 지문 '+(ru.hash||'—')+' · 고정 '+frDot(ru.frozen)+'. '+
+    '용어 — VIX = 옵션 값에 매겨진 미국 주식의 한 달 출렁임 예상(연율 %), 거래일 = 장이 열린 날(60 거래일 ≈ 석 달), 최대 추가 하락 = 산 뒤 그 기간 가장 낮았던 종가까지 더 빠진 폭, '+
+    '백분위 = 지난 10년 값 가운데 자리, 위기 묶음 = 120 거래일(또는 그 기간) 안에 붙은 사건들 — 한 위기를 여러 번 세지 않으려고 통째로 다룬다.';
+  plate.appendChild(ft);
+}
+
+// 머리 — 미국 공포(VIX) × 한국 손상(KOSPI 낙폭 · 한국 지표 극단 수) 두 축. 한 단어 상태('보통')만 내지 않는다
+// 계산 중 — 6초마다 상태만 묻고 띠 글만 바꾼다. 끝나면(또는 30분 넘으면) 한 번 다시 그린다
+function frPoll(p, plate, pr, k){
+  setTimeout(async()=>{
+    if(!plate.isConnected||S.tab!=='fear') return;
+    let d=null;
+    try{ d=await (await fetch('/api/fear')).json(); }catch(e){}
+    if(!plate.isConnected||S.tab!=='fear') return;
+    const r=(d&&d.run)||{};
+    if(r.running&&k<300){ const b=pr.querySelector('b'); if(b) b.textContent=(r.running==='full'?'검증 전체':'최신')+' 계산 중 · '+Math.round((k+1)*6/60*10)/10+'분째'; frPoll(p, plate, pr, k+1); return; }
+    viewFear(p,false);
+  },6000);
+}
+
+function frHeadline(R){
+  const n=R.now||{}, ind=n.ind||[], f=k=>ind.find(x=>x.key===k)||{};
+  const v=n.vix!=null?n.vix.toFixed(1):'—', vz=n.vix_zone||'—', dd=n.dd, krx=n.kr_extreme||0, krn=n.kr_n||0;
+  const usFear=vz==='공포'||vz==='극단 공포', usUneasy=vz==='불안';
+  const krHit=dd!=null&&dd<=-0.20, krDent=dd!=null&&dd<=-0.10;
+  const fg=f('frgn20_cap'), dds=f('dd252');
+  const ddTxt=dd!=null?'KOSPI 는 1년 고점보다 '+Math.round(-dd*100)+'% 낮고'+(dds.pct!=null&&dds.pct<=1?'(지난 10년 중 가장 깊음)':''):'';
+  const flTxt=fg.raw!=null&&fg.raw<0?', 외국인은 20 거래일 동안 '+frWon(fg.raw).replace('−','')+'원(시가총액의 '+Math.abs(fg.value).toFixed(2)+'%)을 팔았다':'';
+  let h, s=null;
+  if(usFear&&krHit){ h='미국 · 한국이 함께 무너진 장 — VIX '+v+'('+vz+'), '+ddTxt+flTxt; }
+  else if(usFear){ h='미국발 공포 — VIX '+v+'('+vz+'), 한국 지표는 '+krn+'개 중 '+krx+'개가 10년 극단'; }
+  else if(krHit){ h='미국은 '+(usUneasy?'불안한 정도':'조용한')+'데 한국만 무너진 장 — VIX '+v+', '+ddTxt+flTxt;
+    s='아래 ②의 "VIX 30 첫 돌파" 성적은 미국발 공포 때의 기록이라 지금 같은 한국 단독 급락의 근거가 아니다. 지금과 같은 자리의 과거는 ①의 지도에서.'; }
+  else if(usUneasy||krDent){ h='불안 구간 — VIX '+v+'('+vz+'), KOSPI 고점 대비 '+frPct(dd,0)+', 극단 지표 '+(n.n_extreme||0)+' / '+(n.n_ind||0); }
+  else { h='공포 구간이 아니다 — VIX '+v+'('+vz+'), KOSPI 고점 대비 '+frPct(dd,0)+', 극단 지표 '+(n.n_extreme||0)+' / '+(n.n_ind||0); }
+  const live=(R.live||[]).filter(x=>x.days<=130);
+  if(live.length){ const seen={}, xs=[];
+    live.forEach(x=>{ if(seen[x.key]) return; seen[x.key]=1; xs.push(frEvName(R,x.key)+'('+frDot(x.sig)+') 뒤 '+frPct(x.ret,0)); });
+    s=(s?s+' ':'')+'최근 켜진 신호를 따라 샀다면 지금까지 — '+xs.slice(0,4).join(' · ')+'.'; }
+  return [h,s];
+}
+
+// ── ① 지금 자리 — VIX 눈금 · 30년 VIX · 지표 8줄(같은 꼴) · 미국 × 한국 지도 · 이번 국면 성적표
+function frNow(R){
+  const n=R.now||{}, box=el('div','fdSec frSec');
+  box.appendChild(fdH('① 지금 얼마나 무서운가','미국 공포는 VIX 눈금으로, 한국은 여섯 지표의 10년 자리로. 막대 오른쪽일수록 무섭다'));
+  const top=el('div','frNowTop');
+  top.appendChild(frGauge(n));
+  top.appendChild(frVixHist(R));
+  box.appendChild(top);
+  box.appendChild(frBoard(n));
+  if(R.map) box.appendChild(frMap(R.map));
+  if((R.live||[]).length) box.appendChild(frLive(R));
+  return box;
+}
+
+function frGauge(n){
+  const g=el('div','frGauge');
+  const v=n.vix, zones=[[0,15,'평온'],[15,20,'보통'],[20,30,'불안'],[30,40,'공포'],[40,60,'극단 공포']];
+  const W=440, H=118, L=14, Rr=14, x=t=>L+(Math.min(60,Math.max(0,t))/60)*(W-L-Rr);
+  const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+H,class:'frGaugeSvg',role:'img','aria-label':'VIX 눈금 '+(v!=null?v.toFixed(2):'')});
+  zones.forEach((z,i)=>{ svg.appendChild(svgEl('rect',{x:x(z[0]),y:46,width:x(z[1])-x(z[0])-1.5,height:16,rx:3,class:'frZ z'+i}));
+    const t=svgEl('text',{x:(x(z[0])+x(z[1]))/2,y:80,class:'frZl'+(n.vix_zone===z[2]?' on':''),'text-anchor':'middle'}); t.textContent=z[2]; svg.appendChild(t); });
+  [15,20,30,40].forEach(t=>{ const e=svgEl('text',{x:x(t),y:98,class:'frTick','text-anchor':'middle'}); e.textContent=t; svg.appendChild(e); });
+  if(v!=null){
+    const X=x(v);
+    svg.appendChild(svgEl('path',{d:'M'+(X-7)+' 30 L'+(X+7)+' 30 L'+X+' 42 Z',class:'frMark'}));
+    svg.appendChild(svgEl('line',{x1:X,x2:X,y1:42,y2:64,class:'frMarkL'}));
+    const t=svgEl('text',{x:Math.min(W-60,Math.max(40,X)),y:22,class:'frMarkT','text-anchor':'middle'}); t.textContent=v.toFixed(2); svg.appendChild(t);
+  }
+  g.appendChild(el('div','frGh','VIX — 미국 주식이 앞으로 한 달 얼마나 출렁일지 옵션 값에 매겨진 숫자'));
+  g.appendChild(svg);
+  const ind=(n.ind||[]), vi=ind.find(x=>x.key==='vix')||{}, ri=ind.find(x=>x.key==='vix_ratio')||{};
+  const s=el('div','frGs');
+  const it=(k,vv,cls,tt)=>{ const b=el('span','frGi'+(cls?' '+cls:'')); b.appendChild(el('small',null,k)); b.appendChild(el('b',null,vv)); if(tt) b.title=tt; s.appendChild(b); };
+  it('하루 변화', frPct(n.vix_chg1,1), frSgn(n.vix_chg1)==='up'?'warm':'', '전 미국 거래일 종가 대비');
+  it('10년 중 자리', vi.pct!=null?'상위 '+Math.max(0,100-vi.pct).toFixed(0)+'%':'—', vi.extreme?'hot':'', '지난 10년(미국 거래일 2,520일) VIX 가운데 지금보다 높았던 날의 비율');
+  it('VIX ÷ VIX3M', ri.value!=null?ri.value.toFixed(3):'—', ri.value>=1?'hot':'', '1 을 넘으면 기간구조 역전 — 당장의 공포가 석 달 뒤 공포보다 비싸다(공황 때 흔하지만 VIX 20 밑에서도 가끔 나온다)');
+  it('기준', frDot(n.vix_d)+' 뉴욕', '', '이 값은 한국에선 다음 거래일 아침에 안다 — 사건 연구도 그 다음 한국 종가에 산 것으로 센다');
+  g.appendChild(s);
+  return g;
+}
+
+function frVixHist(R){
+  const c=R.chart||{}, box=el('div','frHist');
+  box.appendChild(el('div','frGh','1995 년부터 VIX · KOSPI — 금빛 점이 "VIX 30 첫 돌파"(주 지표 사건)'));
+  const D=c.d||[], V=c.vix||[], K=c.kospi||[];
+  if(D.length<10){ box.appendChild(el('p','frNote','자료 없음')); return box; }
+  const W=560, H=170, L=30, Rr=46, T=8, Bt=22, n=D.length;
+  const x=i=>L+i/(n-1)*(W-L-Rr);
+  const vmax=Math.min(90,Math.max(...V.filter(v=>v!=null))), y=v=>T+(1-Math.min(v,vmax)/vmax)*(H-T-Bt);
+  const kv=K.filter(v=>v!=null), kmin=Math.min(...kv), kmax=Math.max(...kv), lk=v=>Math.log(v), yk=v=>T+(1-(lk(v)-lk(kmin))/(lk(kmax)-lk(kmin)))*(H-T-Bt);
+  const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+H,class:'frHistSvg',role:'img','aria-label':'VIX 와 KOSPI 30년'});
+  [20,30,40].forEach(t=>{ svg.appendChild(svgEl('line',{x1:L,x2:W-Rr,y1:y(t),y2:y(t),class:'frGl'+(t===30?' k':'')})); const e=svgEl('text',{x:L-4,y:y(t)+3.5,class:'frTick','text-anchor':'end'}); e.textContent=t; svg.appendChild(e); });
+  let pk='', pv='';
+  D.forEach((d,i)=>{ if(K[i]!=null) pk+=(pk?'L':'M')+x(i).toFixed(1)+' '+yk(K[i]).toFixed(1); if(V[i]!=null) pv+=(pv?'L':'M')+x(i).toFixed(1)+' '+y(V[i]).toFixed(1); });
+  svg.appendChild(svgEl('path',{d:pk,class:'frKosLine'}));
+  svg.appendChild(svgEl('path',{d:pv,class:'frVixLine'}));
+  const evs=(R.ev_dates||{}).vix30||[];
+  const vAt={}; ((R.episodes||{}).vix30||[]).forEach(e=>vAt[e.sig]=e.vix);
+  evs.forEach(e=>{ let i=D.findIndex(dd=>dd>e.sig); i=i<0?n-1:Math.max(0,i-1); const vv=vAt[e.sig]!=null?vAt[e.sig]:30;
+    const c2=svgEl('circle',{cx:x(i),cy:y(vv),r:3.2,class:'frEvDot'}); tip(c2,'VIX 30 첫 돌파 — '+dDate(e.sig)+' VIX '+vv+' (산 날 '+dDate(e.buy)+')'); svg.appendChild(c2); });
+  for(let yr=1995; yr<=+String(D[n-1]).slice(0,4); yr+=5){ const i=D.findIndex(dd=>dd>=yr+'0101'); if(i<0) continue; const e=svgEl('text',{x:x(i),y:H-6,class:'frTick','text-anchor':'middle'}); e.textContent=yr; svg.appendChild(e); }
+  const yv=y(V[n-1]||20), ykk=yk(K[n-1]||kmin), sep=Math.abs(yv-ykk)<13?(yv<ykk?-7:7):0;
+  const lv=svgEl('text',{x:W-Rr+4,y:yv+4+sep,class:'frLab v'}); lv.textContent='VIX'; svg.appendChild(lv);
+  const lk2=svgEl('text',{x:W-Rr+4,y:ykk+4-sep,class:'frLab k'}); lk2.textContent='KOSPI'; svg.appendChild(lk2);
+  box.appendChild(svg);
+  box.appendChild(el('p','frNote','KOSPI 는 로그 눈금(축 없음 — 모양만). VIX 30 을 처음 넘은 때는 30년에 '+evs.length+'번(앞 사건 뒤 60 거래일 안은 같은 사건).'));
+  return box;
+}
+
+function frMeter(fp){
+  const m=el('div','frMeter '+(fp==null?'lo':fp>=90?'ext':fp>=50?'mid':'lo'));
+  m.appendChild(el('i','frM50')); m.appendChild(el('i','frM90'));
+  if(fp!=null){ const f=el('b','frMFill'); f.style.width=Math.max(1.5,fp)+'%'; m.appendChild(f); const k=el('em','frMKnob'); k.style.left=fp+'%'; m.appendChild(k); }
+  return m;
+}
+
+function frSpark(vals){
+  const v=(vals||[]).map(x=>x==null?null:+x), ok=v.filter(x=>x!=null);
+  const W=120, H=28;
+  const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+H,class:'frSpark','aria-hidden':'true'});
+  if(ok.length<3) return svg;
+  const lo=Math.min(...ok), hi=Math.max(...ok), sp=hi-lo||1, n=v.length;
+  let d='';
+  v.forEach((x,i)=>{ if(x==null) return; d+=(d?'L':'M')+(i/(n-1)*(W-4)+2).toFixed(1)+' '+(H-3-(x-lo)/sp*(H-6)).toFixed(1); });
+  svg.appendChild(svgEl('path',{d,class:'frSpL'}));
+  if(v[n-1]!=null) svg.appendChild(svgEl('circle',{cx:W-2,cy:H-3-(v[n-1]-lo)/sp*(H-6),r:2.4,class:'frSpD'}));
+  return svg;
+}
+
+function frBoard(n){
+  const ind=n.ind||[], box=el('div','frBoard');
+  const hd=el('div','frBoardH');
+  hd.appendChild(el('b',null,'극단 '+(n.n_extreme||0)+' / '+(n.n_ind||0)));
+  hd.appendChild(el('span',null,'극단 = 지난 10년 가운데 무서운 쪽 10% 안. 줄마다 같은 꼴 — [무서운 쪽 자리] [지금] [무엇인가] [1년 흐름] [기준일]. 세어 보일 뿐 더해서 점수를 내지 않는다'+(n.n_ind<8?' (자료 없는 지표 '+(8-n.n_ind)+'개는 셈에서 뺐다)':'')+'.'));
+  box.appendChild(hd);
+  const th=el('div','frRow th'); ['10년 중 무서운 쪽 자리','지금','무엇인가','1년','기준일'].forEach(t=>th.appendChild(el('span',null,t))); box.appendChild(th);
+  [['미국',ind.filter(x=>FR_US.includes(x.key))],['한국',ind.filter(x=>!FR_US.includes(x.key))]].forEach(([lab,rows])=>{
+    box.appendChild(el('div','frGrp',lab));
+    rows.forEach(x=>{
+      const r=el('div','frRow'+(x.extreme?' ext':''));
+      const c1=el('div','frC1'); c1.appendChild(frMeter(x.fear_pct));
+      c1.appendChild(el('small',null,x.fear_pct==null?'자리 없음(10년 자료 부족)':(x.extreme?'극단 · ':'')+'무서운 쪽 '+Math.round(x.fear_pct)+'%'));
+      r.appendChild(c1);
+      const c2=el('div','frC2'); c2.appendChild(el('b',null,frInd(x.key,x.value)));
+      if(x.key==='frgn20_cap'&&x.raw!=null) c2.appendChild(el('small',null,frWon(x.raw)+'원'));
+      if(x.key==='above200'&&x.n) c2.appendChild(el('small',null,x.n+' 종목 중'));
+      r.appendChild(c2);
+      const c3=el('div','frC3'); c3.appendChild(el('b',null,x.name)); c3.appendChild(el('small',null,x.plain||'')); r.appendChild(c3);
+      const c4=el('div','frC4'); c4.appendChild(frSpark(x.spark)); r.appendChild(c4);
+      const c5=el('div','frC5'); c5.appendChild(el('span',null,frDot(x.asof)+(FR_US.includes(x.key)?' 뉴욕':''))); if(x.stale_days>5) c5.appendChild(el('small','warn',x.stale_days+'일 묵음')); r.appendChild(c5);
+      r.title=(x.src?'출처: '+x.src+' · ':'')+'10년 백분위 '+(x.pct!=null?x.pct.toFixed(1):'—')+(x.sign<0?' (낮을수록 무서운 지표라 자리를 뒤집어 그렸다)':'');
+      box.appendChild(r);
+    });
+  });
+  return box;
+}
+
+// 미국 공포 × 한국 손상 지도 — 칸마다 국면 수 · 국면 평균 60일 − 평소 · 90% 구간. 지금 칸은 테두리
+function frMap(M){
+  const box=el('div','frMapBox');
+  const hd=el('div','frAH');
+  hd.appendChild(el('b',null,'지금과 비슷했던 때 — 미국 공포 × 한국 손상 지도'));
+  hd.appendChild(el('span',null,'칸 = 그 자리에 있던 날마다 다음 날 종가에 샀을 때 '+M.h+' 거래일 뒤 평균(날마다 한 표) − 평소('+frPct(M.base)+'). 괄호 = 같은 위기에 붙은 국면을 통째로 다시 뽑은 90% 구간 — 날이 겹쳐 실제로 독립인 표본은 "위기" 수에 가깝다. '+
+    '국면마다 먼저 평균하지 않는다(국면 길이는 끝나야 알아 미래가 섞인다). 지금 칸은 오늘이 든 국면을 빼고 센다. 비슷했던 때의 기록이지 예측이 아니다 — 경계를 조금 옮기면 숫자가 달라지므로 옆 칸도 같이 본다.'));
+  box.appendChild(hd);
+  const g=el('div','frMap');
+  g.appendChild(el('span','frMapC'));
+  (M.dd_zones||[]).forEach(z=>g.appendChild(el('span','frMapH','KOSPI '+z)));
+  (M.vix_zones||[]).slice().reverse().forEach(zv=>{
+    g.appendChild(el('span','frMapR',zv));
+    (M.dd_zones||[]).forEach(zd=>{
+      const c=(M.cells||[]).find(x=>x.vix===zv&&x.dd===zd)||{};
+      const strong=c.ci&&(c.ci[0]>0||c.ci[1]<0);
+      const cell=el('div','frMapCell '+(c.n_runs?(strong?(c.ex>0?'up':'dn'):'mid'):'na')+(c.here?' here':''));
+      if(c.ex!=null){ const a=Math.min(1,Math.abs(c.ex)/0.15); cell.style.setProperty('--a',(strong?0.18+0.5*a:0.06+0.12*a).toFixed(2)); }
+      if(c.here) cell.appendChild(el('em',null,'지금'));
+      cell.appendChild(el('b',null,c.n_runs?frPp(c.ex,1):'—'));
+      cell.appendChild(el('small',null,c.n_runs?('위기 '+(c.n_crises||0)+' · 국면 '+c.n_runs+(c.ci?' · ['+frPp(c.ci[0],0).replace('%p','')+', '+frPp(c.ci[1],0).replace('%p','')+']':'')):'없음'));
+      cell.title=zv+' × KOSPI '+zd+' — 날 '+(c.n_days||0)+'일 · 국면 '+(c.n_runs||0)+'번 · 위기 '+(c.n_crises||0)+'번, '+M.h+'일 평균 '+frPct(c.mean)+' · 평소 대비 '+frPp(c.ex)+(c.ci?' (90% '+frCIs(c.ci)+')':' (위기 3번 미만 — 구간 안 냄)')+(c.worst!=null?' · 가장 나빴던 위기 평균 '+frPct(c.worst):'');
+      g.appendChild(cell);
+    });
+  });
+  box.appendChild(g);
+  const here=(M.cells||[]).find(x=>x.here);
+  if(here){
+    const p=el('p','frNote');
+    p.textContent='지금 칸('+here.vix+' × KOSPI '+here.dd+')'+(here.cur_start?' — 이번 국면은 '+frDot(here.cur_start)+'부터 '+here.cur_days+' 거래일째':'')+'. 과거 같은 칸 국면 '+(here.n_runs||0)+'번: '+
+      ((here.runs||[]).map(r=>frDot(r.start)+'('+r.len+'일) '+frPct(r.ret,0)).join(' · ')||'—')+' (국면마다 날 평균 — 참고)'+((here.n_crises||0)<10?' — 위기가 10번이 안 돼 경향일 뿐이다.':'');
+    box.appendChild(p);
+  }
+  return box;
+}
+
+function frLive(R){
+  const box=el('div','frLive');
+  const hd=el('div','frAH'); hd.appendChild(el('b',null,'이번 국면 성적표 — 최근 1년 안에 켜진 신호를 그날 따라 샀다면'));
+  hd.appendChild(el('span',null,'KOSPI 기준, 산 날부터 마지막 종가까지. 규칙을 고정한 '+frDot((R.rules||{}).frozen)+' 뒤에 켜진 신호만이 진짜 표본 밖 — 그 전 것은 규칙을 만들 때 이미 본 자료다.'));
+  box.appendChild(hd);
+  const t=el('table','frTbl');
+  const hr=el('tr'); ['신호','신호일','산 날','지난 거래일','지금까지','그동안 가장 깊었던 하락',''].forEach(x=>hr.appendChild(el('th',null,x))); t.appendChild(hr);
+  (R.live||[]).slice(0,10).forEach(x=>{ const tr=el('tr');
+    tr.appendChild(el('th',null,frEvName(R,x.key))); tr.appendChild(el('td',null,dDate(x.sig))); tr.appendChild(el('td',null,dDate(x.buy)));
+    tr.appendChild(el('td',null,x.days+'일')); tr.appendChild(el('td',frSgn(x.ret),frPct(x.ret,1))); tr.appendChild(el('td','dn',frPct(x.mae,1)));
+    tr.appendChild(el('td','dim',x.oos?'표본 밖':'')); t.appendChild(tr); });
+  const w=el('div','frTblWrap'); w.appendChild(t); box.appendChild(w);
+  return box;
+}
+
+// ── ② 공포 때 샀다면 — 사건 고르기 · 결론 상자 · 무너짐 점검 · 숫자 카드 · 경로 다발 · 사건 점 · 표 · 13 사건 숲 그림 · 격자
+function frStudy(R){
+  const box=el('div','fdSec frSec');
+  box.appendChild(fdH('② 과거 공포 때 샀다면','사건을 고르면 그 날들의 다음 한국 종가에 샀을 때를 같은 기간 아무 날과 맞댄다. 판정 문장은 주 지표 한 칸에만'));
+  const P=R.primary||{}, ok=k=>k&&(R.studies||{})[k];
+  S.frEv=ok(S.frEv)?S.frEv:(ok(lsGet('frEv',null))?lsGet('frEv',null):P.event||'vix30');
+  S.frSer=FR_SER[S.frSer]?S.frSer:(FR_SER[lsGet('frSer','kospi')]?lsGet('frSer','kospi'):'kospi');
+  S.frH=FR_H.includes(S.frH)?S.frH:(FR_H.includes(lsGet('frH',''))?lsGet('frH',''):String(P.h||60));
+  const body=el('div');
+  const draw=()=>{ body.innerHTML=''; frStudyBody(body, R, draw); };
+  box.appendChild(body); draw();
+  return box;
+}
+
+function frStudyBody(body, R, redraw){
+  const evs=R.events||[], P=R.primary||{}, key=S.frEv, ser=S.frSer, h=S.frH;
+  const stAll=(R.studies||{})[key]||{}, st=stAll[ser]||{}, hh=(st.h||{})[h]||{};
+  const evo=evs.find(e=>e.key===key)||{};
+  // 고르기
+  const pick=el('div','frPick');
+  FR_FAM.forEach(f=>{ const xs=evs.filter(e=>e.family===f&&(R.studies||{})[e.key]); if(!xs.length) return;
+    const g=el('div','frPickG'); g.appendChild(el('small',null,f));
+    xs.forEach(e=>{ const s=(R.studies[e.key]||{})[ser]||{}; const b=el('button','frChip'+(e.key===key?' on':'')+(e.key===P.event?' pri':''));
+      b.type='button'; b.appendChild(document.createTextNode(e.name)); b.appendChild(el('em',null,String(s.n_events||0)));
+      b.title=e.rule+(e.key===P.event?' — 주 지표(2026-10-26 설계 때 정함)':'')+' · 사건 '+(s.n_events||0)+'번';
+      b.onclick=()=>{ S.frEv=e.key; lsSet('frEv',e.key); redraw(); }; g.appendChild(b); });
+    pick.appendChild(g); });
+  const opt=el('div','frOpt');
+  const seg=(lab,vals,cur,set)=>{ const w=el('div','frSeg'); w.appendChild(el('small',null,lab)); vals.forEach(([v,t])=>{ const b=el('button',v===cur?'on':null,t); b.type='button'; b.onclick=()=>{ set(v); redraw(); }; w.appendChild(b); }); return w; };
+  opt.appendChild(seg('결과',[['kospi','KOSPI'],['kospi_usd','KOSPI 달러 기준'],['kosdaq','KOSDAQ']],ser,v=>{ S.frSer=v; lsSet('frSer',v); }));
+  opt.appendChild(seg('기간(거래일)',FR_H.map(x=>[x,x]),h,v=>{ S.frH=v; lsSet('frH',v); }));
+  pick.appendChild(opt);
+  body.appendChild(pick);
+  if(!hh.ev||!hh.ev.n){ body.appendChild(el('p','frNote','이 사건 · 지수 · 기간에는 셀 수 있는 사건이 없다(자료 시작 '+frDot(st.from)+').')); body.appendChild(frForest(R, ser, h, k=>{ S.frEv=k; lsSet('frEv',k); redraw(); })); return; }
+  const E=hh.ev, Bs=hh.base, isP=key===P.event&&h===String(P.h)&&ser===P.series, ne=hh.n_eff, few=ne!=null&&ne<((R.rules||{}).min_neff||10);
+  // 결론 상자
+  const v=el('div','frVerdict'+(isP?' pri':''));
+  const vl=el('div','frVL');
+  vl.appendChild(el('small',null,(isP?'주 지표 · ':'참고 · ')+evo.name+' → '+FR_SER[ser]+' '+h+' 거래일'));
+  const big=el('div','frBig '+frSgn(hh.ex_mean)); big.appendChild(el('b',null,frPp(hh.ex_mean))); big.appendChild(el('span',null,'평소보다 (평균)')); vl.appendChild(big);
+  vl.appendChild(el('div','frCI','90% 구간 '+frCIs(hh.ci)));
+  vl.appendChild(el('div','frCI','중앙 기준 '+frPp(hh.ex_median)+' · 구간 '+frCIs(hh.ci_med)));
+  let tag, cls;
+  if(isP){ tag=hh.verdict||'—'; cls=tag==='평소보다 나았다'?'up':tag==='평소보다 못했다'?'dn':'mid'; }
+  else if(few){ tag='표본 적음 — 판단 안 함'; cls='mid'; }
+  else if(hh.q!=null&&hh.q<0.1){ tag='참고 · 보정 뒤에도 남음 (q '+hh.q.toFixed(2)+')'; cls=frSgn(hh.ex_mean)||'mid'; }
+  else { tag='참고 · 우연과 못 가름'+(hh.q!=null?' (q '+hh.q.toFixed(2)+')':''); cls='mid'; }
+  vl.appendChild(el('span','frVc '+cls,tag));
+  v.appendChild(vl);
+  const vr=el('div','frVR'), pl=hh.placebo||{}, prm=R.params||{};
+  vr.appendChild(el('p',null,'사건 '+E.n+'번(위기 묶음 '+(ne!=null?ne:'—')+'개)에 샀다면 '+h+' 거래일 뒤 평균 '+frPct(E.mean)+', 중앙 '+frPct(E.median)+' — 같은 기간('+frDot(st.from)+'~) 아무 날에나 샀을 때는 평균 '+frPct(Bs.mean)+', 중앙 '+frPct(Bs.median)+'('+Bs.n.toLocaleString('ko-KR')+'일).'));
+  vr.appendChild(el('p',null,'얼마나 확실한가 — 위기 묶음을 통째로 다시 뽑고 평소 쪽도 덩어리로 다시 뽑아 '+prm.nboot+'번 센 90% 구간 '+frCIs(hh.ci)+'. '+
+    (hh.sign?'평소 중앙을 넘은 사건 '+hh.sign.k+' / '+hh.sign.n+'번. ':'')+
+    '아무 날 '+E.n+'개를 뽑은 묶음 '+prm.nplacebo+'개 가운데 이보다 평균이 좋은 묶음은 '+(pl.pct!=null?Math.max(0.1,100-pl.pct).toFixed(1):'—')+'% (이게 "몇 % 확실하다"는 뜻은 아니다).'));
+  if(hh.vm&&hh.vm.ex!=null) vr.appendChild(el('p',null,'변동성이 같은 날들과 견주면 — 사건 날과 KOSPI 20일 변동성 수준(십분위)이 같은 날의 평균은 '+frPct(hh.vm.base)+', 맞춘 사건 '+hh.vm.n+'번의 차이 '+frPp(hh.vm.ex)+
+    (hh.vm.placebo&&hh.vm.placebo.pct!=null?' (그런 날 묶음 가운데 상위 '+Math.max(0.1,100-hh.vm.placebo.pct).toFixed(1)+'%)':'')+'. 출렁이는 시기라서 생기는 몫을 덜어 낸 값이다.'));
+  if(hh.during&&hh.during.mean!=null) vr.appendChild(el('p',null,'첫날에 다 사지 않고 — 조건이 켜져 있던 날(국면 '+hh.during.n_runs+'번, '+hh.during.n_days.toLocaleString('ko-KR')+'일)에 아무 날 샀다면 평균 '+frPct(hh.during.mean)+'(날마다 한 표, 첫날 평균 '+frPct(E.mean)+'). 날을 콕 집는 기술인지, 공포가 큰 시기 자체의 성적인지 가르는 줄이다 — 날이 겹쳐 구간은 내지 않는다.'));
+  if(!isP) vr.appendChild(el('p','frNote','주 지표가 아닌 칸은 참고다 — 사건 13 × 기간 5 × 지수 3 가운데 좋아 보이는 칸만 고르면 우연에 속는다. q 는 그 보정(주 지표를 뺀, 위기 묶음 10개 이상인 칸 '+((R.rules||{}).family||0)+'개를 한 무리로).'));
+  v.appendChild(vr);
+  body.appendChild(v);
+  body.appendChild(frRobust(R, key, ser, h, hh));
+  // 숫자 카드 — 최악 쪽부터
+  const cards=el('div','frCards');
+  const card=(k,vv,sub,cls2,tt)=>{ const c=el('div','frCard'+(cls2?' '+cls2:'')); c.appendChild(el('small',null,k)); c.appendChild(el('b',null,vv)); if(sub) c.appendChild(el('span',null,sub)); if(tt) c.title=tt; cards.appendChild(c); };
+  card('이긴 비율', Math.round(E.hit*100)+'%', '평소 '+Math.round(Bs.hit*100)+'% · 90% '+(hh.hit_ci?Math.round(hh.hit_ci[0]*100)+'~'+Math.round(hh.hit_ci[1]*100)+'%':''), '', h+' 거래일 뒤 산 값보다 높았던 사건의 비율(윌슨 90% 구간)');
+  card('중앙', frPct(E.median), '평소 '+frPct(Bs.median), frSgn(E.median));
+  card('−10% 넘게 더 빠진 비율', hh.mae_le10!=null?Math.round(hh.mae_le10*100)+'%':'—', '평소 '+(hh.base_mae_le10!=null?Math.round(hh.base_mae_le10*100)+'%':'—'), '', '산 뒤 그 기간 안에 한 번이라도 −10% 밑까지 빠진 사건의 비율 — 버틸 각오의 크기');
+  card('가장 나빴던', frPct(E.min), '평소 하위 10% '+frPct(Bs.p10), 'dn', '사건 가운데 가장 나빴던 '+h+'일 수익');
+  card('평균 추가 하락', frPct((hh.mae||{}).mean), '평소 '+frPct((hh.base_mae||{}).mean), 'dn', '산 뒤 '+h+' 거래일 안에 가장 낮았던 종가까지 더 빠진 폭의 평균');
+  card('바닥 · 되찾기', hh.trough!=null?'바닥 '+Math.round(hh.trough)+'일':'—', (hh.rec_med!=null?'산 값 되찾기 중앙 '+Math.round(hh.rec_med)+'일':'')+(hh.no_rec?' · '+Math.round(hh.no_rec*100)+'%는 '+h+'일 안에 못 되찾음':''), '', '산 날부터 그 기간 가장 낮은 날까지 평균 거래일 · 산 값 밑으로 내려갔다가 다시 올라선 날까지(중앙)');
+  body.appendChild(cards);
+  // 경로 다발 + 사건 점
+  const eps=((R.episodes||{})[key]||[]).filter(x=>x.fw&&x.fw[h]);
+  const figs=el('div','frFigs');
+  figs.appendChild(frCone(st.cone||[], +h, evo.name, FR_SER[ser]));
+  figs.appendChild(frStrip(eps.map(x=>({d:x.buy, v:x.fw[h].ret})), ser==='kospi', E.mean, Bs.mean, h));
+  body.appendChild(figs);
+  if(((R.episodes||{})[key]||[]).length) body.appendChild(frEpisodes((R.episodes||{})[key]||[]));
+  body.appendChild(frForest(R, ser, h, k=>{ S.frEv=k; lsSet('frEv',k); redraw(); }));
+  if(R.grid&&['vix20','vix30','vix40'].includes(key)) body.appendChild(frGrid(R));
+}
+
+// 무너짐 점검 — 같은 숫자를 여러 방식으로 다시 재도 같은 쪽인가. 칩마다 값 · 구간, 통과(같은 쪽 · 구간이 0 비킴)는 금빛
+function frRobust(R, key, ser, h, hh){
+  const box=el('div','frRob');
+  const st=(R.studies||{})[key]||{}, sign=hh.ex_mean>0?1:-1;
+  const chips=[];
+  const add=(lab,val,ci,tip,pass)=>chips.push({lab,val,ci,tip,pass});
+  const pc=ci=>ci?(sign>0?ci[0]>0:ci[1]<0):null;
+  const same=v=>v!=null&&(sign>0?v>0:v<0);
+  add('중앙 기준',frPp(hh.ex_median),hh.ci_med,'사건 중앙 − 평소 중앙(평균보다 큰 사건 하나에 덜 흔들린다)',pc(hh.ci_med));
+  const dr=hh.drop||{}, fav=sign>0?'top':'bot', favW=sign>0?'좋았던':'나빴던';
+  if(dr[fav+'1']!=null) add('가장 '+(sign>0?'좋았던':'나빴던')+' 사건 빼면',frPp(dr[fav+'1']),null,'효과 쪽으로 가장 컸던 '+frDot((dr[fav]||{}).buy)+'('+frPct((dr[fav]||{}).ret,0)+') 하나를 빼고 다시',same(dr[fav+'1']));
+  if(dr[fav+'2']!=null) add('둘 빼면',frPp(dr[fav+'2']),null,'가장 '+favW+' 둘을 빼고 다시',same(dr[fav+'2']));
+  if(hh.loo){ const edge=sign>0?hh.loo.min:hh.loo.max, who=sign>0?hh.loo.min_drop:hh.loo.max_drop;
+    add('하나씩 빼면',frPp(hh.loo.min)+' ~ '+frPp(hh.loo.max),null,'사건을 하나씩 빼며 다시 잰 범위 — 효과를 가장 줄인 사건 '+frDot(who),same(edge)); }
+  if(hh.ex_year) add(hh.ex_year.year+'년 빼면',frPp(hh.ex_year.ex),null,hh.ex_year.year+'년 사건 · 평소 날을 모두 빼고 다시(유난히 출렁인 해)',same(hh.ex_year.ex));
+  if(hh.vm&&hh.vm.ex!=null){ const vp=hh.vm.placebo&&hh.vm.placebo.pct;
+    add('변동성 맞춘 평소',frPp(hh.vm.ex),null,'사건 날과 KOSPI 20일 변동성 수준 십분위가 같은 날들만 평소로(맞춘 사건 '+hh.vm.n+'번)'+(vp!=null?' — 그런 날 묶음 가운데 '+(sign>0?'상위 '+Math.max(0.1,100-vp).toFixed(1):'하위 '+Math.max(0.1,vp).toFixed(1))+'%':''),
+      same(hh.vm.ex)&&vp!=null&&(sign>0?vp>=95:vp<=5)); }
+  ['kospi','kospi_usd','kosdaq'].filter(s=>s!==ser).forEach(s=>{ const x=(((st[s]||{}).h||{})[h])||{}; if(x.ex_mean==null) return; add(FR_SER[s],frPp(x.ex_mean),x.ci,'같은 사건 · 같은 기간을 '+FR_SER[s]+'로'+(s==='kospi_usd'?' — 외국인 펀드가 실제로 보는 손익(원화 약세까지 들어간다)':''),pc(x.ci)); });
+  FR_H.filter(x=>x!==h&&Math.abs(FR_H.indexOf(x)-FR_H.indexOf(h))===1).forEach(x=>{ const y=(((st[ser]||{}).h||{})[x])||{}; if(y.ex_mean==null) return; add(x+' 거래일',frPp(y.ex_mean),y.ci,'이웃 기간 — 한 기간에서만 나타나는 차이는 고른 기간 덕일 수 있다',pc(y.ci)); });
+  const eras=(hh.eras||[]).filter(e=>e.n>=3);
+  if(eras.length>=2) add('시대 넷',eras.map(e=>e.era.slice(0,4)+' '+frPp(e.ex,0)).join(' · '),null,'1995–2002 · 2003–2009 · 2010–2019 · 2020– 따로(사건 3번 이상인 시대만) — 모두 같은 쪽이어야 통과',eras.every(e=>same(e.ex)));
+  const np=chips.filter(c=>c.pass===true).length, nt=chips.filter(c=>c.pass!=null).length;
+  const hd=el('div','frRobH'); hd.appendChild(el('b',null,'무너짐 점검 '+np+' / '+nt));
+  hd.appendChild(el('span',null,'같은 숫자를 다르게 다시 재도 같은 쪽인가. 금빛 = 같은 쪽(구간이 있으면 0 을 비켜야), 회색 = 무너짐. 칩에 마우스를 올리면 무엇을 바꿨는지.'));
+  box.appendChild(hd);
+  const row=el('div','frRobC');
+  chips.forEach(c=>{ const x=el('span','frRc'+(c.pass===true?' ok':c.pass===false?' no':'')); x.appendChild(el('small',null,c.lab)); x.appendChild(el('b',null,c.val)); if(c.ci) x.appendChild(el('i',null,'['+frPp(c.ci[0],0).replace('%p','')+', '+frPp(c.ci[1],0).replace('%p','')+']')); x.title=c.tip; row.appendChild(x); });
+  box.appendChild(row);
+  const dl=(st[ser]||{}).delay;
+  if(dl&&dl.rows) box.appendChild(el('p','frNote','기다렸다 사면 ('+dl.h+' 거래일 뒤, 평소 대비) — '+dl.rows.map(r=>(r.d?'신호 '+r.d+'일 뒤 ':'신호 날 ')+frPp(r.ex)).join(' · ')+'. 첫날을 꼭 잡아야 하는가를 본다.'));
+  return box;
+}
+
+function frCone(cone, h, name, serName){
+  const box=el('div','frFig');
+  box.appendChild(el('div','frGh','사건 뒤 '+serName+' 의 길 — 금빛 선 = 사건 중앙 · 금빛 띠 = 사건 가운데 절반(25~75%) / 회색 점선 = 평소 아무 날의 중앙, 가는 점선 = 평소 가운데 절반'));
+  if(cone.length<3){ box.appendChild(el('p','frNote','그릴 자료 없음')); return box; }
+  const W=560, H=230, L=44, Rr=82, T=12, Bt=26;
+  const kmax=cone[cone.length-1].k, x=k=>L+k/Math.max(1,kmax)*(W-L-Rr);
+  const vals=cone.flatMap(c=>[c.p25,c.p75,c.b25,c.b75]).filter(v=>v!=null), lo=Math.min(0,...vals), hi=Math.max(0,...vals), sp=(hi-lo)||0.1;
+  const y=v=>T+(1-(v-lo)/sp)*(H-T-Bt);
+  const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+H,class:'frConeSvg',role:'img','aria-label':name+' 뒤 경로'});
+  const step=sp>0.4?0.1:sp>0.2?0.05:0.02;
+  for(let t=Math.ceil(lo/step)*step; t<=hi+1e-9; t+=step){ svg.appendChild(svgEl('line',{x1:L,x2:W-Rr,y1:y(t),y2:y(t),class:'frGl'+(Math.abs(t)<1e-9?' z':'')})); const e=svgEl('text',{x:L-6,y:y(t)+3.5,class:'frTick','text-anchor':'end'}); e.textContent=(t>0?'+':'')+Math.round(t*100)+'%'; svg.appendChild(e); }
+  [0,20,60,120,250].filter(k=>k<=kmax).forEach(k=>{ const e=svgEl('text',{x:x(k),y:H-8,class:'frTick','text-anchor':'middle'}); e.textContent=k; svg.appendChild(e); });
+  if(h<=kmax) svg.appendChild(svgEl('line',{x1:x(h),x2:x(h),y1:T,y2:H-Bt,class:'frHline'}));
+  const band=(a,b)=>{ let d=''; cone.forEach(c=>{ if(c[a]!=null) d+=(d?'L':'M')+x(c.k).toFixed(1)+' '+y(c[a]).toFixed(1); }); cone.slice().reverse().forEach(c=>{ if(c[b]!=null) d+='L'+x(c.k).toFixed(1)+' '+y(c[b]).toFixed(1); }); return d+'Z'; };
+  const line=a=>{ let d=''; cone.forEach(c=>{ if(c[a]!=null) d+=(d?'L':'M')+x(c.k).toFixed(1)+' '+y(c[a]).toFixed(1); }); return d; };
+  svg.appendChild(svgEl('path',{d:line('b75'),class:'frBandB'})); svg.appendChild(svgEl('path',{d:line('b25'),class:'frBandB'}));
+  svg.appendChild(svgEl('path',{d:band('p75','p25'),class:'frBand'}));
+  svg.appendChild(svgEl('path',{d:line('bmed'),class:'frBaseL'}));
+  svg.appendChild(svgEl('path',{d:line('med'),class:'frMedL'}));
+  const last=cone[cone.length-1];
+  const ym=y(last.med), yb=y(last.bmed), sep=Math.abs(ym-yb)<14?(ym<yb?-7:7):0;
+  const t1=svgEl('text',{x:W-Rr+6,y:ym+4+sep,class:'frLab m'}); t1.textContent='사건 중앙 '+frPct(last.med,0); svg.appendChild(t1);
+  const t2=svgEl('text',{x:W-Rr+6,y:yb+4-sep,class:'frLab b'}); t2.textContent='평소 중앙 '+frPct(last.bmed,0); svg.appendChild(t2);
+  const nl=svgEl('text',{x:W-Rr+6,y:T+8,class:'frTick'}); nl.textContent='끝 칸 사건 '+last.n+'번'; svg.appendChild(nl);
+  const xl=svgEl('text',{x:W-Rr+6,y:H-8,class:'frTick'}); xl.textContent='거래일'; svg.appendChild(xl);
+  box.appendChild(svg);
+  return box;
+}
+
+function frStrip(pts, ok, evMean, baseMean, h){
+  const box=el('div','frFig');
+  box.appendChild(el('div','frGh',h+' 거래일 뒤 사건 하나하나 — 금빛 선 = 사건 평균, 점선 = 평소 평균. 점에 마우스를 올리면 날짜'));
+  if(!ok){ box.appendChild(el('p','frNote','사건마다 점은 KOSPI(원화)로만 그린다 — 위에서 KOSPI 를 고른다.')); return box; }
+  if(!pts.length){ box.appendChild(el('p','frNote','그릴 사건 없음')); return box; }
+  const W=560, H=150, L=16, Rr=16, mid=74;
+  const vs=pts.map(p=>p.v).concat([evMean,baseMean,0]).filter(v=>v!=null), lo=Math.min(...vs), hi=Math.max(...vs), sp=(hi-lo)||0.1;
+  const x=v=>L+(v-lo)/sp*(W-L-Rr);
+  const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+H,class:'frStripSvg',role:'img','aria-label':'사건별 수익'});
+  svg.appendChild(svgEl('line',{x1:L,x2:W-Rr,y1:mid+30,y2:mid+30,class:'frGl'}));
+  const step=sp>0.6?0.2:sp>0.3?0.1:0.05;
+  for(let t=Math.ceil(lo/step)*step; t<=hi+1e-9; t+=step){ const e=svgEl('text',{x:x(t),y:H-6,class:'frTick','text-anchor':'middle'}); e.textContent=(t>0?'+':'')+Math.round(t*100)+'%'; svg.appendChild(e); svg.appendChild(svgEl('line',{x1:x(t),x2:x(t),y1:mid+27,y2:mid+33,class:'frGl'+(Math.abs(t)<1e-9?' z':'')})); }
+  svg.appendChild(svgEl('line',{x1:x(0),x2:x(0),y1:14,y2:mid+30,class:'frGl z'}));
+  const placed=[];
+  pts.slice().sort((a,b)=>a.v-b.v).forEach(p=>{ const X=x(p.v); let lvl=0; while(placed.some(q=>q.l===lvl&&Math.abs(q.x-X)<9)) lvl++; placed.push({x:X,l:lvl});
+    const Y=mid-(lvl%2?1:-1)*Math.ceil(lvl/2)*9; const c=svgEl('circle',{cx:X,cy:Y,r:4,class:'frPt '+(p.v>=0?'up':'dn')}); tip(c,dDate(p.d)+' 산 날 → '+frPct(p.v)); svg.appendChild(c); });
+  if(baseMean!=null) svg.appendChild(svgEl('line',{x1:x(baseMean),x2:x(baseMean),y1:10,y2:mid+30,class:'frBaseL'}));
+  if(evMean!=null){ svg.appendChild(svgEl('line',{x1:x(evMean),x2:x(evMean),y1:10,y2:mid+30,class:'frMeanL'})); const t=svgEl('text',{x:Math.min(W-40,Math.max(40,x(evMean))),y:9,class:'frLab m','text-anchor':'middle'}); t.textContent='평균 '+frPct(evMean); svg.appendChild(t); }
+  const worst=pts.reduce((a,b)=>b.v<a.v?b:a), best=pts.reduce((a,b)=>b.v>a.v?b:a);
+  const tw=svgEl('text',{x:x(worst.v),y:mid+46,class:'frLab w','text-anchor':'start'}); tw.textContent='최악 '+frDot(worst.d); svg.appendChild(tw);
+  const tb=svgEl('text',{x:x(best.v),y:mid+46,class:'frLab w','text-anchor':'end'}); tb.textContent='최고 '+frDot(best.d); svg.appendChild(tb);
+  box.appendChild(svg);
+  return box;
+}
+
+function frEpisodes(eps){
+  const det=el('details','frDet');
+  const sm=el('summary'); sm.appendChild(el('b',null,'사건 '+eps.length+'번 하나하나')); sm.appendChild(el('span',null,'신호일 · 산 날 · 그때 VIX · KOSPI 낙폭 · 기간별 수익 · 60일 안 최대 추가 하락 · 바닥까지 · 되찾기까지 (KOSPI 원화)')); det.appendChild(sm);
+  const wrap=el('div','frTblWrap'); const t=el('table','frTbl frEp');
+  const hr=el('tr'); ['신호일','산 날','VIX','KOSPI 고점 대비','5일','20일','60일','120일','250일','60일 안 추가 하락','바닥까지','되찾기까지'].forEach(x=>hr.appendChild(el('th',null,x))); t.appendChild(hr);
+  eps.slice().reverse().forEach(e=>{ const tr=el('tr');
+    tr.appendChild(el('td','d',dDate(e.sig))); tr.appendChild(el('td','d',dDate(e.buy)));
+    tr.appendChild(el('td',null,e.vix!=null?e.vix.toFixed(1):'—')); tr.appendChild(el('td',frSgn(e.dd),frPct(e.dd,1)));
+    FR_H.forEach(k=>{ const f=(e.fw||{})[k]; tr.appendChild(el('td',f?frSgn(f.ret):'dim',f?frPct(f.ret,1):'—')); });
+    const f60=(e.fw||{})['60'], f250=(e.fw||{})['250'];
+    tr.appendChild(el('td','dn',f60?frPct(f60.mae,1):'—')); tr.appendChild(el('td',null,f60?f60.trough+'일':'—'));
+    const rc=f250||f60; tr.appendChild(el('td',null,rc?(rc.rec===0?'안 빠짐':rc.rec!=null?rc.rec+'일':(f250?'250일 넘게':'60일 넘게')):'—'));
+    t.appendChild(tr); });
+  wrap.appendChild(t); det.appendChild(wrap);
+  return det;
+}
+
+function frForest(R, ser, h, onPick){
+  const box=el('div','frForest');
+  const ru=R.rules||{}, P=R.primary||{};
+  const hd=el('div','frAH'); hd.appendChild(el('b',null,'13 사건 한눈에 — '+FR_SER[ser]+' '+h+' 거래일, 평소 대비'));
+  hd.appendChild(el('span',null,'가로 막대 = 사건 평균 − 평소 평균의 90% 구간(위기 묶음 부트스트랩), 점 = 그 값. 사건 13 × 기간 5 × 지수 3 칸이라 아무 효과가 없어도 열에 하나쯤은 막대가 0 을 비켜 보인다 — '+
+    '그래서 주 지표 말고는 q(거짓 발견 보정, 주 지표를 뺀 위기 묶음 10개 이상 칸 '+(ru.family||0)+'개 한 무리)로만 적는다. q 0.10 밑이면 "보정 뒤에도 남음". 줄을 누르면 위가 그 사건으로 바뀐다.'));
+  box.appendChild(hd);
+  const evs=R.events||[];
+  const rows=evs.map(e=>({e, s:(((R.studies||{})[e.key]||{})[ser]||{}), x:((((R.studies||{})[e.key]||{})[ser]||{}).h||{})[h]})).filter(r=>r.x&&r.x.ev&&r.x.ev.n);
+  if(!rows.length){ box.appendChild(el('p','frNote','셀 사건 없음')); return box; }
+  const lim=Math.max(0.05,...rows.flatMap(r=>(r.x.ci||[r.x.ex_mean||0]).map(Math.abs)));
+  const head=el('div','frFr th'); ['사건','사건 (묶음)','사건 vs 평소','평소 대비 90% 구간','무작위 대비','q','읽는 법'].forEach(t=>head.appendChild(el('span',null,t))); box.appendChild(head);
+  let fam=null, nKeep=0;
+  rows.forEach(r=>{
+    if(r.e.family!==fam){ fam=r.e.family; box.appendChild(el('div','frGrp',fam)); }
+    const isP=r.e.key===P.event&&ser===P.series&&h===String(P.h), x=r.x, few=(x.n_eff||0)<(ru.min_neff||10);
+    if(!isP&&!few&&x.q!=null&&x.q<0.1) nKeep++;
+    const row=el('button','frFr'+(r.e.key===P.event?' pri':'')+(r.e.key===S.frEv?' on':''));
+    row.type='button';
+    const c1=el('span','n'); c1.appendChild(document.createTextNode(r.e.name)); if(r.e.key===P.event) c1.appendChild(el('em',null,isP?'주 지표':'주 지표 사건')); row.appendChild(c1);
+    row.appendChild(el('span','num'+(few?' few':''),x.ev.n+' ('+(x.n_eff!=null?x.n_eff:'—')+')'));
+    row.appendChild(el('span','num',frPct(x.ev.mean)+' vs '+frPct(x.base.mean)));
+    const bar=el('span','frFb'); const pos=v=>50+v/lim*48;
+    bar.appendChild(el('i','z'));
+    if(x.ci){ const ln=el('b',x.ci[0]>0?'up':x.ci[1]<0?'dn':'mid'); ln.style.left=pos(x.ci[0])+'%'; ln.style.width=Math.max(.6,pos(x.ci[1])-pos(x.ci[0]))+'%'; bar.appendChild(ln); }
+    const dt=el('em',frSgn(x.ex_mean)); dt.style.left=pos(x.ex_mean||0)+'%'; bar.appendChild(dt);
+    bar.title=frPp(x.ex_mean)+' (90% '+frCIs(x.ci)+')';
+    row.appendChild(bar);
+    row.appendChild(el('span','num',x.placebo&&x.placebo.pct!=null?'상위 '+Math.max(0.1,100-x.placebo.pct).toFixed(1)+'%':'—'));
+    row.appendChild(el('span','num'+(x.q!=null&&x.q<0.1?' strong':''),isP?'—':(x.q!=null?x.q.toFixed(2):'—')));
+    let rd, rc;
+    if(isP){ rd=x.verdict||'—'; rc=rd==='평소보다 나았다'?'up':rd==='평소보다 못했다'?'dn':'mid'; }
+    else if(few){ rd='표본 적음'; rc='mid'; }
+    else if(x.q!=null&&x.q<0.1){ rd='보정 뒤에도 남음'; rc=frSgn(x.ex_mean); }
+    else { rd='참고 · 우연과 못 가름'; rc='mid'; }
+    row.appendChild(el('span','vd '+rc,rd));
+    row.title=r.e.rule+' · 자료 시작 '+frDot(r.s.from)+' · 위기 묶음 '+(x.n_eff!=null?x.n_eff:'—')+'개';
+    row.onclick=()=>onPick(r.e.key);
+    box.appendChild(row);
+  });
+  const ax=el('div','frFr ax');                                    // 눈금 줄 — 막대 칸(넷째)에만
+  const axb=el('span','frFax'); axb.appendChild(el('i',null,frPp(-lim,0))); axb.appendChild(el('i',null,'0')); axb.appendChild(el('i',null,frPp(lim,0)));
+  ax.append(el('span'),el('span'),el('span'),axb,el('span'),el('span'),el('span'));
+  box.appendChild(ax);
+  const ff=(R.studies||{}).fear_dd, fl=(R.studies||{}).fear_dd_flow;
+  const a=ff&&((ff[ser]||{}).h||{})[h], b=fl&&((fl[ser]||{}).h||{})[h];
+  if(a&&b&&a.ex_mean!=null&&b.ex_mean!=null) box.appendChild(el('p','frNote','초안의 세 조건 — "공포 + 낙폭"은 '+a.ev.n+'번 '+frPp(a.ex_mean)+', 여기에 "외국인 매수 전환"까지 걸면 '+b.ev.n+'번(위기 묶음 '+(b.n_eff!=null?b.n_eff:'—')+') '+frPp(b.ex_mean)+
+    (b.ex_mean<a.ex_mean?'. 이 자료에선 수급 반전을 기다려서 나아지지 않았다(사례만 줄었다)':'. 수급 반전을 더하니 차이가 커졌다')+' — 다만 수급 자료가 2003~ 라 비교 기간이 다르고 사례가 적어 판단은 하지 않는다.'));
+  box.appendChild(el('p','frNote','보정 뒤에도 남은 참고 칸: 이 화면('+FR_SER[ser]+' '+h+'일)에서 '+nKeep+'개.'));
+  return box;
+}
+
+// 문턱 × 기간 격자 — 주 지표(VIX 30 · 60일 · 묶음 60일)가 이웃 칸에서도 남는가
+function frGrid(R){
+  const G=R.grid, box=el('div','frGridBox');
+  const hd=el('div','frAH'); hd.appendChild(el('b',null,'"30 을 골라서 좋아 보이는 것 아닌가" — VIX 문턱 × 기간 격자 (KOSPI, 사건 묶음 60일)'));
+  hd.appendChild(el('span',null,'칸 = 평소 대비 평균 차이, 금빛 테두리 = 90% 구간이 0 위, 굵은 테두리 = 주 지표 칸. 묶음 길이를 40 · 90 · 120일로 바꾼 것까지 '+(G.thr.length*G.h.length*G.cool.length)+'칸 가운데 구간이 0 위인 칸 '+Math.round((G.share_pos||0)*100)+'%, 0 아래 '+Math.round((G.share_neg||0)*100)+'%.'));
+  box.appendChild(hd);
+  const g=el('div','frGrid'); g.style.setProperty('--cols',G.h.length);
+  g.appendChild(el('span','frGridC','문턱 \\ 기간'));
+  G.h.forEach(h=>g.appendChild(el('span','frGridH',h+'일')));
+  G.thr.forEach(t=>{ g.appendChild(el('span','frGridR','VIX '+t));
+    G.h.forEach(h=>{ const c=G.cells[t+'|60|'+h]||{}; const pos=c.ci&&c.ci[0]>0, neg=c.ci&&c.ci[1]<0;
+      const cell=el('span','frGridCell'+(pos?' pos':neg?' neg':'')+(t===30&&h===60?' pri':''));
+      if(c.ex!=null){ const a=Math.min(1,Math.abs(c.ex)/0.12); cell.style.setProperty('--a',(0.06+0.4*a).toFixed(2)); cell.classList.add(c.ex>0?'up':'dn'); }
+      cell.appendChild(el('b',null,c.ex!=null?frPp(c.ex,1):'—')); cell.appendChild(el('small',null,c.n?c.n+'번':''));
+      cell.title='VIX '+t+' 첫 돌파 · '+h+'일 — 사건 '+(c.n||0)+'번(묶음 '+(c.n_eff||0)+'), 평소 대비 '+frPp(c.ex)+' (90% '+frCIs(c.ci)+')'; g.appendChild(cell); }); });
+  box.appendChild(g);
+  const others=G.cool.filter(c=>c!==60).map(c=>{ const xs=G.thr.flatMap(t=>G.h.map(h=>G.cells[t+'|'+c+'|'+h])).filter(x=>x&&x.ci); return '묶음 '+c+'일: 0 위 '+xs.filter(x=>x.ci[0]>0).length+'/'+xs.length; });
+  box.appendChild(el('p','frNote',others.join(' · ')+'. 60일 칸에서만 뚜렷하고 짧은(20 · 40일) · 긴(120일) 기간에선 평소와 못 가르는 모양이면, "공포 때 사면 석 달쯤 뒤가 평소보다 나았던 편" 정도로만 읽는다.'));
+  return box;
+}
+
+// ── ③ 섹터 — 공포 뒤 어디가 더 튀었나(bt.json)
+function frSectors(B){
+  const box=el('div','fdSec frSec');
+  box.appendChild(fdH('③ 공포 뒤 어느 섹터가 더 튀었나','사건 날 같은 가중 섹터 바스켓 − 같은 날 전 종목. 2011~ · 지금 살아 있는 종목만(생존 편향)'));
+  const sec=B.sectors||{}, EVN={vix30:'VIX 30 첫 돌파',fear_dd:'공포 + 낙폭',kdd20:'KOSPI 고점 대비 −20%'};
+  S.frSecEv=S.frSecEv&&sec[S.frSecEv]?S.frSecEv:(Object.keys(sec)[0]||'vix30'); S.frSecH=S.frSecH||'60';
+  const body=el('div'); box.appendChild(body);
+  const draw=()=>{ body.innerHTML='';
+    const opt=el('div','frOpt');
+    const seg=(lab,vals,cur,set)=>{ const w=el('div','frSeg'); w.appendChild(el('small',null,lab)); vals.forEach(([v,t])=>{ const b=el('button',v===cur?'on':null,t); b.type='button'; b.onclick=()=>{ set(v); draw(); }; w.appendChild(b); }); return w; };
+    opt.appendChild(seg('사건',Object.keys(sec).map(k=>[k,EVN[k]||k]),S.frSecEv,v=>S.frSecEv=v));
+    opt.appendChild(seg('기간(거래일)',(B.h||[60,120]).map(x=>[String(x),String(x)]),S.frSecH,v=>S.frSecH=v));
+    body.appendChild(opt);
+    const x=((sec[S.frSecEv]||{}).h||{})[S.frSecH]||{}, rows=x.rows||[];
+    if(!rows.length){ body.appendChild(el('p','frNote','셀 사건 없음')); return; }
+    const lim=Math.max(2,...rows.flatMap(r=>(r.ci||[r.ex]).map(v=>Math.abs(v||0))));
+    const t=el('div','frSecT');
+    const hd=el('div','frSr th'); ['섹터','사건','전 종목 대비','90% 구간','이긴 비율','평균 종목 수'].forEach(s=>hd.appendChild(el('span',null,s))); t.appendChild(hd);
+    rows.forEach(r=>{ const row=el('div','frSr');
+      row.appendChild(el('span','n',r.sector)); row.appendChild(el('span','num',String(r.n))); row.appendChild(el('span','num '+frSgn(r.ex),frPpRaw(r.ex)));
+      const bar=el('span','frFb'); bar.appendChild(el('i','z')); const pos=v=>50+v/lim*48;
+      if(r.ci){ const ln=el('b',r.ci[0]>0?'up':r.ci[1]<0?'dn':'mid'); ln.style.left=pos(r.ci[0])+'%'; ln.style.width=Math.max(.6,pos(r.ci[1])-pos(r.ci[0]))+'%'; bar.appendChild(ln); }
+      const dt=el('em',frSgn(r.ex)); dt.style.left=pos(r.ex||0)+'%'; bar.appendChild(dt);
+      row.appendChild(bar);
+      row.appendChild(el('span','num',r.hit!=null?Math.round(r.hit*100)+'%':'—')); row.appendChild(el('span','num',String(r.members||'—')));
+      row.title=r.sector+' — 사건 '+r.n+'번, 섹터 평균 수익 '+frPpRaw(r.raw).replace('p','')+' · 전 종목 대비 '+frPpRaw(r.ex)+(r.ci?' (90% '+frPpRaw(r.ci[0])+' ~ '+frPpRaw(r.ci[1])+')':'');
+      t.appendChild(row); });
+    body.appendChild(t);
+    body.appendChild(el('p','frNote','사건 '+(x.events||[]).length+'번, 같은 날 전 종목 평균 '+frPpRaw(x.all_mean).replace('p','')+'. 섹터는 네이버 업종 묶음(기타 · 5종목 미만 제외) '+rows.length+'개 — 아무 차이가 없어도 하나쯤은 구간이 0 을 비켜 보인다. 구간은 같은 위기에 붙은 사건을 통째로 다시 뽑은 것. 사건 무리 셋에서 모두 같은 쪽인 섹터만 눈여겨본다.'));
+  };
+  draw();
+  return box;
+}
+
+// ── ④ 공포 때 싸진 회사 — 잣대 · 과거 검증 · 지금 후보
+function frScreen(R, B){
+  const L=R.latest||{}, box=el('div','fdSec frSec');
+  box.appendChild(fdH('④ 공포 때 싸진 회사','초안의 세 조건(낙폭 · 저PBR · 수급 전환)을 문턱 고정으로. 수급은 과거 자료가 없어 표시 · 거르기만'));
+  const th=L.th_text||{};
+  const rule=el('div','frRule');
+  [['적격','시세 있음 · 자본 > 0 · 금융 · 지주(업종 649 · 715 · 이름 홀딩스/지주) 아님 · 재무 단위 맞음 · '+(th.tv||'20일 평균 거래대금 ≥ 10억')],['① 낙폭',th.dd||'52주 최고 종가 대비 −30% 이하'],
+   ['② 저PBR',(th.pbr_pct||'PBR 하위 30%')+' — 지배주주 자본 기준'+(L.pbr_cut!=null?' (지금 경계 '+L.pbr_cut.toFixed(2)+'배)':'')],['③ 흑자',th.profit||'4분기 합 영업이익 > 0'],
+   ['수급 전환','외국인 + 기관 5일 합 > 0 그리고 20일 합 < 0 — 팔다가 사기 시작(검증 못 함 · 표시만)']].forEach(([k,v],i)=>{ const c=el('span','frRuleC'+(i===4?' inf':'')); c.appendChild(el('b',null,k)); c.appendChild(el('span',null,v)); rule.appendChild(c); });
+  box.appendChild(rule);
+  if(B&&B.screener) box.appendChild(frScreenBt(B));
+  else box.appendChild(el('p','frNote','과거 검증 전 — "검증 전체 다시"를 누르면 몇 분 뒤 채워진다.'));
+  const rows=L.rows||[];
+  S.frCand=S.frCand||'cand';
+  const blk=el('div','frCandBox'); box.appendChild(blk);
+  const draw=()=>{ blk.innerHTML='';
+    const hd=el('div','frAH');
+    hd.appendChild(el('b',null,'지금 후보 '+(L.n_cand||0)+'곳'));
+    hd.appendChild(el('span',null,frDot(L.d)+' 종가와 그날까지 접수된 보고서로 · 적격 '+(L.n_elig||0)+'곳 가운데 낙폭 '+(L.n_dd||0)+'곳('+(L.n_elig?Math.round(L.n_dd/L.n_elig*100):0)+'%). 시장 전체가 빠지면 낙폭 관문은 대부분이 넘는다 — 그래서 저PBR · 흑자를 같이 건다. PBR 낮은 순. 이름을 누르면 기본적분석 요약(Ctrl+클릭 = 탭 전체).'));
+    blk.appendChild(hd);
+    const f=el('div','frSeg');
+    const cnt={cand:rows.filter(r=>r.cand).length, two:rows.length, flow:rows.filter(r=>r.cand&&r.flow&&r.flow.turn).length};
+    [['cand','후보만 '+cnt.cand],['two','둘 이상 통과 '+cnt.two],['flow','후보 중 수급 전환 '+cnt.flow]].forEach(([k,t])=>{ const b=el('button',S.frCand===k?'on':null,t); b.type='button'; b.onclick=()=>{ S.frCand=k; draw(); }; f.appendChild(b); });
+    blk.appendChild(f);
+    const sel=rows.filter(r=>S.frCand==='two'?true:S.frCand==='flow'?(r.cand&&r.flow&&r.flow.turn):r.cand);
+    if(!sel.length){ blk.appendChild(el('p','frNote','해당 회사 없음')); return; }
+    const wrap=el('div','frTblWrap'); const t=el('table','frTbl frCand');
+    const hr=el('tr'); ['회사','관문','52주 고점 대비','PBR','PER','시총(억)','거래대금(억)','외국인 5일 / 20일','기관 5일 / 20일'].forEach(x=>hr.appendChild(el('th',null,x))); t.appendChild(hr);
+    const LIM=80, plist=[];
+    sel.slice(0,LIM).forEach((r,ri)=>{ const tr=el('tr',r.cand?'c':'');
+      const td=el('td','nm'); const a=el('a',null,r.name); a.href=location.pathname+'?co='+encodeURIComponent(r.code)+'&tab=fund';
+      a.title='누르면 기본적분석 요약 팝업 · Ctrl+클릭 = 기본적분석 탭 전체를 새 탭으로'; plist.push({r, a});
+      a.onclick=e=>{ if(e.ctrlKey||e.metaKey||e.shiftKey||e.button===1){ e.stopPropagation(); return; } e.preventDefault(); e.stopPropagation(); vfpOpen(plist, ri); };
+      td.appendChild(a); td.appendChild(el('small',null,' '+r.code+' · '+(r.sector||'')+(r.mkt?' · '+r.mkt:''))); tr.appendChild(td);
+      const g=el('td','gates'); [['g_dd','①','낙폭'],['g_pbr','②','저PBR'],['g_profit','③','흑자']].forEach(([k,s,n])=>{ const i=el('i',r[k]?'on':null,s); i.title=n+(r[k]?' 통과':' 못 넘음'); g.appendChild(i); });
+      if(r.flow&&r.flow.turn){ const i=el('i','flow','수'); i.title='수급 전환(외국인 + 기관 5일 순매수, 20일은 순매도)'; g.appendChild(i); }
+      tr.appendChild(g);
+      tr.appendChild(el('td',frSgn(r.dd),r.dd!=null?r.dd.toFixed(1)+'%':'—'));
+      tr.appendChild(el('td',null,r.pbr!=null?r.pbr.toFixed(2):'—'));
+      tr.appendChild(el('td',null,r.per!=null?r.per.toFixed(1):'—'));
+      tr.appendChild(el('td',null,r.mcap!=null?Math.round(r.mcap).toLocaleString('ko-KR'):'—'));
+      tr.appendChild(el('td',null,r.tv!=null?r.tv.toFixed(0):'—'));
+      const fl=r.flow, fv=(a1,b1)=>(a1==null?'—':(a1>0?'+':'')+Math.round(a1))+' / '+(b1==null?'—':(b1>0?'+':'')+Math.round(b1));
+      tr.appendChild(el('td',fl?frSgn(fl.f5):'dim',fl?fv(fl.f5,fl.f20):'자료 없음'));
+      tr.appendChild(el('td',fl?frSgn(fl.o5):'dim',fl?fv(fl.o5,fl.o20):'자료 없음'));
+      t.appendChild(tr); });
+    wrap.appendChild(t); blk.appendChild(wrap);
+    if(sel.length>LIM) blk.appendChild(el('p','frNote','PBR 낮은 순 '+LIM+'곳까지 — 나머지 '+(sel.length-LIM)+'곳은 생략.'));
+    blk.appendChild(el('p','frNote','수급(억원)은 Tech KIS 스냅샷 '+frDot(L.flows_asof)+' 기준 '+(L.flows_n||0)+'곳만 — 나머지는 "자료 없음". 수급 전환은 과거 자료가 없어 검증하지 못한 조건이라 후보를 가르는 데 쓰지 않는다. '+
+      '지수 단계에서는 외국인 순매수(한국은행, 2003~)로 같은 생각을 검증했다 — ② 의 "공포 + 낙폭 + 수급 반전" 줄.'));
+  };
+  draw();
+  return box;
+}
+
+function frScreenBt(B){
+  const sb=B.screener||{}, ev=sb.events||{}, mo=sb.monthly||{}, G=B.groups||[];
+  const EVN={vix30:'VIX 30 첫 돌파',fear_dd:'공포 + 낙폭',kdd20:'KOSPI −20%'};
+  const box=el('div','frBt');
+  const cols=Object.keys(ev).map(k=>({k, name:EVN[k]||k, src:ev[k], n:(ev[k].days||[]).length})).concat([{k:'monthly', name:'모든 달말(평소)', src:mo, n:(mo.days||[]).length}]);
+  const pv=(((ev.vix30||{}).pooled||{})['60']||{}).cand||{}, pm=((mo.pooled||{})['60']||{}).cand||{};
+  const hd=el('div','frAH');
+  hd.appendChild(el('b',null,'과거 검증 — 후보를 공포 날 샀다면 60 거래일 뒤 적격 전 종목보다 '+frPpRaw(pv.mean)+' (구간 '+(pv.ci?frPpRaw(pv.ci[0])+' ~ '+frPpRaw(pv.ci[1]):'—')+'), 평소 달말엔 '+frPpRaw(pm.mean)));
+  hd.appendChild(el('span',null,'칸 = 날마다 (그룹 평균 − 같은 날 적격 전 종목 평균)의 평균, 괄호 = 90% 구간(사건 날은 같은 위기에 붙은 날을 통째로, 달말은 기간 길이 덩어리째 다시 뽑음). 독립 묶음이 10개 안 되면 "표본 적음"으로 강조하지 않는다. '+
+    '공포 날 칸이 평소 칸보다 크면 "공포 때 더 잘 먹힌다"는 뜻이지만 사건이 '+(cols[0]?cols[0].n:0)+'번뿐이라 구간이 넓다. 2011~ · 지금 살아 있는 회사만. 적격이 100곳 안 되는 날은 뺐다.'));
+  box.appendChild(hd);
+  const wrap=el('div','frTblWrap'); const t=el('table','frTbl frBtT');
+  const h1=el('tr'); h1.appendChild(el('th',null,''));
+  cols.forEach(c=>{ const th=el('th',null,c.name+' ('+c.n+(c.k==='monthly'?'달':'번')+')'); th.colSpan=(B.h||[60,120]).length; h1.appendChild(th); }); t.appendChild(h1);
+  const h2=el('tr'); h2.appendChild(el('th',null,'그룹')); cols.forEach(()=>(B.h||[60,120]).forEach(h=>h2.appendChild(el('th','sub',h+'일')))); t.appendChild(h2);
+  G.slice(1).forEach(([gk,gn])=>{ const tr=el('tr',gk==='cand'?'c':''); tr.appendChild(el('th',null,gn));
+    cols.forEach(c=>(B.h||[60,120]).forEach(h=>{ const x=((c.src.pooled||{})[String(h)]||{})[gk]||{};
+      const few=x.verdict==='표본이 적어 판단하지 않음', strong=!few&&x.ci&&(x.ci[0]>0||x.ci[1]<0);
+      const td=el('td',(strong?'strong ':'')+frSgn(x.mean)); td.appendChild(el('b',null,x.n?frPpRaw(x.mean):'—'));
+      if(x.ci) td.appendChild(el('small',null,'['+(+x.ci[0]).toFixed(1)+', '+(+x.ci[1]).toFixed(1)+']'+(few?' · 표본 적음':'')));
+      td.title=gn+' · '+c.name+' · '+h+'일 — 날 '+(x.n||0)+'개 · 독립 묶음 '+(x.n_eff||'—')+'개, 이긴 날 '+(x.hit!=null?Math.round(x.hit*100)+'%':'—')+' · '+(x.verdict||''); tr.appendChild(td); }));
+    t.appendChild(tr); });
+  wrap.appendChild(t); box.appendChild(wrap);
+  return box;
+}
+
+// ── ⑤ 자료 · 시점 · 한계
+function frSources(R){
+  const det=el('details','frDet frSrc');
+  const sm=el('summary'); sm.appendChild(el('b',null,'⑤ 자료 · 시점 규칙 · 한계')); sm.appendChild(el('span',null,'어디서 받은 몇 줄의 숫자인지, 그날 무엇을 알 수 있었다고 보았는지, 무엇을 못 했는지')); det.appendChild(sm);
+  const meta=R.meta||{};
+  const t=el('table','frTbl');
+  const hr=el('tr'); ['자료','출처','처음','마지막','줄 수'].forEach(x=>hr.appendChild(el('th',null,x))); t.appendChild(hr);
+  Object.keys(meta).forEach(k=>{ const m=meta[k]; const tr=el('tr');
+    [m.label,m.src,frDot(m.from),frDot(m.to),(m.n||0).toLocaleString('ko-KR')+(m.empty?' (못 받음)':'')].forEach((v,i)=>tr.appendChild(el('td',i>1?'num':null,v||'—'))); t.appendChild(tr); });
+  const br=R.breadth||{};
+  const tr=el('tr'); ['시장 폭(200일선 위 · 52주 신저가)','.cache/price '+(br.n_codes||0)+' 종목',frDot((br.chart||{}).d&&(br.chart.d[0])),frDot(br.asof),'—'].forEach((v,i)=>tr.appendChild(el('td',i>1?'num':null,v))); t.appendChild(tr);
+  det.appendChild(t);
+  const pr=R.params||{}, ru=R.rules||{}, cl=R.cleaned||{};
+  const ul=el('ul','frList');
+  ['뉴욕 VIX 종가는 서울 다음 날 새벽에 나온다 — 한국 날짜에는 그보다 앞선 미국 날짜의 값만 붙이고, VIX 사건은 그 한국 날 종가에 산 것으로 센다.',
+   '한국 장 마감 숫자(KOSPI 낙폭 · 실현변동성 · 외국인 순매수 · 회사채 · 환율 · 시장 폭)로 낸 사건은 하루 뒤 종가에 산다.',
+   '백분위는 그날까지 지난 '+(pr.win||2520)+' 거래일(최소 '+(pr.min_n||1260)+'일)만으로 — VIX 는 미국 거래일로 잰 뒤 한국 날짜에 붙인다.',
+   '사건은 조건이 거짓에서 참으로 바뀐 첫날만, 앞 사건 뒤 '+(pr.cool||60)+' 거래일 안의 새 신호는 같은 사건. 구간은 '+(pr.cluster||120)+' 거래일(또는 그 기간) 안에 붙은 사건을 한 위기 묶음으로 통째로 다시 뽑고, 평소 쪽도 기간 길이 덩어리로 다시 뽑는다('+(pr.nboot||'')+'번).',
+   '평소 = 같은 사건을 셀 수 있게 된 날부터 아무 날에나 샀을 때(평균 − 평균, 중앙 − 중앙). 무작위 = 아무 날 묶음 '+(pr.nplacebo||'')+'개. 변동성 맞춤 = 사건 날과 KOSPI 20일 변동성 십분위가 같은 날들.',
+   '주 지표: '+((R.primary||{}).text||'')+'. 규칙 지문 '+(ru.hash||'—')+'(주 지표 · 사건 · 문턱 · 창이 바뀌면 바뀐다), 고정 '+frDot(ru.frozen)+', 그 뒤 새 주 지표 사건 '+(ru.oos_primary||0)+'건.',
+   '자료 다듬기: 2000-07 전 토요일 반일장 '+(cl.saturday||0)+'일을 뺐고, 2009-09 뒤 VIX3M 에 없는 VIX 날(미국 휴일의 얇은 값) '+((cl.vix_holiday||[]).length)+'일을 뺐다.',
+   '종목 PBR = 그날 종가 × 그날까지 알던 역산 주식 수 ÷ 그날까지 접수된 마지막 분기 자본총계(비지배 포함). 판단은 사기 하루 전 종가, 산 값은 그날 종가.'
+  ].forEach(x=>ul.appendChild(el('li',null,x)));
+  det.appendChild(el('div','frGh','시점 규칙 · 계산')); det.appendChild(ul);
+  const ul2=el('ul','frList'); (R.limits||[]).forEach(x=>ul2.appendChild(el('li',null,x)));
+  if(R.spliced&&((R.spliced.kospi||[]).length)) ul2.appendChild(el('li',null,'KOSPI 마지막 '+R.spliced.kospi.length+'일은 한국은행 자료가 아직 없어 이 뷰어의 기존 지수 캐시로 이었다(겹친 5일이 0.05% 안에서 같을 때만).'));
+  det.appendChild(el('div','frGh','한계')); det.appendChild(ul2);
+  return det;
+}
+
 async function viewTop(p, run){
   p.innerHTML='';
   const box=el('div','valBox'); p.appendChild(box);
