@@ -150,7 +150,8 @@ details summary { cursor: pointer; color: var(--accent); margin: 4px 0; font-siz
 .rank .bar .lane { position: absolute; height: 7px; border-radius: 2px; }
 .rank .bar .lane.ex { top: 5px; background: var(--s1); }
 .rank .bar .lane.gap { top: 14px; background: var(--ctx); }
-.rank .bar .lane.one { top: 5px; height: 16px; background: var(--ctx); }
+.rank .bar .lane.one { top: 5px; height: 16px; background: repeating-linear-gradient(45deg, var(--ink-2) 0 2px, transparent 2px 5px); opacity: .55; }
+.sw.one { background: repeating-linear-gradient(45deg, var(--ink-2) 0 2px, transparent 2px 5px); opacity: .55; }
 .rank .bar .tot { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; border-radius: 1px; background: var(--ink); }
 .rank .bar .tot.up { background: var(--up); } .rank .bar .tot.dn { background: var(--down); }
 .rank .bar .cap { position: absolute; top: 50%; transform: translateY(-50%); font-size: 11px; color: var(--muted); }
@@ -368,7 +369,7 @@ function drawEvidence() {
   const added = (a, b) => a.hit == null || b.hit == null ? "–" : (a.hit - b.hit >= 0 ? "+" : "−") + Math.abs(a.hit - b.hit).toFixed(0) + "%p";
   tile(host, `과거 신호(${e.strong}p 이상)의 방향 적중률 — 관계 확인된 회사`, d.credible.hit == null ? "–" : d.credible.hit + "%",
        d.credible.hit == null ? "신호 없음"
-         : `수출 없는 기준선(회사 평균 + 같은 이월)은 같은 신호에서 ${d.base_credible.hit}% — 수출이 보탠 몫 ${added(d.credible, d.base_credible)} · 95% 구간 ${d.credible.lo}~${d.credible.hi} · ${d.credible.n}건`,
+         : `수출 없는 기준선(회사 평균 + 같은 이월)은 같은 신호에서 ${d.base_credible.hit}% — 수출이 보탠 몫 ${added(d.credible, d.base_credible)}(이 기록으로 고른 회사라 독립 검증 아님) · 95% 구간 ${d.credible.lo}~${d.credible.hi} · ${d.credible.n}건`,
        `확인 안 된 회사까지 ${hitText(d.all)}, 기준선 ${d.base_all.hit == null ? "–" : d.base_all.hit + "%"} (보탠 몫 ${added(d.all, d.base_all)}) · 첫 달만 보고(두 분기 전 공시 대비) ${hitText(d.early_credible)}`);
   const ra = e.ratio_all.value, rb = e.ratio_base.value, rba = e.ratio_base_all.value;
   const f2 = v => v == null ? "–" : v.toFixed(2);
@@ -419,7 +420,8 @@ function drawVerdict() {
   const parts = [];
   const b = e.direction.base_credible;
   if (d.hit != null) parts.push(`관계가 확인된 회사들의 과거 신호(${e.strong}p 이상)는 방향이 ${d.hit}% 맞았다(${d.lo}~${d.hi}, ${d.n}건)` +
-    (b && b.hit != null ? ` — 다만 수출 없이 회사 평균과 같은 이월만으로도 같은 신호의 ${b.hit}%는 맞았으니, 수출이 보탠 몫은 ${d.hit - b.hit >= 0 ? "+" : "−"}${Math.abs(d.hit - b.hit)}%p다.` : "."));
+    (b && b.hit != null ? ` — 다만 수출 없이 회사 평균과 같은 이월만으로도 같은 신호의 ${b.hit}%는 맞았으니, 수출이 보탠 몫은 ${d.hit - b.hit >= 0 ? "+" : "−"}${Math.abs(d.hit - b.hit)}%p다` +
+      ` (이 회사들은 바로 이 기록으로 고른 것이라 상한이다 — 가리지 않은 전 회사로는 ${e.direction.all.hit}% 대 ${e.direction.base_all.hit}%, ${e.direction.all.hit - e.direction.base_all.hit >= 0 ? "+" : "−"}${Math.abs(e.direction.all.hit - e.direction.base_all.hit)}%p).` : "."));
   if (a.mean != null) {
     if (a.lo > 0) parts.push(`신호 상·하위 ⅓ 롱숏은 분기당 ${pct(a.mean)}(${pct(a.lo)}~${pct(a.hi)})로 구간이 0 위에 있다.`);
     else parts.push(`그러나 통관 확정에서 공시까지 신호 상·하위 ⅓ 롱숏은 분기당 ${pct(a.mean)}(${pct(a.lo)}~${pct(a.hi)}) — 그 자체로 돈이 됐다는 증거는 없다.`);
@@ -534,6 +536,8 @@ function drawRankLegend() {
   item("sw gap", "되돌림 몫 — 지난 분기에 관계선에서 벗어났던 만큼 가운데 이번에 닫힐 몫");
   item("sw tot", "합계 (초록 가속 · 붉음 감속 · 검정 불명)");
   item("sw ciband", "합계의 95% 구간");
+  if (D.companies.some(c => c.focus && c.focus.delta != null && !c.focus.parts))
+    item("sw one", "둘로 못 나눈 합계 (지난 분기 수출이 비교 제외 구간)");
 }
 function rankRow(host, c, X) {
   const f = c.focus, z = zOf(c), sig = sigStatus(f.status);
@@ -568,7 +572,8 @@ function rankRow(host, c, X) {
   } else el("b", { class: "weak" }, px, "–");
   const lines = [[`${qLabel(f.q)} 추정 − ${qLabel(f.base_q)} 공시 (95%)`, `${pp(f.delta)} (${pp(f.delta_lo)}~${pp(f.delta_hi)})`]];
   if (f.parts) lines.push(["수출이 말한 몫", pp(f.parts.export)], ["되돌림 몫", pp(f.parts.gap)]);
-  lines.push(["이월 ρ (지난 분기 이탈이 남는 비율)", f.rho == null ? "–" : f.rho.toFixed(2)], ["판정 · t", `${f.status} · ${num(f.t, 2)}`]);
+  if (f.carry) lines.push(["이월 ρ (지난 분기 이탈이 남는 비율)", f.rho == null ? "–" : f.rho.toFixed(2)]);
+  lines.push(["판정 · t", `${f.status} · ${num(f.t, 2)}`]);
   const show = ev => showTip(ev.clientX, ev.clientY, c.name, lines);
   row.addEventListener("pointerenter", show); row.addEventListener("pointermove", show);
   row.addEventListener("pointerleave", hideTip);
@@ -578,9 +583,12 @@ function rankRow(host, c, X) {
 function drawRank() {
   const host = document.getElementById("rank");
   host.replaceChildren();
-  const list = rows().filter(c => c.focus && c.focus.delta != null)
+  const all = rows().filter(c => c.focus && c.focus.delta != null);
+  const fq = mostCommon(all.map(c => c.focus.q)), lq = mostCommon(all.map(c => c.focus.base_q));
+  // 같은 두 분기(추정 분기 − 기준 공시)끼리만 줄 세운다 — 먼저 공시한 회사의 다음 분기 줄이 섞이지 않게
+  const list = all.filter(c => c.focus.q === fq && c.focus.base_q === lq)
     .sort((a, b) => b.focus.delta - a.focus.delta || a.name.localeCompare(b.name, "ko"));
-  const fq = mostCommon(list.map(c => c.focus.q)), lq = mostCommon(list.map(c => c.focus.base_q));
+  const other = all.filter(c => !(c.focus.q === fq && c.focus.base_q === lq));
   document.getElementById("rank-title").textContent =
     fq && lq ? `회사별 — ${qLabel(fq)} 추정 매출 증감 − ${qLabel(lq)} 공시, 어디서 왔나` : "회사별 — 추정 매출 증감 − 마지막 공시";
   document.getElementById("rank-sub").textContent =
@@ -603,6 +611,9 @@ function drawRank() {
     b.addEventListener("click", () => { state.unclear = !state.unclear; drawRank(); });
     if (state.unclear) for (const c of unclear) rankRow(host, c, X);
   }
+  if (other.length) el("div", { class: "note", style: "padding:6px" }, host,
+    `다른 분기를 견주는 ${other.length}곳은 이 순서에서 뺐다(표에 있음): ` +
+    other.map(c => `${c.name} ${qLabel(c.focus.q)} − ${qLabel(c.focus.base_q)}`).join(" · "));
 }
 
 // ---------------------------------------------------------------- company table
@@ -669,7 +680,7 @@ function drawSectors() {
   const t = document.getElementById("stable");
   t.replaceChildren();
   const head = el("tr", {}, el("thead", {}, t));
-  for (const h of ["섹터", "품목", "회사", "마지막 공시 분기 합계", "공시 전 분기 통관", "추정 합계 매출 증감 (95%)", "변화 (95%)", "상태 · t", "관계 r (구간, n)", "오차÷지난분기 · 이긴 비율", "방향 적중 (신호 n)"])
+  for (const h of ["섹터", "품목", "회사", "마지막 공시 분기 합계", "공시 전 분기 통관", "추정 합계 매출 증감 (95%)", "변화 (95%)", "판정 · t", "관계 r (구간, n)", "오차÷지난분기 · 이긴 비율", "방향 적중 (신호 n)"])
     el("th", {}, head, h);
   const body = el("tbody", {}, t);
   const list = [...D.sectors].sort((a, b) => ((b.focus && b.focus.t) ?? -Infinity) - ((a.focus && a.focus.t) ?? -Infinity));
@@ -682,8 +693,8 @@ function drawSectors() {
     cell(tr, s.companies + "곳");
     cell(tr, s.reported ? `${qLabel(s.reported)} ${pct(s.last_yoy, 0)}` : "–", signCls(s.last_yoy));
     cell(tr, f ? `${qLabel(f.q)} ${pct(f.x, 0)}` + (f.kind === "progress" ? ` (${f.months}/3달)` : "") + (f.excluded ? " 비교 제외" : "") : "–", f ? signCls(f.x) : "");
-    cell(tr, f && f.pred ? `${pct(f.pred.yoy, 0)}  ${range(f.pred)}` : "–", w || (f && f.pred ? signCls(f.pred.yoy) : ""));
-    cell(tr, f && f.delta != null ? `${pp(f.delta)}  ${pp(f.delta_lo)}~${pp(f.delta_hi)}` : "–", w || (f ? signCls(f.delta) : ""));
+    cell(tr, f && f.pred ? `${pct(f.pred.yoy, 0)}  ${range(f.pred)}` : "–", w || (f && f.pred ? statusText(f.status) : ""));
+    cell(tr, f && f.delta != null ? `${pp(f.delta)}  ${pp(f.delta_lo)}~${pp(f.delta_hi)}` : "–", w || (f ? statusText(f.status) : ""));
     const st = cell(tr, "", w);
     if (f && f.status) { statusPill(st, f.status); st.append(` ${num(f.t, 2)}`); } else st.textContent = "–";
     cell(tr, fitText(s.fit), w);
@@ -747,9 +758,11 @@ function drawFit(c) {
     if (n.pred) {
       sv("line", { x1: x(n.x), x2: x(n.x), y1: y(n.pred.lo), y2: y(n.pred.hi), stroke: "var(--s2)", "stroke-width": 3, opacity: 0.5 }, svg);
       // 빈 점 = 관계선만으로 읽은 값, 꽉 찬 점 = 지난 분기 이탈의 ρ만큼을 이월한 추정
-      if (n.line != null && Math.abs(n.line - n.pred.yoy) >= 0.5) {
+      if (n.line != null && n.actual == null && Math.abs(n.line - n.pred.yoy) >= 0.5) {
+        // 관계선만의 값 = 점선 테두리 마름모(실제 ○와 구별)
         sv("line", { x1: x(n.x) + 9, x2: x(n.x) + 9, y1: y(n.line), y2: y(n.pred.yoy), stroke: "var(--s2)", "stroke-width": 1.5, "stroke-dasharray": "2 2" }, svg);
-        sv("circle", { cx: x(n.x), cy: y(n.line), r: 5, fill: "var(--surface)", stroke: "var(--s2)", "stroke-width": 2 }, svg);
+        const cx0 = x(n.x), cy0 = y(n.line);
+        sv("path", { d: `M${cx0} ${cy0 - 6} L${cx0 + 6} ${cy0} L${cx0} ${cy0 + 6} L${cx0 - 6} ${cy0} Z`, fill: "var(--surface)", stroke: "var(--s2)", "stroke-width": 1.5, "stroke-dasharray": "2 1.5" }, svg);
       }
       sv("circle", { cx: x(n.x), cy: y(n.pred.yoy), r: 5.5, fill: "var(--s2)" }, svg);
     }
@@ -757,7 +770,7 @@ function drawFit(c) {
     sv("text", { x: x(n.x) + 5, y: m.t + 10, class: "lbl" }, svg, qLabel(n.q) + (n.pred ? " 추정" : "") + (n.actual != null ? " · 실제 ○" : ""));
   }
   document.getElementById("fit-note").textContent = c.fit
-    ? `흰 점 = 과거 분기 ${c.fit.n}개 (${qLabel(c.fit.span[0])}~${qLabel(c.fit.span[1])}). 파란 선 = ln(1+매출 증감) = ${c.fit.intercept.toFixed(3)} + ${c.fit.slope.toFixed(2)}·ln(1+수출 증감), 띠 = 95% 예측 구간(잔차 표준편차 ${c.fit.sigma.toFixed(3)}, 자기상관 보정 자유도 ${c.fit.dof}). 주황 = 공시 전 분기의 통관 수출 증감에서 읽은 추정치와 구간 — 빈 점은 관계선만으로 읽은 값, 꽉 찬 점은 마지막 공시 분기가 관계선에서 벗어났던 만큼의 ρ ${c.fit.rho == null ? "–" : c.fit.rho.toFixed(2)}배(과거 잔차가 다음 분기로 이어진 비율)를 더한 추정. 점선 가로줄 = 마지막 공시 분기의 매출 증감.`
+    ? `흰 점 = 과거 분기 ${c.fit.n}개 (${qLabel(c.fit.span[0])}~${qLabel(c.fit.span[1])}). 파란 선 = ln(1+매출 증감) = ${c.fit.intercept.toFixed(3)} + ${c.fit.slope.toFixed(2)}·ln(1+수출 증감), 띠 = 95% 예측 구간(잔차 표준편차 ${c.fit.sigma.toFixed(3)}, 자기상관 보정 자유도 ${c.fit.dof}). 주황 = 공시 전 분기의 통관 수출 증감에서 읽은 추정치와 구간 — 점선 마름모는 관계선만으로 읽은 값, 꽉 찬 점은 마지막 공시 분기가 관계선에서 벗어났던 만큼의 ρ ${c.fit.rho == null ? "–" : c.fit.rho.toFixed(2)}배(과거 잔차가 다음 분기로 이어진 비율)를 더한 추정. 점선 가로줄 = 마지막 공시 분기의 매출 증감.`
     : "짝지을 분기가 12개 미만이거나 수출 증감에 변화가 없어 관계를 맞추지 않았습니다.";
 }
 function drawEvents(c) {
@@ -870,7 +883,7 @@ function drawTimeline(c) {
     sv("line", { x1: cx(i) - bw / 2 - 2, x2: cx(i) + bw / 2 + 2, y1: y(n.pred.yoy), y2: y(n.pred.yoy), stroke: "var(--s2)", "stroke-width": 2.5 }, svg);
     sv("text", { x: cx(i) + bw / 2 + 2, y: Math.max(m.t + 12, y(n.pred.hi) - 6), "text-anchor": "end", class: "lbl" }, svg, qLabel(q) + " 추정");
   }
-  if (c.focus && c.focus.pred && c.last_q && idx.has(c.last_q) && idx.has(c.focus.q) && c.last_yoy != null)
+  if (c.focus && c.focus.pred && !c.focus.stale && c.last_q && idx.has(c.last_q) && idx.has(c.focus.q) && c.last_yoy != null)
     sv("line", { x1: cx(idx.get(c.last_q)), y1: y(c.last_yoy), x2: cx(idx.get(c.focus.q)), y2: y(c.focus.pred.yoy), stroke: "var(--s2)", "stroke-width": 1.5, "stroke-dasharray": "4 3" }, svg);
   // 실제 — 이어진 분기끼리 선, 점(구간 밖이면 빨강)
   let d = "", prev = null;
@@ -942,7 +955,7 @@ function drawDetail() {
   kpi(k, c.last_q ? `마지막 공시 ${qLabel(c.last_q)} 매출 증감` : "마지막 공시", pct(c.last_yoy), c.last_op_yoy == null ? "" : `영업이익 ${pct(c.last_op_yoy)}`, signCls(c.last_yoy));
   if (f) {
     kpi(k, `${qLabel(f.q)} 통관 수출 증감`, pct(f.x), (f.kind === "progress" ? `${f.months}/3달 — 분기 진행 중` : "석 달 확정 · 섹터 품목 통관") + (f.excluded ? " · 비교 제외" : ""), signCls(f.x));
-    kpi(k, `${qLabel(f.q)} 추정 매출 증감`, f.pred ? pct(f.pred.yoy, 0) : "관계 없음", f.pred ? `95% ${range(f.pred)}` + (f.due ? ` · 공시 기한 ${f.due}` : "") : "", f.pred ? signCls(f.pred.yoy) : "weak");
+    kpi(k, `${qLabel(f.q)} 추정 매출 증감`, f.pred ? pct(f.pred.yoy, 0) : "관계 없음", f.pred ? `95% ${range(f.pred)}` + (f.due ? ` · 공시 기한 ${f.due}` : "") : "", f.pred ? statusText(f.status) : "weak");
     if (f.delta != null) {
       const v = kpi(k, `${qLabel(f.base_q)} 공시 대비`, "",
         (f.parts ? `수출 몫 ${pp(f.parts.export)} · 되돌림 몫 ${pp(f.parts.gap)} · ` : "") + `95% ${pp(f.delta_lo)}~${pp(f.delta_hi)} · t ${num(f.t, 2)}`);
@@ -982,7 +995,7 @@ function drawNotes() {
   const notes = [
     "왜 이 간격이 있나: 관세청 품목별 통관 수출은 다음 달 15일쯤 확정되고(산업부 속보는 1일), 분기 실적은 분기 끝 45일 뒤(사업보고서는 90일 뒤)에 공시된다. 분기 수출은 실적보다 한 달(4분기는 두 달 반) 먼저 알려진다.",
     "회사 매출 증감은 같은 보고서의 전년 비교 열 기준(정정·분할 반영), 분할·합병 구간은 뺐다(섹터 화면과 같은 규칙). 통관 수출은 섹터의 첫 번째 품목 정의, 그 달 평균 환율로 원화 환산. 시차는 '같은 분기' 하나로 미리 정했다(가장 잘 맞는 시차를 고르면 우연을 고르게 된다).",
-    "관계 맞춤: ln(1+매출 증감)을 ln(1+수출 증감)에 최소제곱으로 맞춘 직선(같은 분기, 쌍 12개 이상). 추정 = 그 직선 + 마지막 공시 분기가 직선에서 벗어난 만큼(잔차) × ρ. ρ는 그 회사 잔차의 1차 자기상관(연속 분기 8쌍 이상, 0~0.9) — 한 분기 직선 위에 있던 회사는 다음 분기에도 일부 위에 남는다. 예전엔 이 이탈이 전부 닫힌다고 봐서 변화 막대가 실제의 약 1.6~2.4배로 길었다(2026-10-27 검토). 예측 구간은 σ²(1 − ρ²) + 계수 불확실성, t 분포 — 자유도는 자기상관을 보정한 유효 표본 − 2라 매끈한 시계열일수록 구간이 넓다. 걸어가며 검증의 구간도 같은 규칙이다. 진행 중 분기(1~2달)는 과거에 첫 1~2달 증감이 분기 전체 증감에서 벗어난 표준편차만큼 더 넓혔다.",
+    "관계 맞춤: ln(1+매출 증감)을 ln(1+수출 증감)에 최소제곱으로 맞춘 직선(같은 분기, 쌍 12개 이상). 추정 = 그 직선 + 마지막 공시 분기가 직선에서 벗어난 만큼(잔차) × ρ. ρ는 그 회사 잔차의 1차 자기상관(연속 분기 8쌍 이상, 0~0.9) — 한 분기 직선 위에 있던 회사는 다음 분기에도 일부 위에 남는다. 예전엔 이 이탈이 전부 닫힌다고 봐서 변화 막대가 실제의 약 1.6~2.4배로 길었다(2026-10-27 검토). 이월을 넣은 뒤에도 걸어가며 검증에서 변화는 실제보다 약 1.2배(관계 확인) · 1.6배(전부) 길다 — 막대 길이는 방향과 크기의 대략으로 읽는다. 예측 구간은 σ²(1 − ρ²) + 계수 불확실성, t 분포 — 자유도는 자기상관을 보정한 유효 표본 − 2라 매끈한 시계열일수록 구간이 넓다. 걸어가며 검증의 구간도 같은 규칙이다. 진행 중 분기(1~2달)는 과거에 첫 1~2달 증감이 분기 전체 증감에서 벗어난 표준편차만큼 더 넓혔다.",
     "변화의 두 몫: 추정 − 마지막 공시 = 기울기 × (이번 분기와 지난 분기 ln(1+수출 증감)의 차) [수출이 말한 몫] − (1 − ρ) × 지난 분기 잔차 [되돌림 몫]. 수출이 말한 몫은 마지막 공시 수준에서 포인트로 바꾸고, 나머지가 되돌림 몫이다. 같은 섹터 회사는 수출 숫자가 같아 회사 사이의 차이는 기울기와 지난 분기 이탈에서 나온다 — 그래서 섹터 안 순서는 대체로 되돌림 몫이 정한다.",
     "'관계가 확인된' 회사 = 상관 r의 95% 구간이 0보다 위이고, 걸어가며 검증에서 추정 오차가 '지난 분기 그대로'와 수출 없는 기준선(회사 평균 증가율 + 같은 방식의 이월) 둘 다보다 작은 회사 — 수출이 보태는 회사. 그 밖의 회사는 회색으로 두고 기본 보기에서 뺐다. 이 조건 자체가 과거 검증 기록으로 고른 것이라, '관계 확인' 회사만 모은 평가 수치는 독립 검증이 아니다 — 가리지 않은 수치를 옆에 같이 둔다.",
     `걸어가며 검증: 각 분기를 그때 공시돼 있던 분기들만으로 맞춰 추정하고(완성 분기 신호는 한 분기 전까지, 첫 달 신호는 두 분기 전까지 — 이월도 그때 공시된 마지막 분기에서 ρ^분기수만큼), '그때 공시된 마지막 분기 대비 ${e.strong}p 이상' 움직임을 신호로 세어 방향이 맞았는지 봤다. 같은 신호에서 수출 없는 기준선이 방향을 맞힌 비율을 옆에 둔다 — 그 차이가 수출이 보탠 몫이다. 신호 뒤 주가는 분기 끝 다음 달 15일(수출 확정)부터 그 회사의 공시일(정정 보고서는 원래 기한) ${e.after_filing}거래일 뒤까지, KOSPI 대비 초과수익(일별 로그 초과수익의 합). 분기 단위로 집계해 같은 분기의 회사들을 따로 세지 않는다.`,

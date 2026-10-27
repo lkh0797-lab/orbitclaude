@@ -98,6 +98,7 @@ def _nowcasts(f: s.Fit | None, dof: float | None, pending: list[dict], q_yoy: Ma
     with a report more than one quarter old gets no status or change (`stale` = that quarter): it would
     rank a several-quarter change among one-quarter ones."""
     at = {q: (a, b) for q, a, b in pairs}
+    reported = sorted(k for k, v in actual.items() if v is not None and v > -100)
     out = []
     for p in pending:
         q = p["q"]
@@ -105,16 +106,28 @@ def _nowcasts(f: s.Fit | None, dof: float | None, pending: list[dict], q_yoy: Ma
             x, months, sd = (qtd or {}).get("yoy"), p["months"], extra_sd
         else:
             x, months, sd = q_stat.get(q), 3, 0.0
+        filed = actual.get(q)
+        # Compare with, and carry from, the last report filed BEFORE q — never q itself (an early filer's
+        # own result would otherwise leak into the estimate it is judged against). A filed quarter is
+        # also estimated from a fit on earlier pairs only, so its surprise is out of sample.
+        if reported:
+            last_q = max((k for k in reported if k < q), default=None)
+            last_yoy = actual.get(last_q) if last_q else None
+        fq, fdof = f, dof
+        if filed is not None and f is not None:
+            train = [pr for pr in pairs if pr[0] < q]
+            fq = s.fit(train)
+            n_eff = s.correlation(train)["n_eff"] if fq else None
+            fdof = (n_eff - 2) if n_eff else None
         steps = _steps(last_q, q) if last_q else None
         base = at.get(last_q) if last_q else None
-        usable = f and x is not None and (p["kind"] != "progress" or sd is not None)
-        pred = s.predict(f, x, sd or 0.0, dof, carry_from=base, steps=max(1, steps or 1)) if usable else None
-        filed = actual.get(q)
+        usable = fq and x is not None and (p["kind"] != "progress" or sd is not None)
+        pred = s.predict(fq, x, sd or 0.0, fdof, carry_from=base, steps=max(1, steps or 1)) if usable else None
         row = {"q": q, "kind": p["kind"], "due": p.get("due"), "months": months, "x": _r(x),
                "excluded": q_yoy.get(q) is not None and q_stat.get(q) is None,
                "pred": _pred(pred), "line": _r(pred["line"]) if pred else None,
                "carry": _r(pred["carry"], 3) if pred else None,
-               "rho": _r(f.rho, 2) if f else None, "base_q": last_q, "stale": None, "parts": None,
+               "rho": _r(fq.rho, 2) if fq else None, "base_q": last_q, "stale": None, "parts": None,
                "actual": _r(filed), "status": None, "t": None, "delta": None, "delta_lo": None,
                "delta_hi": None, "surprise": _r(filed - pred["yoy"]) if (filed is not None and pred) else None,
                "inside": (pred["lo"] <= filed <= pred["hi"]) if (filed is not None and pred) else None}
@@ -129,13 +142,28 @@ def _nowcasts(f: s.Fit | None, dof: float | None, pending: list[dict], q_yoy: Ma
                 lb = s._log_change(base[0]) if base else None
                 if lb is not None:
                     ll = math.log1p(last_yoy / 100)
-                    moved = f.slope * (math.log1p(x / 100) - lb)
+                    moved = fq.slope * (math.log1p(x / 100) - lb)
                     export_pts = (math.exp(ll + moved) - math.exp(ll)) * 100
                     row["parts"] = {"export": _r(export_pts), "gap": _r(pred["yoy"] - last_yoy - export_pts)}
         out.append(row)
-        if filed is not None:
+        if filed is not None and not reported:
             last_yoy, last_q = filed, q
     return out
+
+
+def _gate(fit_row: dict | None, bt: dict) -> None:
+    """'관계 확인' = the correlation interval above 0 AND the walk-forward nowcast beats both "same as last
+    quarter" and the no-export baseline (else `why` says which test it failed)."""
+    if not fit_row:
+        return
+    if bt["skill"] is not None and bt["skill"] <= 0:
+        # a correlation the nowcast cannot turn into a better forecast than "same as last quarter"
+        fit_row.update(credible=False, why="지난 분기 그대로보다 못 맞힘")
+    elif bt["skill_base"] is not None and bt["skill_base"] <= 0:
+        # the exports add nothing to the company's own average carried the same way
+        fit_row.update(credible=False, why="수출 없는 기준선보다 못 맞힘")
+    elif not fit_row["credible"]:
+        fit_row["why"] = "상관 구간이 0을 품음"
 
 
 def _focus(nowcasts: list[dict]) -> dict | None:
@@ -265,13 +293,15 @@ def build_screener(sectors: list[tuple[Sector, ItemExports, list[CompanyInput]]]
         last_b = basket_yoy.get(reported) if reported else None
         b_now = _nowcasts(bf, dof, pending, q_yoy, q_stat, {}, qtd, extra_sd, last_b,
                           reported if last_b is not None else None, pairs)
+        bbt = s.backtest(q_stat, basket_yoy, threshold=STRONG)
+        _gate(fit_row, bbt)
         sector_rows.append({
             "key": sector.key, "name": sector.name, "noun": sector.noun, "view": view.label, "currency": currency,
             "caveat": sector.caveat, "companies": len(ok), "reported": reported, "last_yoy": _r(last_b),
             "prev_yoy": _r(basket_yoy.get(s.quarter_shift(reported, -1))) if reported else None,
             "pending": pending, "last_month": max(values) if values else None, "qtd_sd": _r(extra_sd, 3),
             "fit": fit_row, "nowcast": b_now, "focus": _focus(b_now),
-            "backtest": _backtest_payload(s.backtest(q_stat, basket_yoy, threshold=STRONG)),
+            "backtest": _backtest_payload(bbt),
             "history": [{"q": q, "x": _r(a), "r": _r(b)} for q, a, b in pairs],
         })
 
@@ -288,16 +318,7 @@ def build_screener(sectors: list[tuple[Sector, ItemExports, list[CompanyInput]]]
             # a company merged away gets no nowcast after its last quarter; its past stays in the record
             now = [] if ended else _nowcasts(f, dof, pending, q_yoy, q_stat, ryoy, qtd, extra_sd, last, last_q, pairs)
             bt = s.backtest(q_stat, ryoy, threshold=STRONG)
-            if fit_row and bt["skill"] is not None and bt["skill"] <= 0:
-                # a correlation the nowcast cannot turn into a better forecast than "same as last quarter"
-                fit_row["credible"] = False
-                fit_row["why"] = "지난 분기 그대로보다 못 맞힘"
-            elif fit_row and bt["skill_base"] is not None and bt["skill_base"] <= 0:
-                # the exports add nothing to the company's own average carried the same way
-                fit_row["credible"] = False
-                fit_row["why"] = "수출 없는 기준선보다 못 맞힘"
-            elif fit_row and not fit_row["credible"]:
-                fit_row["why"] = "상관 구간이 0을 품음"
+            _gate(fit_row, bt)
             early = (s.backtest(q_stat, ryoy, threshold=STRONG, x_signal=first_month, extra_sd=first_sd or 0.0, known=EARLY_KNOWN)
                      if first_sd is not None else None)
             all_signals.extend(dict(e, code=code) for e in bt["events"] if e["signal"])

@@ -235,3 +235,21 @@ def test_a_comparison_with_an_old_report_gets_no_status():
     assert rows[0]["pred"] is not None
     fresh = screener._nowcasts(f, 10, pending, {"2026Q3": 30.0}, {"2026Q3": 30.0}, {}, None, None, 12.0, "2026Q2", pairs)
     assert fresh[0]["stale"] is None and fresh[0]["status"] in ("가속", "감속", "불명")
+
+
+def test_an_early_filer_is_judged_on_what_was_known_before_it_filed():
+    pairs = [(f"20{16 + i // 4}Q{i % 4 + 1}", 10.0 + (i % 5) * 7, 8.0 + (i % 5) * 6 + 3 * math.sin(i / 3)) for i in range(42)]
+    pairs = [p for p in pairs if p[0] <= "2026Q2"]
+    actual = {q: r for q, _, r in pairs}
+    actual["2026Q3"] = 90.0                                       # filed early, far above anything the exports say
+    full = pairs + [("2026Q3", 30.0, 90.0)]
+    f = series.fit(full)
+    pending = [{"q": "2026Q3", "kind": "disclosure", "due": "2026-11-16"}]
+    row = screener._nowcasts(f, 10, pending, {"2026Q3": 30.0}, {"2026Q3": 30.0}, actual, None, None,
+                             90.0, "2026Q3", full)[0]
+    assert row["base_q"] == "2026Q2"                              # never carries from the quarter being judged
+    before = series.fit(pairs)
+    n_eff = series.correlation(pairs)["n_eff"]
+    want = series.predict(before, 30.0, dof=n_eff - 2, carry_from=pairs[-1][1:])
+    assert row["pred"]["yoy"] == pytest.approx(want["yoy"], abs=0.06)
+    assert row["surprise"] == pytest.approx(90.0 - want["yoy"], abs=0.11)
