@@ -14411,6 +14411,84 @@ def fear_view():
             "run": dict(FEAR), "files": {"result": mt("result.json"), "bt": mt("bt.json")}}
 
 
+# ---------------------------------------------------------------- 휩쓸림 — 낙폭을 시장 · 업종 · 회사 몫으로 쪼갠다 (2026-10-27, EXHIBIT 11)
+# 규칙 · 주 지표는 휩쓸림.py(2026-10-27 설계 때 정함 · 외부 검증 없음 — docs/superpowers/specs/2026-10-27-swept-design.md), 계산은 도구/휩쓸림_백테스트.py
+# (64비트 BT_PY 자식 프로세스, 캐시만 — 네트워크 없음). 서버는 파일을 읽어 주고 띄우기만 한다. 매일 07:50 · 21:00(신호판 06:30 · 공포 20:40 뒤) 최신, 검증이 7일 넘으면 전체.
+SWEPT_DIR = os.path.join(CACHE_DIR, "휩쓸림")
+SWEPT = {"running": None, "mode": None, "at": None, "rc": None, "py": None, "secs": None, "error": None}
+SWEPT_LOCK = threading.Lock()
+SWEPT_BT_MAX_AGE = 7 * 86400
+SWEPT_STALE = 6 * 3600
+SWEPT_AT = ((7, 50), (21, 0))
+SWEPT_VIEW = {"at": 0.0}
+SWEPT_VIEW_EVERY = 1800
+
+
+def _swept_path(name):
+    return os.path.join(SWEPT_DIR, name)
+
+
+def _swept_age(name):
+    try:
+        return time.time() - os.path.getmtime(_swept_path(name))
+    except OSError:
+        return None
+
+
+def _swept_run(mode="latest"):
+    """mode 'latest' = 지금 판(1분쯤) · 'full' = + 달말 패널 검증(몇 분)."""
+    SWEPT["mode"] = mode
+    return _tool_run(SWEPT, SWEPT_LOCK, os.path.join(BASE, "도구", "휩쓸림_백테스트.py"), _swept_path("run.log"),
+                     ["swept", mode] + (["--full"] if mode == "full" else []))
+
+
+def swept_kick(mode="latest"):
+    if SWEPT["running"] or READONLY:
+        return False
+    threading.Thread(target=_swept_run, args=(mode,), daemon=True).start()
+    return True
+
+
+def _swept_auto():
+    age = _swept_age("bt.json")
+    return _swept_run("full" if (age is None or age > SWEPT_BT_MAX_AGE) else "latest")
+
+
+def _swept_auto_loop():
+    """뷰어를 켜고 7분 뒤 결과가 묵었으면 한 번, 그 뒤 매일 SWEPT_AT 마다."""
+    time.sleep(420)
+    while True:
+        try:
+            age = _swept_age("result.json")
+            if age is None or age > SWEPT_STALE:
+                _swept_auto()
+        except Exception as e:
+            print("휩쓸림 자동 갱신: %s" % e, flush=True)
+        n = dt.datetime.now()
+        cands = [n.replace(hour=h, minute=m, second=0, microsecond=0) for h, m in SWEPT_AT]
+        cands = [c if c > n else c + dt.timedelta(days=1) for c in cands]
+        time.sleep(max(60, (min(cands) - n).total_seconds()))
+        try:
+            _swept_auto()
+        except Exception as e:
+            print("휩쓸림 자동 갱신: %s" % e, flush=True)
+
+
+def swept_view():
+    """탭이 읽는 것 — result.json(지금 판) · bt.json(패널 검증) · 실행 상태 · 파일 시각. 묵었으면(조회 전용 아니면) SWEPT_VIEW_EVERY 에 한 번까지 띄운다."""
+    def mt(name):
+        try:
+            return dt.datetime.fromtimestamp(os.path.getmtime(_swept_path(name))).isoformat(timespec="seconds")
+        except OSError:
+            return None
+    age = _swept_age("result.json")
+    if (age is None or age > SWEPT_STALE) and not SWEPT["running"] and time.time() - SWEPT_VIEW["at"] > SWEPT_VIEW_EVERY:
+        SWEPT_VIEW["at"] = time.time()
+        swept_kick("full" if _swept_age("bt.json") is None else "latest")
+    return {"result": _ind_file("swept_result", _swept_path("result.json")), "bt": _ind_file("swept_bt", _swept_path("bt.json")),
+            "run": dict(SWEPT), "files": {"result": mt("result.json"), "bt": mt("bt.json")}}
+
+
 # ---------------------------------------------------------------- 신호판 — 흩어진 탭의 신호를 회사마다 한 줄로 (2026-10-20, docs/superpowers/specs/2026-10-20-beads-design.md)
 # 신호 함수 · 문턱 · 해석은 신호판.py(순수) 한 곳 — 백테스트(도구/신호판_백테스트.py)와 같은 함수. 서버는 캐시에서 재료를 모아 넘기고 결과를 저장만 한다.
 # 새 DART · 네이버 · KIS · 관세청 · 텔레그램 호출 없음. 재료: 저평가 행(공시 위험 · KIS 반영 뒤) · 시너지(메모리, 없으면 forward 스냅샷) · 수출 선행 ·
@@ -15931,6 +16009,12 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(403, {"error": "이 PC 의 화면에서 온 요청만 받습니다"})
                     fear_kick(q["run"])
                 return self._send(200, fear_view())
+            if path == "/api/swept":            # 휩쓸림 — ?run=latest|full 은 이 PC 의 이 화면에서만(같은 출처)
+                if q.get("run") in ("latest", "full"):
+                    if not self._same_origin_get():
+                        return self._send(403, {"error": "이 PC 의 화면에서 온 요청만 받습니다"})
+                    swept_kick(q["run"])
+                return self._send(200, swept_view())
             if path == "/api/toppick":          # 탑픽 — ?run=latest|full 은 이 PC 의 이 화면에서만(같은 출처)
                 if q.get("run") in ("latest", "full"):
                     if not self._same_origin_get():
@@ -16179,6 +16263,7 @@ def main():
         threading.Thread(target=_watch_auto_loop, daemon=True).start()
         threading.Thread(target=_prebuild_auto_loop, daemon=True).start()
         threading.Thread(target=_fear_auto_loop, daemon=True).start()
+        threading.Thread(target=_swept_auto_loop, daemon=True).start()
     # 예전 보컬 탭은 '차트 발굴'(Tech)로 바뀌어 매일 07:00 전 시장 일봉 · 깔때기 계산을 껐다(2026-10-09, 사용자 결정).
     # /api/vocal 은 그대로 살아 있다(부르면 그때 센다). 다시 켜려면 아래 줄을 되살린다.
     # if VOC is not None:
