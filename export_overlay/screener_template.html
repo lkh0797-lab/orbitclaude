@@ -154,6 +154,26 @@ details summary { cursor: pointer; color: var(--accent); margin: 4px 0; font-siz
 .rank .px { text-align: right; white-space: nowrap; font-size: 12.5px; color: var(--ink-2); }
 .rank .px b { display: block; font-weight: 700; color: var(--ink); }
 @media (max-width: 760px) { .rank .hd, .rank .r { grid-template-columns: 110px minmax(0, 1fr) 110px; } .rank .px, .rank .hd .px { display: none; } }
+/* 고른 회사 — 요약(핵심 숫자 다섯 · 한 문장)만 먼저, 근거(분기별 그림 · 관계 그림 · 표)는 '자세히 보기' 뒤 (2026-10-27) */
+.dhead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ghostbtn { font: inherit; font-size: 12.5px; color: var(--ink-2); background: transparent; border: 1px solid var(--border-2); border-radius: 7px; padding: 3px 10px; cursor: pointer; white-space: nowrap; }
+.ghostbtn:hover { color: var(--ink); background: var(--wash); }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 10px; margin: 10px 0 8px; }
+.kpi { border: 1px solid var(--grid); border-radius: 10px; padding: 9px 12px; min-width: 0; }
+.kpi .k { color: var(--ink-2); font-size: 12px; line-height: 1.35; }
+.kpi .v { font-size: 20px; font-weight: 700; margin: 3px 0 1px; line-height: 1.25; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.kpi .s { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.readline { font-size: 13.5px; line-height: 1.6; margin: 4px 0 12px; max-width: 980px; }
+.morebtn { font: inherit; font-size: 13px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border: 1px solid transparent; border-radius: 8px; padding: 7px 14px; cursor: pointer; }
+.morebtn:hover { border-color: var(--accent); }
+#detail-more { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--grid); }
+#detail-more h3 { margin-top: 8px; }
+.sw { display: inline-block; width: 14px; height: 12px; border-radius: 2px; }
+.sw.band { background: var(--band); } .sw.tick { height: 3px; background: var(--s1); } .sw.cast { background: var(--s2); opacity: .35; }
+.dot.act { background: var(--ink-2); } .dot.miss { background: var(--down); }
+table.bts { font-size: 13px; }
+table.bts td { white-space: normal; padding: 6px 4px; }
+table.bts td:first-child { position: static; color: var(--ink-2); text-align: left; }
 @media (max-width: 600px) { .tile .value { font-size: 22px; } h1 { font-size: 21px; } main { padding: 14px 12px 40px; } }
 </style>
 </head>
@@ -195,7 +215,7 @@ details summary { cursor: pointer; color: var(--accent); margin: 4px 0; font-siz
   </section>
 
   <section class="card">
-    <div class="card-head"><h2>회사별 — 수출이 말하는 변화 순</h2><p class="sub">막대 = 추정 매출 증감 − 마지막 공시 증감(포인트), 가는 선 = 95% 구간. 줄을 누르면 아래 상세.</p></div>
+    <div class="card-head"><h2>회사별 — 수출이 말하는 변화 순</h2><p class="sub">막대 = 추정 매출 증감 − 마지막 공시 증감(포인트), 가는 선 = 95% 구간. 줄을 누르면 아래에 그 회사 요약(근거는 '자세히 보기' 단추).</p></div>
     <div class="rank" id="rank"></div>
   </section>
 
@@ -206,12 +226,25 @@ details summary { cursor: pointer; color: var(--accent); margin: 4px 0; font-siz
   </section>
 
   <section class="card" id="detail-card" hidden>
-    <h2 id="detail-title"></h2>
+    <div class="dhead">
+      <h2 id="detail-title"></h2>
+      <button type="button" class="ghostbtn" id="detail-close">닫기 ✕</button>
+    </div>
     <p class="note" id="detail-note"></p>
-    <div class="facts" id="detail-facts"></div>
-    <div class="cols2">
-      <div><h3>과거 분기: 통관 수출 증감 → 매출 증감 (같은 분기)</h3><div class="chart" id="fit"></div><p class="note" id="fit-note"></p></div>
-      <div><h3>걸어가며 검증 — 그때까지의 분기만으로 맞춰 본 결과</h3><div class="tablewrap"><table id="events" class="evtable"></table></div><p class="note" id="events-note"></p></div>
+    <div class="kpis" id="detail-kpis"></div>
+    <p class="readline" id="detail-read"></p>
+    <button type="button" class="morebtn" id="detail-toggle" aria-expanded="false" aria-controls="detail-more"></button>
+    <div id="detail-more" hidden>
+      <div class="facts" id="detail-facts"></div>
+      <h3>분기마다 — 그때 자료로 낸 추정(95% 구간)과 실제 매출 증감</h3>
+      <div class="legend" id="timeline-legend"></div>
+      <div class="chart" id="timeline"></div>
+      <p class="note" id="timeline-note"></p>
+      <div class="cols2">
+        <div><h3>통관 수출 증감 → 매출 증감 (같은 분기, 과거 전부)</h3><div class="chart" id="fit"></div><p class="note" id="fit-note"></p></div>
+        <div><h3>걸어가며 검증 요약 — 그때까지의 분기만으로 맞춰 본 결과</h3><table class="bts" id="bt-summary"></table><p class="note" id="events-note"></p></div>
+      </div>
+      <details><summary>분기별 표로 보기 (모든 숫자)</summary><div class="tablewrap"><table id="events" class="evtable"></table></div></details>
     </div>
   </section>
 
@@ -232,7 +265,7 @@ details summary { cursor: pointer; color: var(--accent); margin: 4px 0; font-siz
 "use strict";
 const D = JSON.parse(document.getElementById("data").textContent);
 const NS = "http://www.w3.org/2000/svg";
-const state = { sector: "all", credible: true, sort: "t", sel: null };
+const state = { sector: "all", credible: true, sort: "t", sel: null, more: false };   // more = 고른 회사의 근거를 펼쳤나
 const TICKS = [-75, -50, -25, 0, 25, 50, 100, 200, 300];
 const L = v => Math.log1p(v / 100);
 
@@ -658,13 +691,152 @@ function drawEvents(c) {
     cell(tr, e.signal ? (e.hit ? "○" : "✕") : "–", e.signal ? (e.hit ? "pos" : "neg") : "weak");
     cell(tr, e.excess == null ? "–" : pct(e.excess), signCls(e.excess));
   }
-  const b = c.backtest;
-  document.getElementById("events-note").textContent = b.n
-    ? `분기 ${b.n}개를 그 전 분기만으로 추정. 실제가 95% 구간 안에 든 비율 ${b.inside95}%, 평균 오차 ${b.mae_prev == null ? b.mae.toFixed(0) : b.mae_prev.toFixed(0)}p (지난 분기 그대로였다면 ${b.mae_naive == null ? "–" : b.mae_naive.toFixed(0) + "p"}, 비교 가능한 ${b.n_prev}개 분기). ` +
-      `가속 신호 ${b.up.n}건 적중 ${b.up.hit == null ? "–" : b.up.hit + "%"}(실제 변화 중앙값 ${pp(b.up.median_change)}), 감속 ${b.down.n}건 적중 ${b.down.hit == null ? "–" : b.down.hit + "%"}(${pp(b.down.median_change)}). ` +
-      (c.early ? `첫 달만 보고 냈다면(두 분기 전 공시 대비): 신호 ${c.early.signals}건 적중 ${c.early.hit == null ? "–" : c.early.hit + "%"}, 오차 비율 ${c.early.ratio == null ? "–" : c.early.ratio.toFixed(2)}. ` : "") +
-      "회사 하나의 초과수익 건수는 적다 — 돈이 됐는지는 위 롱숏 표의 전체 집계로 본다."
+  document.getElementById("events-note").textContent = c.backtest.n
+    ? "회사 하나의 초과수익 건수는 적다 — 돈이 됐는지는 위 롱숏 표의 전체 집계로 본다."
     : "검증할 분기가 없습니다(관계를 맞추기 시작한 뒤의 분기가 없음).";
+}
+function drawBtSummary(c) {
+  const t = document.getElementById("bt-summary");
+  t.replaceChildren();
+  const b = c.backtest, body = el("tbody", {}, t);
+  const row = (k, v) => { const tr = el("tr", {}, body); el("td", {}, tr, k); el("td", {}, tr, v); };
+  if (!b.n) { row("검증", "검증할 분기가 없다"); return; }
+  const side = s => `${s.n}건 · 적중 ${s.hit == null ? "–" : s.hit + "%"} · 실제 변화 중앙값 ${pp(s.median_change)}`;
+  row("검증한 분기", `${b.n}개 — 분기마다 그때 공시돼 있던 분기만으로 맞춰 추정`);
+  row("실제가 95% 구간 안", `${b.inside95}% (95%에 가까워야 구간을 믿을 수 있음)`);
+  const mae = b.mae_prev ?? b.mae;
+  row("평균 오차 · '지난 분기 그대로'의 오차", `${mae == null ? "–" : mae.toFixed(0) + "p"} · ${b.mae_naive == null ? "–" : b.mae_naive.toFixed(0) + "p"} (비율 ${b.ratio == null ? "–" : b.ratio.toFixed(2)}, 1 미만이면 수출이 보탬)`);
+  row("추정이 '지난 분기 그대로'보다 가까웠던 분기", b.win == null ? "–" : `${b.win}% (95% ${b.win_lo}~${b.win_hi}, ${b.n_prev}개 분기)`);
+  row(`가속 신호 (${D.evidence.strong}p 이상)`, side(b.up));
+  row("감속 신호", side(b.down));
+  if (c.early) row("첫 달 통관만 보고 냈다면 (두 분기 전 공시 대비)",
+    `신호 ${c.early.signals}건 · 적중 ${c.early.hit == null ? "–" : c.early.hit + "%"} · 오차 비율 ${c.early.ratio == null ? "–" : c.early.ratio.toFixed(2)}`);
+}
+
+// ---------------------------------------------------------------- 분기마다: 그때 자료로 낸 추정 구간 · 추정 · 실제
+function qSeq(a, b) {
+  const out = [];
+  let y = +a.slice(0, 4), q = +a.slice(5);
+  const yb = +b.slice(0, 4), qb = +b.slice(5);
+  while (y < yb || (y === yb && q <= qb)) { out.push(`${y}Q${q}`); if (++q > 4) { q = 1; y++; } }
+  return out;
+}
+function drawTimelineLegend() {
+  const leg = document.getElementById("timeline-legend");
+  leg.replaceChildren();
+  const item = (cls, text) => { const sp = el("span", {}, leg); el("i", { class: cls }, sp); sp.append(" " + text); };
+  item("sw band", "그때 자료로 낸 95% 구간");
+  item("sw tick", "추정");
+  item("dot act", "실제 매출 증감");
+  item("dot miss", "구간 밖");
+  item("sw cast", "아직 공시 전 분기의 추정");
+  el("span", {}, leg, `▲▼ = ${D.evidence.strong}p 이상 신호(가속 · 감속), 빨강 = 방향이 틀림`);
+}
+function drawTimeline(c) {
+  const host = document.getElementById("timeline");
+  host.replaceChildren();
+  const act = new Map(c.history.map(h => [h.q, h.r])), xs = new Map(c.history.map(h => [h.q, h.x]));
+  const ev = new Map(c.backtest_events.map(e => [e.q, e]));
+  for (const e of c.backtest_events) { act.set(e.q, e.actual); xs.set(e.q, e.x); }
+  if (c.last_q && c.last_yoy != null && !act.has(c.last_q)) act.set(c.last_q, c.last_yoy);
+  const casts = c.nowcast.filter(n => n.pred || n.x != null);
+  const cast = new Map(casts.map(n => [n.q, n]));
+  for (const n of casts) if (n.actual != null && !act.has(n.q)) act.set(n.q, n.actual);
+  const all = [...act.keys(), ...cast.keys()].sort();
+  const note = document.getElementById("timeline-note");
+  if (!all.length) { note.textContent = "그릴 분기가 없습니다."; return; }
+  const qs = qSeq(all[0], all[all.length - 1]), idx = new Map(qs.map((q, i) => [q, i]));
+  const W = Math.max(300, host.clientWidth), H = 300, m = { l: 50, r: 12, t: 30, b: 40 };
+  const step = (W - m.l - m.r) / qs.length, bw = Math.max(3, Math.min(14, step * 0.55));
+  const cx = i => m.l + step * (i + 0.5);
+  const [ylo, yhi] = yoyDomain([...act.values(), ...c.backtest_events.map(e => e.pred), ...casts.filter(n => n.pred).map(n => n.pred.yoy)]);
+  const y = v => H - m.b - (L(Math.max(ylo, Math.min(yhi, v))) - L(ylo)) / (L(yhi) - L(ylo)) * (H - m.t - m.b);
+  const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": c.name + " 분기별 추정 구간과 실제 매출 증감" }, host);
+  const hl = sv("rect", { x: 0, y: m.t, width: step, height: H - m.t - m.b, fill: "var(--wash)", visibility: "hidden" }, svg);
+  for (const t of TICKS.filter(t => t >= ylo && t <= yhi)) {
+    sv("line", { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), stroke: t ? "var(--grid)" : "var(--axis)", "stroke-width": t ? 1 : 1.5 }, svg);
+    sv("text", { x: m.l - 6, y: y(t) + 4, "text-anchor": "end" }, svg, pct(t, 0));
+  }
+  // 해 경계 · 해 이름 · 분기 숫자
+  const years = new Map();
+  qs.forEach((q, i) => { const yr = q.slice(0, 4); if (!years.has(yr)) years.set(yr, []); years.get(yr).push(i); });
+  for (const [yr, is] of years) {
+    if (qs[is[0]].endsWith("Q1") && is[0] > 0) sv("line", { x1: m.l + step * is[0], x2: m.l + step * is[0], y1: m.t, y2: H - m.b + 30, stroke: "var(--grid)" }, svg);
+    const mid = (cx(is[0]) + cx(is[is.length - 1])) / 2;
+    sv("text", { x: mid, y: H - m.b + 28, "text-anchor": "middle" }, svg, step * is.length >= 34 ? yr : "’" + yr.slice(2));
+  }
+  if (step >= 13) qs.forEach((q, i) => sv("text", { x: cx(i), y: H - m.b + 13, "text-anchor": "middle", style: "font-size:10px" }, svg, q.slice(5)));
+  sv("text", { x: m.l - 6, y: m.t - 10, "text-anchor": "end" }, svg, "신호");
+  // 구간 · 추정
+  for (const [q, e] of ev) {
+    const i = idx.get(q);
+    sv("rect", { x: cx(i) - bw / 2, y: y(e.hi), width: bw, height: Math.max(1, y(e.lo) - y(e.hi)), rx: 2, fill: "var(--band)" }, svg);
+    sv("line", { x1: cx(i) - bw / 2 - 2, x2: cx(i) + bw / 2 + 2, y1: y(e.pred), y2: y(e.pred), stroke: "var(--s1)", "stroke-width": 2.5 }, svg);
+    if (e.signal) sv("text", { x: cx(i), y: m.t - 10, "text-anchor": "middle", style: `font-size:${Math.max(7, Math.min(11, step * 1.2)).toFixed(1)}px;fill:${e.hit ? "var(--ink-2)" : "var(--down)"}` }, svg, e.signal === "up" ? "▲" : "▼");
+  }
+  for (const [q, n] of cast) {
+    if (!n.pred) continue;
+    const i = idx.get(q);
+    sv("rect", { x: cx(i) - bw / 2, y: y(n.pred.hi), width: bw, height: Math.max(1, y(n.pred.lo) - y(n.pred.hi)), rx: 2, fill: "var(--s2)", "fill-opacity": 0.28 }, svg);
+    sv("line", { x1: cx(i) - bw / 2 - 2, x2: cx(i) + bw / 2 + 2, y1: y(n.pred.yoy), y2: y(n.pred.yoy), stroke: "var(--s2)", "stroke-width": 2.5 }, svg);
+    sv("text", { x: cx(i) + bw / 2 + 2, y: Math.max(m.t + 12, y(n.pred.hi) - 6), "text-anchor": "end", class: "lbl" }, svg, qLabel(q) + " 추정");
+  }
+  if (c.focus && c.focus.pred && c.last_q && idx.has(c.last_q) && idx.has(c.focus.q) && c.last_yoy != null)
+    sv("line", { x1: cx(idx.get(c.last_q)), y1: y(c.last_yoy), x2: cx(idx.get(c.focus.q)), y2: y(c.focus.pred.yoy), stroke: "var(--s2)", "stroke-width": 1.5, "stroke-dasharray": "4 3" }, svg);
+  // 실제 — 이어진 분기끼리 선, 점(구간 밖이면 빨강)
+  let d = "", prev = null;
+  qs.forEach((q, i) => { if (!act.has(q)) { prev = null; return; } d += (prev == null ? "M" : "L") + cx(i) + " " + y(act.get(q)) + " "; prev = i; });
+  sv("path", { d, fill: "none", stroke: "var(--ink-2)", "stroke-width": 1.5, opacity: 0.7 }, svg);
+  for (const [q, a] of act) {
+    const miss = ev.has(q) && ev.get(q).inside === false;
+    sv("circle", { cx: cx(idx.get(q)), cy: y(a), r: miss ? 4.5 : 3.5, fill: miss ? "var(--down)" : "var(--ink-2)", stroke: "var(--surface)", "stroke-width": 1.5 }, svg);
+  }
+  // 칸마다 마우스 — 그 분기 숫자
+  qs.forEach((q, i) => {
+    const e = ev.get(q), n = cast.get(q), a = act.get(q);
+    let lines;
+    if (e) lines = [["통관 수출 증감", pct(e.x, 0)], ["추정 (95%)", `${pct(e.pred, 0)} (${pct(e.lo, 0)}~${pct(e.hi, 0)})`],
+      ["실제", pct(e.actual, 0) + (e.inside ? " · 구간 안" : " · 구간 밖")], ["지난 분기 그대로", pct(e.prev, 0)],
+      ["신호", e.signal ? `${e.signal === "up" ? "가속" : "감속"} ${pp(e.pred - e.prev)} · ${e.hit ? "맞음" : "틀림"}` : `없음 (${D.evidence.strong}p 미만)`],
+      ["통관 확정→공시 초과수익", pct(e.excess)]];
+    else if (n) lines = [["통관 수출 증감", pct(n.x, 0) + (n.kind === "progress" ? ` (${n.months}/3달)` : "")],
+      ["추정 (95%)", n.pred ? `${pct(n.pred.yoy, 0)} (${range(n.pred)})` : "관계 없음"],
+      ["실제", n.actual != null ? pct(n.actual, 0) : (c.focus && c.focus.q === q && c.focus.due ? `공시 전 (기한 ${c.focus.due})` : "공시 전")]];
+    else if (a != null) lines = [["통관 수출 증감", xs.has(q) ? pct(xs.get(q), 0) : "–"], ["실제 매출 증감", pct(a, 0)], ["추정", "없음 — 관계를 맞추는 데 쓴 초기 분기"]];
+    else lines = [["", "짝지은 자료 없음 (비교 제외 · 분할 등)"]];
+    const hit = sv("rect", { x: m.l + step * i, y: 0, width: step, height: H - m.b + 30, fill: "transparent" }, svg);
+    const show = ev2 => { hl.setAttribute("x", m.l + step * i); hl.setAttribute("visibility", "visible"); showTip(ev2.clientX, ev2.clientY, qLabel(q), lines); };
+    hit.addEventListener("pointerenter", show); hit.addEventListener("pointermove", show);
+    hit.addEventListener("pointerleave", () => { hl.setAttribute("visibility", "hidden"); hideTip(); });
+  });
+  const first = c.backtest_events.length ? qLabel(c.backtest_events[0].q) : null;
+  note.textContent = (first
+    ? `파란 막대 = 그 분기를 그때 공시돼 있던 분기만으로 맞춰 낸 95% 구간, 파란 선 = 추정, 점 = 실제 매출 증감(빨간 점 = 구간 밖). ${first} 앞의 점은 관계를 맞추는 데만 쓴 분기라 추정이 없다. `
+    : "검증할 분기가 없어 실제 매출 증감만 그렸다. ") +
+    (casts.some(n => n.pred) ? "주황 = 아직 공시 전인 분기의 추정과 구간, 점선 = 마지막 공시에서 그 추정까지. " : "") +
+    "칸에 마우스를 올리면 그 분기 숫자, 아래 '표로 보기'에 전부 있다.";
+}
+
+// ---------------------------------------------------------------- 고른 회사 — 요약 먼저, 근거는 '자세히 보기' 뒤
+function kpi(host, k, v, s, cls) {
+  const d = el("div", { class: "kpi" }, host);
+  el("div", { class: "k" }, d, k);
+  const vv = el("div", { class: "v" + (cls ? " " + cls : "") }, d, v);
+  if (s) el("div", { class: "s" }, d, s);
+  return vv;
+}
+function readLine(c) {
+  const f = c.focus, b = c.backtest, parts = [];
+  const lq = c.last_q ? `${qLabel(c.last_q)}(${pct(c.last_yoy, 0)})` : "마지막 공시";
+  if (f && f.pred && f.delta != null) {
+    if (f.status === "가속") parts.push(`통관 수출로 본 ${qLabel(f.q)} 매출 증감은 ${pct(f.pred.yoy, 0)} — 95% 구간 전체가 ${lq} 위라 매출 증가율이 높아질 쪽이다.`);
+    else if (f.status === "감속") parts.push(`통관 수출로 본 ${qLabel(f.q)} 매출 증감은 ${pct(f.pred.yoy, 0)} — 95% 구간 전체가 ${lq} 아래라 매출 증가율이 낮아질 쪽이다.`);
+    else parts.push(`통관 수출은 ${qLabel(f.q)} 매출 증감을 ${pct(f.pred.yoy, 0)}로 짚어 ${lq}보다 ${f.delta >= 0 ? "좋아진다" : "나빠진다"}고 말하지만, 95% 구간(${range(f.pred)})이 그 값을 품어 방향을 단정할 수 없다.`);
+  } else if (f) parts.push("관계를 맞출 분기가 모자라 이번 분기 추정이 없다.");
+  if (b.n) parts.push(`과거 ${b.n}개 분기를 그때 자료만으로 추정했을 때 실제가 구간 안에 든 비율 ${b.inside95}%` +
+    (b.signals ? `, ${D.evidence.strong}p 이상 신호 ${b.signals}건의 방향 적중 ${b.hit}%.` : "."));
+  if (!isCredible(c)) parts.push("관계가 확인되지 않은 회사라 이 숫자를 믿을 근거가 약하다" + (c.fit && c.fit.why ? ` — ${c.fit.why}.` : "."));
+  return parts.join(" ");
 }
 function drawDetail() {
   const card = document.getElementById("detail-card");
@@ -673,21 +845,40 @@ function drawDetail() {
   if (!c) return;
   const f = c.focus, filed = c.nowcast.find(n => n.actual != null);
   document.getElementById("detail-title").textContent = `${c.name} (${c.code}) — ${c.sector_name}`;
-  document.getElementById("detail-note").textContent = (c.note || "") + (c.fit && c.fit.why ? ` · 관계 확인 안 됨: ${c.fit.why}` : "");
+  document.getElementById("detail-note").textContent = c.note || "";
+  const k = document.getElementById("detail-kpis");
+  k.replaceChildren();
+  kpi(k, c.last_q ? `마지막 공시 ${qLabel(c.last_q)} 매출 증감` : "마지막 공시", pct(c.last_yoy), c.last_op_yoy == null ? "" : `영업이익 ${pct(c.last_op_yoy)}`, signCls(c.last_yoy));
+  if (f) {
+    kpi(k, `${qLabel(f.q)} 통관 수출 증감`, pct(f.x), (f.kind === "progress" ? `${f.months}/3달 — 분기 진행 중` : "석 달 확정 · 섹터 품목 통관") + (f.excluded ? " · 비교 제외" : ""), signCls(f.x));
+    kpi(k, `${qLabel(f.q)} 추정 매출 증감`, f.pred ? pct(f.pred.yoy, 0) : "관계 없음", f.pred ? `95% ${range(f.pred)}` + (f.due ? ` · 공시 기한 ${f.due}` : "") : "", f.pred ? signCls(f.pred.yoy) : "weak");
+    if (f.delta != null) {
+      const v = kpi(k, "마지막 공시 대비", "", `95% ${pp(f.delta_lo)}~${pp(f.delta_hi)} · t ${num(f.t, 2)}`);
+      statusPill(v, f.status);
+      el("span", { class: signCls(f.delta) }, v, pp(f.delta));
+    }
+  }
+  if (c.price && c.price.void) kpi(k, "공시 뒤 주가", "자료 의심", c.price.void, "weak");
+  else if (priced(c) && c.price.since) kpi(k, `공시 뒤 ${c.price.since.days}일 주가 (KOSPI 대비)`, pct(c.price.since.excess),
+    `z ${num(c.price.since.z)} · ${c.price.moved ? "이미 움직임" : "평소 범위 안"} · ${c.price.date}`, signCls(c.price.since.excess));
+  document.getElementById("detail-read").textContent = readLine(c);
+  const btn = document.getElementById("detail-toggle"), more = document.getElementById("detail-more");
+  btn.setAttribute("aria-expanded", String(state.more));
+  btn.textContent = state.more ? "근거 접기 ▴" : "근거 자세히 보기 ▾ — 분기별 추정과 실제 · 관계 그림 · 검증 표";
+  more.hidden = !state.more;
+  if (!state.more) return;
   const host = document.getElementById("detail-facts");
   host.replaceChildren();
   const fact = (k, v, cls) => { const d = el("div", {}, host); el("span", {}, d, k); el("b", cls ? { class: cls } : {}, d, v); };
-  fact("마지막 공시 분기 매출 증감", c.last_q ? `${qLabel(c.last_q)} ${pct(c.last_yoy)} (영업이익 ${pct(c.last_op_yoy)})` : "–", signCls(c.last_yoy));
-  fact("그 전 분기", c.prev_yoy == null ? "–" : pct(c.prev_yoy), signCls(c.prev_yoy));
-  if (f) fact(`${qLabel(f.q)} 통관 수출 증감${f.kind === "progress" ? ` (${f.months}/3달)` : ""}`, pct(f.x), signCls(f.x));
-  if (f) fact(`${qLabel(f.q)} 추정 매출 증감 (95%)`, f.pred ? `${pct(f.pred.yoy)} (${range(f.pred)})` : "관계 없음", f.pred ? signCls(f.pred.yoy) : "weak");
-  if (f && f.delta != null) fact("변화 · 상태 · t", `${pp(f.delta)} (${pp(f.delta_lo)}~${pp(f.delta_hi)}) · ${f.status} · ${num(f.t, 2)}`, signCls(f.delta));
+  fact("그 전 분기 매출 증감", c.prev_yoy == null ? "–" : pct(c.prev_yoy), signCls(c.prev_yoy));
   if (filed) fact(`${qLabel(filed.q)} 이미 공시 · 수출이 말한 값`, `${pct(filed.actual)} · ${filed.pred ? pct(filed.pred.yoy) : "–"} (${pp(filed.surprise)}${filed.inside === false ? ", 구간 밖" : ""})`, signCls(filed.surprise));
+  fact("관계 r (95% 구간, 쌍 n)", fitText(c.fit), isCredible(c) ? "" : "weak");
   fact("영업 레버리지 (매출 1% → 영업이익 β%)", c.leverage ? `β ${c.leverage.slope.toFixed(2)}, r ${c.leverage.r.toFixed(2)}, n ${c.leverage.n}` : "표본 부족");
   fact("영업이익률 TTM (1년 전 TTM)", c.margin.ttm == null ? "–" : `${c.margin.ttm.toFixed(1)}% (${c.margin.prev == null ? "–" : c.margin.prev.toFixed(1) + "%"})`);
-  if (c.price && c.price.void) fact("주가", c.price.void, "weak");
-  else if (priced(c) && c.price.since) fact(`주가 ${c.price.date} · 공시(${c.price.since.from}) 뒤 ${c.price.since.days}일 KOSPI 대비`, `${pct(c.price.since.excess)} · z ${num(c.price.since.z)}${c.price.moved ? " (이미 움직임)" : ""}`, signCls(c.price.since.excess));
+  drawTimelineLegend();
+  drawTimeline(c);
   drawFit(c);
+  drawBtSummary(c);
   drawEvents(c);
 }
 
@@ -739,6 +930,11 @@ function renderAll() {
   document.getElementById("lead").textContent =
     "분기 통관 수출은 그 분기 실적보다 먼저 확정된다. 이 화면은 그 간격을 쓴다: 회사마다 과거 분기의 '수출 증감 → 매출 증감' 관계를 맞춰 두고, 아직 공시되지 않은 분기의 수출 증감을 넣어 매출 증감을 추정한다. 추정치는 95% 구간과 함께, 과거에 같은 방식으로 맞췄을 때 얼마나 맞았는지, '지난 분기 그대로'보다 나았는지, 그 뒤 주가가 어땠는지를 옆에 두고 본다. 관계가 확인되지 않은 회사는 기본 보기에서 뺀다.";
   setupControls(); drawVerdict(); drawEvidence(); drawSpread(); drawNotes(); renderAll();
+  document.getElementById("detail-toggle").addEventListener("click", () => {
+    state.more = !state.more; drawDetail();
+    if (state.more) document.getElementById("detail-more").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+  document.getElementById("detail-close").addEventListener("click", () => { state.sel = null; renderAll(); });
   let timer = null;
   window.addEventListener("resize", () => { clearTimeout(timer); timer = setTimeout(() => { drawScatter(); drawDetail(); }, 150); });
 })();
