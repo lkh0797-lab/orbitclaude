@@ -41,6 +41,9 @@ class Company:
     # (absorbed stock code, first quarter): from that quarter the YoY base also includes the absorbed
     # company's revenue a year earlier (pro-forma), since the merger's comparatives were not restated.
     absorbed: tuple[tuple[str, str], ...] = ()
+    # last quarter the company exists (merged away after it): its past stays on the sector page and in
+    # the radar's walk-forward record, but it gets no nowcast for later quarters.
+    until: str | None = None
 
 
 @dataclass(frozen=True)

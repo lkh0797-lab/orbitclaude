@@ -418,9 +418,27 @@ def t95(dof: float) -> float:
     return T95[0][1]
 
 
+MIN_CARRY = 8           # consecutive-quarter residual pairs needed to estimate the carry ρ
+MAX_CARRY = 0.9         # ρ is capped so the innovation variance σ²(1−ρ²) never collapses
+
+
+def carry_of(values: list[float], adjacent: list[bool]) -> float:
+    """ρ — lag-1 autocorrelation of a residual series over consecutive quarters, clipped to
+    [0, MAX_CARRY]; 0 with fewer than MIN_CARRY consecutive pairs."""
+    if sum(adjacent) < MIN_CARRY:
+        return 0.0
+    return min(MAX_CARRY, max(0.0, _autocorr(values, adjacent)))
+
+
+def _adjacent(pairs: list[tuple]) -> list[bool]:
+    return [quarter_shift(pairs[i][0], 1) == pairs[i + 1][0] for i in range(len(pairs) - 1)]
+
+
 @dataclass(frozen=True)
 class Fit:
-    """Least squares of ln(1+revenue YoY) on ln(1+export YoY) over paired quarters."""
+    """Least squares of ln(1+revenue YoY) on ln(1+export YoY) over paired quarters, plus the lag-1
+    autocorrelation of its residuals (`rho`): a quarter above the export line tends to stay partly
+    above it next quarter, and the nowcast carries that share of the last known gap forward."""
     n: int
     slope: float
     intercept: float
@@ -429,6 +447,7 @@ class Fit:
     x_mean: float
     sxx: float
     span: tuple[str, str]
+    rho: float = 0.0
 
 
 def fit(pairs: list[tuple[str, float, float]]) -> Fit | None:
@@ -444,13 +463,22 @@ def fit(pairs: list[tuple[str, float, float]]) -> Fit | None:
         return None
     slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
     intercept = my - slope * mx
-    sigma = math.sqrt(sum((y - intercept - slope * x) ** 2 for x, y in zip(xs, ys)) / (n - 2))
-    return Fit(n, slope, intercept, pearson(xs, ys) or 0.0, sigma, mx, sxx, (pairs[0][0], pairs[-1][0]))
+    res = [y - intercept - slope * x for x, y in zip(xs, ys)]
+    sigma = math.sqrt(sum(e * e for e in res) / (n - 2))
+    return Fit(n, slope, intercept, pearson(xs, ys) or 0.0, sigma, mx, sxx, (pairs[0][0], pairs[-1][0]),
+               carry_of(res, _adjacent(pairs)))
 
 
-def predict(f: Fit, x_pct: float | None, extra_sd: float = 0.0, dof: float | None = None) -> dict | None:
+def predict(f: Fit, x_pct: float | None, extra_sd: float = 0.0, dof: float | None = None,
+            carry_from: tuple[float, float] | None = None, steps: int = 1) -> dict | None:
     """Revenue YoY implied by an export YoY with its 95% prediction interval, in percent (plus the
-    log-unit prediction `log` and its standard error `se`).
+    log-unit prediction `log`, its standard error `se`, the export line alone `line` in percent and
+    the carried log amount `carry`).
+
+    `carry_from` = (export YoY, revenue YoY) of the last known quarter, `steps` quarters back: ρ^steps
+    of that quarter's gap to the line is carried into the prediction, and the innovation variance
+    shrinks to σ²(1 − ρ^2·steps) (the parameter terms stay). Without it the whole gap is assumed to
+    close — the plain export line.
 
     `extra_sd` is an additional uncertainty on the export side (log units) — a quarter-to-date
     figure standing in for the full quarter — propagated through the slope. `dof` replaces n−2 for
@@ -458,12 +486,32 @@ def predict(f: Fit, x_pct: float | None, extra_sd: float = 0.0, dof: float | Non
     lx = _log_change(x_pct)
     if lx is None:
         return None
-    ly = f.intercept + f.slope * lx
-    se = f.sigma * math.sqrt(1 + 1 / f.n + (lx - f.x_mean) ** 2 / f.sxx)
+    line = f.intercept + f.slope * lx
+    carried, innov = 0.0, 1.0
+    if carry_from is not None and f.rho > 0:
+        bx, br = _log_change(carry_from[0]), _log_change(carry_from[1])
+        if bx is not None and br is not None:
+            carried = f.rho ** steps * (br - (f.intercept + f.slope * bx))
+            innov = 1 - f.rho ** (2 * steps)
+    ly = line + carried
+    se = f.sigma * math.sqrt(innov + 1 / f.n + (lx - f.x_mean) ** 2 / f.sxx)
     se = math.sqrt(se ** 2 + (f.slope * extra_sd) ** 2)
     t = t95(max(3.0, dof) if dof is not None else f.n - 2)
     return {"yoy": math.expm1(ly) * 100, "lo": math.expm1(ly - t * se) * 100, "hi": math.expm1(ly + t * se) * 100,
-            "log": ly, "se": se}
+            "log": ly, "se": se, "line": math.expm1(line) * 100, "carry": carried}
+
+
+def own_mean(pairs: list[tuple[str, float, float]], last: float | None, steps: int = 1) -> float | None:
+    """The no-export baseline: the company's own average ln(1+revenue YoY) over `pairs`, plus ρ^steps of
+    the last known quarter's gap to that average (ρ from the same series) — the export model with the
+    exports taken out. → revenue YoY in percent."""
+    ys = [_log_change(b) for _, _, b in pairs]
+    if not ys:
+        return None
+    m = sum(ys) / len(ys)
+    rho = carry_of([y - m for y in ys], _adjacent(pairs))
+    ll = _log_change(last)
+    return math.expm1(m + (rho ** steps * (ll - m) if ll is not None else 0.0)) * 100
 
 
 def wilson(k: int, n: int) -> tuple[float, float] | None:
@@ -510,7 +558,7 @@ def partial_yoy(series: Mapping[str, float], months: int) -> dict[str, float | N
 
 def backtest(x: Mapping[str, float | None], r: Mapping[str, float | None], lag: int = 0,
              threshold: float = FLAT, x_signal: Mapping[str, float | None] | None = None,
-             extra_sd: float = 0.0, known: int = 1) -> dict:
+             extra_sd: float = 0.0, known: int = 1, carry: bool = True) -> dict:
     """Walk-forward check of the nowcast. For each paired quarter q the fit uses only pairs up to
     q − `known`, predicts revenue YoY from x[q], and the predicted change against the revenue YoY of
     q − `known` (the last report public when the signal was read) becomes a signal when it is at
@@ -523,13 +571,19 @@ def backtest(x: Mapping[str, float | None], r: Mapping[str, float | None], lag: 
     or two, known earlier), the fit still being on the full-quarter pairs; `extra_sd` widens the
     interval as `predict` does.
 
+    With `carry` (the default, as the live nowcast) ρ^known of the gap to the line at q − `known` —
+    the last pair the training set has — is carried into the prediction (lag 0 only). Every quarter
+    is also predicted without exports (`own_mean` on the same training pairs, carrying the same
+    last report), so the record says what the exports added.
+
     → {"n": quarters predicted, "inside95": % of actuals inside the 95% interval, "mae": mean
-       |predicted − actual| in points over every predicted quarter, "mae_prev"/"mae_naive": the same
-       over the quarters with a comparison quarter, for the nowcast and for "this quarter's YoY =
-       the last reported one" (the forecast the nowcast must beat), "skill": 1 − mae_prev/mae_naive,
-       "win": % of those quarters where the nowcast's error was the smaller, "signals": n, "hit": % of
-       signals whose direction came true, "up"/"down": {"n", "hit", "median_change" (actual change in
-       points)}, "events": [...]}"""
+       |predicted − actual| in points over every predicted quarter, "mae_prev"/"mae_naive"/"mae_base":
+       the same over the quarters with a comparison quarter, for the nowcast, for "this quarter's YoY =
+       the last reported one" and for the no-export baseline, "skill": 1 − mae_prev/mae_naive,
+       "skill_base": 1 − mae_prev/mae_base, "win": % of those quarters where the nowcast's error was
+       the smaller than the last-report forecast's, "signals": n, "hit": % of signals whose direction
+       came true, "base_hit": % of the same signals where the baseline pointed the right way,
+       "up"/"down": {"n", "hit", "median_change" (actual change in points)}, "events": [...]}"""
     pairs = lag_pairs(x, r, lag)
     events = []
     for i, (q, xv, rv) in enumerate(pairs):
@@ -541,32 +595,42 @@ def backtest(x: Mapping[str, float | None], r: Mapping[str, float | None], lag: 
         if f is None or xv is None:
             continue
         n_eff = correlation(train)["n_eff"]
-        p = predict(f, xv, extra_sd, (n_eff - 2) if n_eff else None)
+        last_pair = train[-1] if train and train[-1][0] == cutoff else None
+        p = predict(f, xv, extra_sd, (n_eff - 2) if n_eff else None,
+                    carry_from=(last_pair[1], last_pair[2]) if (carry and lag == 0 and last_pair) else None, steps=known)
         if p is None:
             continue
-        ev = {"q": q, "x": xv, "pred": p["yoy"], "lo": p["lo"], "hi": p["hi"], "actual": rv,
-              "inside": p["lo"] <= rv <= p["hi"], "prev": None, "signal": None, "hit": None}
         prev = r.get(quarter_shift(q, lag - known))
-        if prev is not None and prev > -100:
+        prev = prev if prev is not None and prev > -100 else None
+        base = own_mean(train, prev if carry else None, known)
+        ev = {"q": q, "x": xv, "pred": p["yoy"], "lo": p["lo"], "hi": p["hi"], "actual": rv,
+              "inside": p["lo"] <= rv <= p["hi"], "prev": None, "signal": None, "hit": None,
+              "base": base, "base_hit": None}
+        if prev is not None:
             ev["prev"] = prev
             d = p["yoy"] - prev
             if abs(d) >= threshold:
                 ev["signal"] = "up" if d > 0 else "down"
                 ev["hit"] = (rv - prev > 0) == (d > 0)
+                ev["base_hit"] = (rv - prev > 0) == (base - prev > 0)
         events.append(ev)
     signals = [e for e in events if e["signal"]]
     with_prev = [e for e in events if e["prev"] is not None]
     model = [abs(e["pred"] - e["actual"]) for e in with_prev]
     naive = [abs(e["prev"] - e["actual"]) for e in with_prev]
+    based = [abs(e["base"] - e["actual"]) for e in with_prev]
     mae_naive = sum(naive) / len(naive) if naive else None
     mae_prev = sum(model) / len(model) if model else None
+    mae_base = sum(based) / len(based) if based else None
     out = {"n": len(events), "signals": len(signals),
            "inside95": sum(e["inside"] for e in events) / len(events) * 100 if events else None,
            "mae": sum(abs(e["pred"] - e["actual"]) for e in events) / len(events) if events else None,
-           "mae_prev": mae_prev, "mae_naive": mae_naive, "n_prev": len(with_prev),
+           "mae_prev": mae_prev, "mae_naive": mae_naive, "mae_base": mae_base, "n_prev": len(with_prev),
            "skill": 1 - mae_prev / mae_naive if mae_naive else None,
+           "skill_base": 1 - mae_prev / mae_base if mae_base else None,
            "win": sum(a < b for a, b in zip(model, naive)) / len(model) * 100 if model else None,
-           "hit": sum(e["hit"] for e in signals) / len(signals) * 100 if signals else None, "events": events}
+           "hit": sum(e["hit"] for e in signals) / len(signals) * 100 if signals else None,
+           "base_hit": sum(e["base_hit"] for e in signals) / len(signals) * 100 if signals else None, "events": events}
     for side in ("up", "down"):
         chosen = [e for e in signals if e["signal"] == side]
         out[side] = {"n": len(chosen),

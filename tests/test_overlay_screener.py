@@ -6,6 +6,7 @@ import pytest
 
 from export_overlay import prices as px
 from export_overlay import screener
+from export_overlay import series
 from export_overlay.build import CompanyInput
 from export_overlay.cache import JsonCache
 from export_overlay.config import Company, Sector, View
@@ -172,6 +173,9 @@ def test_screener_payload_shapes_and_gates():
     assert f["delta"] == pytest.approx(f["pred"]["yoy"] - a["last_yoy"], abs=0.11)
     assert f["delta_lo"] <= f["delta"] <= f["delta_hi"] and f["status"] in ("가속", "감속", "불명") and f["t"] is not None
     assert (f["status"] == "가속") == (f["pred"]["lo"] > a["last_yoy"])
+    assert f["base_q"] == a["last_q"] == "2026Q2" and f["stale"] is None and f["line"] is not None
+    assert f["parts"] and f["parts"]["export"] + f["parts"]["gap"] == pytest.approx(f["delta"], abs=0.21)
+    assert a["ended"] is None and "ratio_base" in a["backtest"] and "base" in a["backtest_events"][0]
     assert a["backtest"]["n"] > 0 and a["backtest"]["n"] == len(a["backtest_events"])
     assert a["backtest"]["win_lo"] is not None and a["backtest"]["ratio"] is not None
     assert a["price"]["since"] and a["price"]["since"]["from"] >= "2026-08-14" and a["price"]["moved"] is not None
@@ -182,7 +186,9 @@ def test_screener_payload_shapes_and_gates():
     e = p["evidence"]
     assert e["credible"] == sum(1 for c in p["companies"] if c["fit"] and c["fit"]["credible"])
     assert set(e) >= {"direction", "spread", "inside95", "ratio", "ratio_all", "now", "priced", "after_filing", "strong", "moved_z"}
-    assert set(e["direction"]) == {"all", "credible", "early_all", "early_credible"}
+    assert set(e["direction"]) == {"all", "credible", "early_all", "early_credible", "base_all", "base_credible"}
+    assert e["direction"]["base_all"]["n"] == e["direction"]["all"]["n"]        # the baseline on the same signals
+    assert set(e) >= {"ratio_base", "ratio_base_all"}
     assert set(e["spread"]) == {"signal", "flash", "oracle", "early"}
     assert all(abs(ev["pred"] - ev["prev"]) >= screener.STRONG for c in p["companies"] for ev in c["backtest_events"] if ev["signal"])
     assert e["ratio_all"]["n"] >= e["ratio"]["n"]
@@ -208,3 +214,24 @@ def test_split_like_moves_void_the_price_columns():
     bench = closes(date(2015, 1, 2), 3080, step=0.2)
     p = screener.build_screener([(SECTOR, ex, companies)], {}, {"000001": stock}, bench, date(2026, 10, 21), "now")
     assert "void" in p["companies"][0]["price"] and p["evidence"]["priced"] == 0
+
+
+def test_merged_away_company_keeps_its_record_but_gets_no_nowcast():
+    growth = {y: 0.05 + 0.03 * ((y * 7) % 5) for y in range(2016, 2027)}
+    companies = [CompanyInput(Company("000001", "가"), reports(100, lambda y: growth.get(y, 0.1))),
+                 CompanyInput(Company("000004", "라", until="2025Q3"), reports(80, lambda y: growth.get(y, 0.1)))]
+    p = screener.build_screener([(SECTOR, exports(growth_by_year=growth), companies)], {}, {}, [], date(2026, 10, 21), "now")
+    gone = p["companies"][1]
+    assert gone["ended"] == "2025Q3" and gone["nowcast"] == [] and gone["focus"] is None
+    assert gone["backtest"]["n"] > 0                                              # the past still counts
+
+
+def test_a_comparison_with_an_old_report_gets_no_status():
+    pairs = [(f"20{16 + i // 4}Q{i % 4 + 1}", 10.0 + (i % 5) * 7, 8.0 + (i % 5) * 6) for i in range(20)]
+    f = series.fit(pairs)
+    pending = [{"q": "2026Q3", "kind": "disclosure", "due": "2026-11-16"}]
+    rows = screener._nowcasts(f, 10, pending, {"2026Q3": 30.0}, {"2026Q3": 30.0}, {}, None, None, 12.0, "2026Q1", pairs)
+    assert rows[0]["stale"] == "2026Q1" and rows[0]["status"] is None and rows[0]["delta"] is None
+    assert rows[0]["pred"] is not None
+    fresh = screener._nowcasts(f, 10, pending, {"2026Q3": 30.0}, {"2026Q3": 30.0}, {}, None, None, 12.0, "2026Q2", pairs)
+    assert fresh[0]["stale"] is None and fresh[0]["status"] in ("가속", "감속", "불명")

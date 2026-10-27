@@ -103,6 +103,71 @@ def test_partial_yoy_and_early_signal_backtest():
 def test_backtest_without_pairs_is_empty():
     bt = s.backtest({"2020Q1": 5.0}, {"2020Q1": 3.0})
     assert bt == {"n": 0, "signals": 0, "inside95": None, "mae": None, "mae_prev": None, "mae_naive": None, "n_prev": 0,
+                  "mae_base": None, "skill_base": None, "base_hit": None,
                   "skill": None, "win": None, "hit": None, "events": [],
                   "up": {"n": 0, "hit": None, "median_change": None},
                   "down": {"n": 0, "hit": None, "median_change": None}}
+
+
+# ---------------------------------------------------------------- carry of the last gap, no-export baseline
+def _sticky(n, slope=0.8, wobble=0.12):
+    """Pairs whose gap to the export line drifts slowly (residuals persist from quarter to quarter)."""
+    out = []
+    for i in range(n):
+        q = s.quarter_shift("2016Q1", i)
+        x = 30 * math.sin(i / 2) + 5
+        ly = 0.02 + slope * math.log1p(x / 100) + wobble * math.sin(i / 5)
+        out.append((q, x, math.expm1(ly) * 100))
+    return out
+
+
+def test_fit_measures_how_much_of_the_gap_persists():
+    assert s.fit(_pairs(20, noise=0.05)).rho == 0.0                    # alternating gaps: nothing carries
+    f = s.fit(_sticky(24))
+    assert 0.5 < f.rho <= s.MAX_CARRY
+    assert s.carry_of([1.0, 2.0, 3.0], [True, True]) == 0.0           # too few consecutive pairs
+
+
+def test_predict_carries_rho_of_the_last_gap_and_narrows_the_interval():
+    pairs = _sticky(24)
+    f = s.fit(pairs)
+    q, xb, rb = pairs[-1]
+    gap = math.log1p(rb / 100) - (f.intercept + f.slope * math.log1p(xb / 100))
+    plain = s.predict(f, 20.0, dof=10)
+    p = s.predict(f, 20.0, dof=10, carry_from=(xb, rb))
+    assert p["carry"] == pytest.approx(f.rho * gap) and p["log"] == pytest.approx(plain["log"] + f.rho * gap)
+    assert p["line"] == pytest.approx(plain["yoy"]) and plain["carry"] == 0.0
+    assert p["se"] < plain["se"]
+    two = s.predict(f, 20.0, dof=10, carry_from=(xb, rb), steps=2)
+    assert two["carry"] == pytest.approx(f.rho ** 2 * gap) and p["se"] < two["se"] < plain["se"]
+
+
+def test_own_mean_is_the_export_model_without_exports():
+    pairs = [(s.quarter_shift("2016Q1", i), 0.0, 10.0) for i in range(12)]
+    assert s.own_mean(pairs, None) == pytest.approx(10.0)
+    assert s.own_mean(pairs, 50.0) == pytest.approx(10.0)              # flat history: no carry measured
+    sticky = _sticky(24)
+    ys = [math.log1p(r / 100) for _, _, r in sticky]
+    m = sum(ys) / len(ys)
+    rho = s.carry_of([y - m for y in ys], [True] * (len(ys) - 1))
+    assert rho > 0
+    assert s.own_mean(sticky, 40.0) == pytest.approx(math.expm1(m + rho * (math.log1p(0.4) - m)) * 100)
+
+
+def test_backtest_carries_the_gap_known_at_the_time():
+    pairs = _sticky(28)
+    x = {q: xv for q, xv, _ in pairs}
+    r = {q: rv for q, _, rv in pairs}
+    bt = s.backtest(x, r, threshold=s.FLAT)
+    off = s.backtest(x, r, threshold=s.FLAT, carry=False)
+    assert bt["n"] == off["n"] and bt["mae_prev"] < off["mae_prev"]        # persistent gaps: carrying them helps
+    first = bt["events"][0]
+    train = pairs[:s.MIN_PAIRS]
+    f = s.fit(train)
+    want = s.predict(f, first["x"], dof=s.correlation(train)["n_eff"] - 2, carry_from=train[-1][1:])
+    assert first["pred"] == pytest.approx(want["yoy"]) and first["lo"] == pytest.approx(want["lo"])
+    assert first["base"] == pytest.approx(s.own_mean(train, first["prev"]))
+    assert bt["mae_base"] is not None and bt["skill_base"] == pytest.approx(1 - bt["mae_prev"] / bt["mae_base"])
+    signals = [e for e in bt["events"] if e["signal"]]
+    assert all(e["base_hit"] is not None for e in signals)
+    assert bt["base_hit"] == pytest.approx(sum(e["base_hit"] for e in signals) / len(signals) * 100)

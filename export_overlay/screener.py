@@ -50,7 +50,7 @@ def _fit_payload(f: s.Fit | None, pairs: list) -> tuple[dict | None, float | Non
     band = [dict(x=_r(x), **_pred(s.predict(f, x, dof=dof))) for x in grid]
     return {"n": f.n, "slope": _r(f.slope, 2), "intercept": _r(f.intercept, 3), "r": _r(f.r, 2),
             "lo": _r(c["lo"], 2), "hi": _r(c["hi"], 2), "n_eff": _r(c["n_eff"], 0), "dof": _r(dof, 0),
-            "sigma": _r(f.sigma, 3), "span": list(f.span),
+            "sigma": _r(f.sigma, 3), "span": list(f.span), "rho": _r(f.rho, 2),
             "credible": c["lo"] is not None and c["lo"] > 0, "why": None, "band": band}, dof
 
 
@@ -61,6 +61,8 @@ def _backtest_payload(bt: dict) -> dict:
     return {"n": bt["n"], "inside95": _r(bt["inside95"], 0), "mae": _r(bt["mae"]), "mae_prev": _r(bt["mae_prev"]),
             "mae_naive": _r(bt["mae_naive"]),
             "n_prev": bt["n_prev"], "ratio": _r(1 - bt["skill"], 2) if bt["skill"] is not None else None,
+            "mae_base": _r(bt["mae_base"]), "ratio_base": _r(1 - bt["skill_base"], 2) if bt["skill_base"] is not None else None,
+            "base_hit": _r(bt["base_hit"], 0),
             "win": _r(bt["win"], 0), "win_lo": _r(w[0], 0) if w else None, "win_hi": _r(w[1], 0) if w else None,
             "signals": bt["signals"], "hit": _r(bt["hit"], 0), "up": side(bt["up"]), "down": side(bt["down"])}
 
@@ -76,12 +78,26 @@ def _margin(qs: Mapping[str, s.Quarter]) -> dict:
             "last": _r(over(done[-1:])) if done else None}
 
 
+def _steps(a: str, b: str) -> int:
+    """Quarters from a to b ('2026Q2' → '2026Q3' = 1)."""
+    return (int(b[:4]) * 4 + int(b[5])) - (int(a[:4]) * 4 + int(a[5]))
+
+
 def _nowcasts(f: s.Fit | None, dof: float | None, pending: list[dict], q_yoy: Mapping[str, float | None],
               q_stat: Mapping[str, float | None], actual: Mapping[str, float | None], qtd: dict | None,
-              extra_sd: float | None, last_yoy: float | None) -> list[dict]:
+              extra_sd: float | None, last_yoy: float | None, last_q: str | None,
+              pairs: list[tuple[str, float, float]]) -> list[dict]:
     """One entry per pending quarter: the export figure, the prediction with its interval, the status
     against the last reported YoY ('가속' when the whole interval is above it, '감속' below, else '불명'),
-    t = (prediction − last) / SE in log units, and — when the company has filed — the actual."""
+    t = (prediction − last) / SE in log units, and — when the company has filed — the actual.
+
+    The prediction carries ρ^k of the gap to the export line at the last reported quarter (k quarters
+    back, `series.predict`). The change against that report splits into what the exports moved —
+    slope × the change in ln(1+export YoY) since that quarter, taken from the last report's level —
+    and the rest, the share of last quarter's gap expected to close (`parts`, points). A comparison
+    with a report more than one quarter old gets no status or change (`stale` = that quarter): it would
+    rank a several-quarter change among one-quarter ones."""
+    at = {q: (a, b) for q, a, b in pairs}
     out = []
     for p in pending:
         q = p["q"]
@@ -89,21 +105,36 @@ def _nowcasts(f: s.Fit | None, dof: float | None, pending: list[dict], q_yoy: Ma
             x, months, sd = (qtd or {}).get("yoy"), p["months"], extra_sd
         else:
             x, months, sd = q_stat.get(q), 3, 0.0
+        steps = _steps(last_q, q) if last_q else None
+        base = at.get(last_q) if last_q else None
         usable = f and x is not None and (p["kind"] != "progress" or sd is not None)
-        pred = s.predict(f, x, sd or 0.0, dof) if usable else None
+        pred = s.predict(f, x, sd or 0.0, dof, carry_from=base, steps=max(1, steps or 1)) if usable else None
         filed = actual.get(q)
         row = {"q": q, "kind": p["kind"], "due": p.get("due"), "months": months, "x": _r(x),
                "excluded": q_yoy.get(q) is not None and q_stat.get(q) is None,
-               "pred": _pred(pred), "actual": _r(filed), "status": None, "t": None, "delta": None, "delta_lo": None,
+               "pred": _pred(pred), "line": _r(pred["line"]) if pred else None,
+               "carry": _r(pred["carry"], 3) if pred else None,
+               "rho": _r(f.rho, 2) if f else None, "base_q": last_q, "stale": None, "parts": None,
+               "actual": _r(filed), "status": None, "t": None, "delta": None, "delta_lo": None,
                "delta_hi": None, "surprise": _r(filed - pred["yoy"]) if (filed is not None and pred) else None,
                "inside": (pred["lo"] <= filed <= pred["hi"]) if (filed is not None and pred) else None}
         if pred and filed is None and last_yoy is not None and last_yoy > -100:
-            row.update(delta=_r(pred["yoy"] - last_yoy), delta_lo=_r(pred["lo"] - last_yoy), delta_hi=_r(pred["hi"] - last_yoy),
-                       t=_r((pred["log"] - math.log1p(last_yoy / 100)) / pred["se"], 2) if pred["se"] else None,
-                       status="가속" if pred["lo"] > last_yoy else "감속" if pred["hi"] < last_yoy else "불명")
+            if steps != 1:
+                row["stale"] = last_q
+            else:
+                row.update(delta=_r(pred["yoy"] - last_yoy), delta_lo=_r(pred["lo"] - last_yoy),
+                           delta_hi=_r(pred["hi"] - last_yoy),
+                           t=_r((pred["log"] - math.log1p(last_yoy / 100)) / pred["se"], 2) if pred["se"] else None,
+                           status="가속" if pred["lo"] > last_yoy else "감속" if pred["hi"] < last_yoy else "불명")
+                lb = s._log_change(base[0]) if base else None
+                if lb is not None:
+                    ll = math.log1p(last_yoy / 100)
+                    moved = f.slope * (math.log1p(x / 100) - lb)
+                    export_pts = (math.exp(ll + moved) - math.exp(ll)) * 100
+                    row["parts"] = {"export": _r(export_pts), "gap": _r(pred["yoy"] - last_yoy - export_pts)}
         out.append(row)
         if filed is not None:
-            last_yoy = filed
+            last_yoy, last_q = filed, q
     return out
 
 
@@ -144,17 +175,18 @@ def long_short(events: list[dict], ret: str = "excess", signal: str = "delta") -
     return out
 
 
-def _hit(rows: list[dict]) -> dict:
-    k = sum(e["hit"] for e in rows)
+def _hit(rows: list[dict], key: str = "hit") -> dict:
+    k = sum(e[key] for e in rows)
     w = s.wilson(k, len(rows)) if rows else None
     return {"n": len(rows), "hit": _r(k / len(rows) * 100, 0) if rows else None,
             "lo": _r(w[0], 0) if w else None, "hi": _r(w[1], 0) if w else None}
 
 
-def _ratio(bts: list[dict]) -> dict:
-    """Pooled nowcast error over pooled "same as last report" error, both over the same quarters."""
-    rows = [b for b in bts if b["n_prev"] and b["mae_naive"]]
-    naive = sum(b["mae_naive"] * b["n_prev"] for b in rows)
+def _ratio(bts: list[dict], against: str = "mae_naive") -> dict:
+    """Pooled nowcast error over the pooled error of `against` ("same as last report", or the no-export
+    baseline), both over the same quarters."""
+    rows = [b for b in bts if b["n_prev"] and b[against]]
+    naive = sum(b[against] * b["n_prev"] for b in rows)
     return {"n": sum(b["n_prev"] for b in rows),
             "value": _r(sum(b["mae_prev"] * b["n_prev"] for b in rows) / naive, 2) if naive else None}
 
@@ -172,7 +204,10 @@ def evidence(company_rows: list[dict], events: list[dict], early: list[dict], si
            "direction": {"all": _hit([e for e in signals if e["signal"]]),
                          "credible": _hit([e for e in signals if e["signal"] and e["code"] in credible]),
                          "early_all": _hit([e for e in early_signals if e["signal"]]),
-                         "early_credible": _hit([e for e in early_signals if e["signal"] and e["code"] in credible])},
+                         "early_credible": _hit([e for e in early_signals if e["signal"] and e["code"] in credible]),
+                         # the no-export baseline (own average + the same carry) on the same signals
+                         "base_all": _hit([e for e in signals if e["signal"]], "base_hit"),
+                         "base_credible": _hit([e for e in signals if e["signal"] and e["code"] in credible], "base_hit")},
            "spread": {"signal": long_short(ev), "flash": long_short(ev, "flash"),
                       "oracle": long_short(ev, "excess", "actual_change"), "early": long_short(er)}}
     # calibration and the naive baseline over every walk-forward quarter
@@ -181,6 +216,8 @@ def evidence(company_rows: list[dict], events: list[dict], early: list[dict], si
     out["inside95"] = {"n": n, "share": _r(sum(b["inside95"] * b["n"] for b in bts) / n, 0) if n else None}
     out["ratio"] = _ratio(bts)
     out["ratio_all"] = _ratio([c["backtest"] for c in company_rows])
+    out["ratio_base"] = _ratio(bts, "mae_base")
+    out["ratio_base_all"] = _ratio([c["backtest"] for c in company_rows], "mae_base")
     return out
 
 
@@ -226,7 +263,8 @@ def build_screener(sectors: list[tuple[Sector, ItemExports, list[CompanyInput]]]
         bf = s.fit(pairs)
         fit_row, dof = _fit_payload(bf, pairs)
         last_b = basket_yoy.get(reported) if reported else None
-        b_now = _nowcasts(bf, dof, pending, q_yoy, q_stat, {}, qtd, extra_sd, last_b)
+        b_now = _nowcasts(bf, dof, pending, q_yoy, q_stat, {}, qtd, extra_sd, last_b,
+                          reported if last_b is not None else None, pairs)
         sector_rows.append({
             "key": sector.key, "name": sector.name, "noun": sector.noun, "view": view.label, "currency": currency,
             "caveat": sector.caveat, "companies": len(ok), "reported": reported, "last_yoy": _r(last_b),
@@ -246,12 +284,18 @@ def build_screener(sectors: list[tuple[Sector, ItemExports, list[CompanyInput]]]
             fit_row, dof = _fit_payload(f, pairs)
             last_q = max((q for q, v in ryoy.items() if v is not None), default=None)
             last = ryoy.get(last_q) if last_q else None
-            now = _nowcasts(f, dof, pending, q_yoy, q_stat, ryoy, qtd, extra_sd, last)
+            ended = ci.company.until
+            # a company merged away gets no nowcast after its last quarter; its past stays in the record
+            now = [] if ended else _nowcasts(f, dof, pending, q_yoy, q_stat, ryoy, qtd, extra_sd, last, last_q, pairs)
             bt = s.backtest(q_stat, ryoy, threshold=STRONG)
             if fit_row and bt["skill"] is not None and bt["skill"] <= 0:
                 # a correlation the nowcast cannot turn into a better forecast than "same as last quarter"
                 fit_row["credible"] = False
                 fit_row["why"] = "지난 분기 그대로보다 못 맞힘"
+            elif fit_row and bt["skill_base"] is not None and bt["skill_base"] <= 0:
+                # the exports add nothing to the company's own average carried the same way
+                fit_row["credible"] = False
+                fit_row["why"] = "수출 없는 기준선보다 못 맞힘"
             elif fit_row and not fit_row["credible"]:
                 fit_row["why"] = "상관 구간이 0을 품음"
             early = (s.backtest(q_stat, ryoy, threshold=STRONG, x_signal=first_month, extra_sd=first_sd or 0.0, known=EARLY_KNOWN)
@@ -288,7 +332,7 @@ def build_screener(sectors: list[tuple[Sector, ItemExports, list[CompanyInput]]]
             focus = _focus(now)
             company_rows.append({
                 "code": code, "name": ci.company.name, "sector": sector.key, "sector_name": sector.name,
-                "note": ci.company.note, "last_q": last_q, "last_yoy": _r(last),
+                "note": ci.company.note, "ended": ended, "last_q": last_q, "last_yoy": _r(last),
                 "prev_yoy": _r(ryoy.get(s.quarter_shift(last_q, -1))) if last_q else None,
                 "last_op_yoy": _r(oyoy.get(last_q)) if last_q else None,
                 "fit": fit_row, "nowcast": now, "focus": focus,
@@ -297,7 +341,7 @@ def build_screener(sectors: list[tuple[Sector, ItemExports, list[CompanyInput]]]
                           "ratio": _r(1 - early["skill"], 2) if early["skill"] is not None else None} if early else None,
                 "backtest_events": [{"q": e["q"], "x": _r(e["x"]), "pred": _r(e["pred"]), "lo": _r(e["lo"]), "hi": _r(e["hi"]),
                                      "actual": _r(e["actual"]), "inside": e["inside"], "prev": _r(e["prev"]),
-                                     "signal": e["signal"], "hit": e["hit"],
+                                     "signal": e["signal"], "hit": e["hit"], "base": _r(e["base"]),
                                      "excess": next((_r(x["excess"]) for x in events if x["q"] == e["q"]), None)}
                                     for e in bt["events"]],
                 "leverage": {"n": lev.n, "slope": _r(lev.slope, 2), "r": _r(lev.r, 2)} if lev else None,
@@ -307,7 +351,8 @@ def build_screener(sectors: list[tuple[Sector, ItemExports, list[CompanyInput]]]
             })
 
     ev = evidence(company_rows, all_events, all_early, all_signals, all_early_signals)
-    live = [c for c in company_rows if c["fit"] and c["fit"]["credible"] and c["focus"] and c["focus"]["status"]]
+    live = [c for c in company_rows
+            if c["fit"] and c["fit"]["credible"] and not c["ended"] and c["focus"] and c["focus"]["status"]]
     n_live = len(live)
     ev["now"] = {"n": n_live,
                  "up": sum(1 for c in live if c["focus"]["status"] == "가속"),
