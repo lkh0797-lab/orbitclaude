@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-휩쓸림 — 낙폭 쪼개기(시장 · 업종 · 회사 몫) · 지금 판 · 달말 패널 검증 (2026-10-27, EXHIBIT 11). 규칙은 휩쓸림.py(2026-10-27 설계 때 정함 · 외부 검증 없음).
+덩달아 하락(파일 이름 휩쓸림) — 낙폭 쪼개기(시장 · 업종 · 회사 몫) · 지금 판 · 달말 패널 검증 (2026-10-27, EXHIBIT 11). 규칙은 휩쓸림.py(2026-10-27 설계 때 정함 · 외부 검증 없음).
 
 단계
   latest  가격 캐시 988 종목 + KOSPI(ECOS + price_idx 이어 붙임) + 가속도 캐시 → 마지막 종가일의 전 종목 분해 · 갈래 · 사업 · 값 자리 · 신호판 K 붙임. 1분쯤.
@@ -346,7 +346,7 @@ def study(C, codes, nboot):
         elig_all.extend({"code": r["code"], "t": r["t"], "ex6m": r.get("ex6m"), "ex12m": r.get("ex12m"), "biz": r.get("biz"), "val": r.get("val")} for r in el)
         months.append(s)
         if k % 12 == 0:
-            log("  달말 %s — 살아 있는 %d · 20%% 넘게 빠진 %d · 휩쓸림 %d · 후보 %d (%.0f초)" % (s["t"], s["n_live"], s["n_drop"], s["n_swept"], s["n_cand"], time.time() - t0))
+            log("  달말 %s — 살아 있는 %d · 20%% 넘게 빠진 %d · 덩달아 하락 %d · 후보 %d (%.0f초)" % (s["t"], s["n_live"], s["n_drop"], s["n_swept"], s["n_cand"], time.time() - t0))
     log("패널 %d 달 · 갈래 행 %d · 적격 행 %d (%.0f초)" % (len(months), sum(1 for r in rows if r["cls"]), len(elig_all), time.time() - t0))
     E = [r for r in rows if r["elig"] and r["cls"] is not None]
     up = [r for r in E if r["biz"] == "up"]
@@ -387,7 +387,7 @@ def study(C, codes, nboot):
         rm = SW._median([r["r"] for r in E if r["cls"] == ck])
         res["beta"][ck] = {"n": len(bs), "median": r_(SW._median(bs), 3), "p10": r_(SW._q(bs, .1), 3), "p90": r_(SW._q(bs, .9), 3),
                            "r_med": r_(rm * 100, 2) if rm is not None else None}
-    # 민감도 — 갈래 경계 ⅓ · ⅔, 창 60 · 250(사업↑ 안에서 휩쓸림 − 회사 탓)
+    # 민감도 — 갈래 경계 ⅓ · ⅔, 창 60 · 250(사업↑ 안에서 덩달아 하락 − 회사 탓)
     A2 = [r for r in up if r["cls_s"] == "swept"]
     B2 = [r for r in up if r["cls_s"] == "own"]
     res["sens"]["share"] = dict(SW.compare(A2, B2, "ex12m", nboot, seed=23), n_a=len(A2), n_b=len(B2), what="갈래 경계 ⅓ · ⅔")
@@ -477,7 +477,7 @@ def main():
     C = Ctx(codes)
     t0 = time.time()
     L = latest(C, codes)
-    log("지금 판 %s — 살아 있는 %d · 20%% 넘게 빠진 %d · 휩쓸림 %d · 후보 %d (%.0f초)" % (L["asof"], L["counts"]["n_live"], L["counts"]["n_drop"], L["counts"]["n_swept"],
+    log("지금 판 %s — 살아 있는 %d · 20%% 넘게 빠진 %d · 덩달아 하락 %d · 후보 %d (%.0f초)" % (L["asof"], L["counts"]["n_live"], L["counts"]["n_drop"], L["counts"]["n_swept"],
                                                                         L["counts"]["n_cand"], time.time() - t0))
     res = dict(L, v=SW.VERSION, built=built, mode="full" if a.full else "latest",
                rules={"hash": SW.rules_hash(), "frozen": SW.FROZEN, "log": SW.RULES_LOG, "primary": SW.PRIMARY["text"], "min_neff": SW.MIN_NEFF},
@@ -489,7 +489,7 @@ def main():
                        "베타는 낙폭 창(120 거래일) 앞 250 거래일 추정, 1 쪽으로 반 당김 · 업종은 KSIC 2자리(동료 5곳 미만이면 업종 몫 0)",
                        "신호판 K · 빨간불은 지금 판만 있다(과거 재현 없음) — 후보를 가르는 데 쓰지 않는다",
                        "분기 값이 늦은 정정(분기 말 + 120일) · 묵음(200일)이면 '사업 모름' — 후보가 되지 않는다",
-                       "'휩쓸림'은 낙폭의 까닭이 시장 · 업종 쪽이라는 뜻이지, 오른다는 뜻이 아니다 — 과거 성적은 ④ 한 칸에만"])
+                       "'덩달아 하락'은 낙폭의 까닭이 시장 · 업종 쪽이라는 뜻이지, 오른다는 뜻이 아니다 — 과거 성적은 ④ 한 칸에만"])
     _save(os.path.join(a.out, "result.json"), res)
     if a.full:
         t0 = time.time()
@@ -497,7 +497,7 @@ def main():
             SW.START = max(SW.START, SW.shift(dt.date.today().strftime("%Y%m%d"), -400 - 31 * a.months))
         bt = study(C, codes, a.boot)
         P = bt["primary"]
-        log("주 지표 휩쓸림 − 회사 탓(사업↑, 12개월): %+.2f%%p %s n %d · %d · n_eff %d — %s (%.0f초)" % (P["diff"] or 0, P.get("ci"), P["n_a"], P["n_b"], P["n_eff"], P["verdict"], time.time() - t0))
+        log("주 지표 덩달아 하락 − 회사 탓(사업↑, 12개월): %+.2f%%p %s n %d · %d · n_eff %d — %s (%.0f초)" % (P["diff"] or 0, P.get("ci"), P["n_a"], P["n_b"], P["n_eff"], P["verdict"], time.time() - t0))
         _save(os.path.join(a.out, "bt.json"), bt)
     log("끝 (%.0f초)" % (time.time() - t_all))
 
