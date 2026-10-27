@@ -155,7 +155,8 @@ details summary { cursor: pointer; color: var(--accent); margin: 4px 0; font-siz
 .rank .bar .tot.up { background: var(--up); } .rank .bar .tot.dn { background: var(--down); }
 .rank .bar .cap { position: absolute; top: 50%; transform: translateY(-50%); font-size: 11px; color: var(--muted); }
 .rank .bar .cap-l { left: 1px; } .rank .bar .cap-r { right: 1px; }
-.rank .bar .v { position: absolute; top: 50%; transform: translateY(-50%); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.rank .bar .v { position: absolute; top: 50%; transform: translateY(-50%); font-size: 12px; font-weight: 700; white-space: nowrap;
+  background: var(--surface); padding: 0 3px; border-radius: 4px; line-height: 1.35; }
 .rank .r.sig { background: var(--wash); }
 .rank .r.sig:hover { background: var(--accent-soft); }
 .rank-more { all: unset; box-sizing: border-box; display: block; width: 100%; cursor: pointer; margin: 6px 0 2px; padding: 8px 10px; border-radius: 8px;
@@ -168,7 +169,13 @@ details summary { cursor: pointer; color: var(--accent); margin: 4px 0; font-siz
 .rank .est small { display: block; color: var(--muted); font-size: 11.5px; font-weight: 400; }
 .rank .px { text-align: right; white-space: nowrap; font-size: 12.5px; color: var(--ink-2); }
 .rank .px b { display: block; font-weight: 700; color: var(--ink); }
-@media (max-width: 760px) { .rank .hd, .rank .r { grid-template-columns: 110px minmax(0, 1fr) 110px; } .rank .px, .rank .hd .px { display: none; } }
+/* 좁은 폭: 이름 · 추정을 한 줄에, 막대는 그 아래 전체 폭으로 */
+@media (max-width: 760px) {
+  .rank .r { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "nm est" "bar bar"; row-gap: 4px; }
+  .rank .r .nm { grid-area: nm; } .rank .r .est { grid-area: est; } .rank .r .bar { grid-area: bar; }
+  .rank .r .px { display: none; }
+  .rank .hd { grid-template-columns: 1fr; } .rank .hd > span { display: none; }
+}
 /* 고른 회사 — 요약(핵심 숫자 다섯 · 한 문장)만 먼저, 근거(분기별 그림 · 관계 그림 · 표)는 '자세히 보기' 뒤 (2026-10-27) */
 .dhead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .ghostbtn { font: inherit; font-size: 12.5px; color: var(--ink-2); background: transparent; border: 1px solid var(--border-2); border-radius: 7px; padding: 3px 10px; cursor: pointer; white-space: nowrap; }
@@ -544,9 +551,10 @@ function rankRow(host, c, X) {
   if (f.parts) { lane("ex", f.parts.export); lane("gap", f.parts.gap); } else lane("one", f.delta);
   const tot = el("i", { class: "tot " + statusCls(f.status) }, bar); tot.style.left = X(f.delta) + "%";
   const ends = f.parts ? [f.delta, f.parts.export, f.parts.gap] : [f.delta];
-  const v = el("span", { class: "v " + statusText(f.status) }, bar, pp(f.delta) + (Math.abs(f.delta) > XMAX ? " ▸" : ""));
-  if (f.delta >= 0) { const at = X(Math.max(...ends)) + 1; if (at > 88) v.style.right = "12px"; else v.style.left = at + "%"; }
-  else { const at = 100 - X(Math.min(...ends)) + 1; if (at > 88) v.style.left = "12px"; else v.style.right = at + "%"; }
+  // 합계 숫자 — 막대 끝 바깥에, 끝이 축 가장자리에 붙으면 합계 눈금 안쪽에(바탕을 깔아 막대 위에서도 읽히게)
+  const v = el("span", { class: "v " + statusText(f.status) }, bar, pp(f.delta));
+  if (f.delta >= 0) { const at = X(Math.max(...ends)) + 1; if (at > 86) v.style.right = (100 - X(f.delta) + 1.5) + "%"; else v.style.left = at + "%"; }
+  else { const at = 100 - X(Math.min(...ends)) + 1; if (at > 86) v.style.left = (X(f.delta) + 1.5) + "%"; else v.style.right = at + "%"; }
   const est = el("div", { class: "est" }, row);
   el("b", { class: f.pred ? statusText(f.status) : "weak" }, est, f.pred ? pct(f.pred.yoy, 0) : "–");
   if (f.pred) el("span", { class: "weak", style: "font-weight:400;font-size:11.5px" }, est, ` (${pct(f.pred.lo, 0)}~${pct(f.pred.hi, 0)})`);
