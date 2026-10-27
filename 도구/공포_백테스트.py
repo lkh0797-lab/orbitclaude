@@ -51,6 +51,7 @@ def _load(name, file):
 G = _load("공포", "공포.py")
 T = _load("탑픽", "탑픽.py")
 DRK = _load("드러켄밀러", "드러켄밀러.py")
+TK = _load("기술", "기술.py")
 
 
 def log(*a):
@@ -428,6 +429,25 @@ def load_flows():
     return d.get("flows") or {}, d.get("date")
 
 
+def rs_day(C, codes, d):
+    """그날 상대강도 — 기술.rs_raw(IBD 식: 2×63봉 + 126 · 189 · 252봉 수익률)를 그날 시세 있는 전 종목 안 1~99 로(99가 가장 강하다).
+    봉이 252 개 안 되거나(상장 1년 안) 그날 종가가 묵었으면 빠진다. → ({code: 1~99}, {code: [63, 126, 189, 252봉 수익률 %]})."""
+    raw, parts = {}, {}
+    for c in codes:
+        ks = C.P.ks.get(c)
+        if not ks:
+            continue
+        i = bisect.bisect_right(ks, d) - 1
+        if i < 252 or T.days_between(ks[i], d) > T.STALE:
+            continue
+        v = TK.rs_raw({"c": C.P.vs[c]}, i)
+        if v is None:
+            continue
+        raw[c] = v
+        parts[c] = [r_(TK._roc(C.P.vs[c], i, n), 1) for n in (63, 126, 189, 252)]
+    return TK.rank99(raw), parts
+
+
 def latest(C, codes, F):
     D = F["d"]
     # 판단일 = 가격 캐시가 가장 많이 들어온 마지막 날(오늘 종가는 내일 산다)
@@ -440,6 +460,7 @@ def latest(C, codes, F):
     d = max((k for k, v in cnt.items() if v >= 0.5 * tops[0][1]), default=D[-1]) if tops else D[-1]
     rows = [r for r in (C.row(c, d) for c in codes) if r]
     cut = judge_day(rows)
+    rs, rsp = rs_day(C, codes, d)
     flows, fd = load_flows()
     out = []
     for r in rows:
@@ -453,11 +474,12 @@ def latest(C, codes, F):
         out.append({"code": r["code"], "name": nm, "mkt": mk, "sector": C.sectors.get(r["code"], "기타"), "cand": r["cand"],
                     "g_dd": r["g_dd"], "g_pbr": r["g_pbr"], "g_profit": r["g_profit"], "dd": r_(r["dd"], 1), "pbr": r_(r["pbr"], 2),
                     "per": r_(r["per"], 1), "mcap": r_((r["mcap"] or 0) / 1e8, 0), "tv": r_((r["tv"] or 0) / 1e8, 1), "lab": r["lab"],
+                    "rs": rs.get(r["code"]), "rs_p": rsp.get(r["code"]),
                     "flow": ({"f5": f.get("f5"), "o5": f.get("o5"), "f20": f.get("f20"), "o20": f.get("o20"), "turn": turn} if f else None)})
     out.sort(key=lambda x: (not x["cand"], x["pbr"] if x["pbr"] is not None else 99))          # 수급 전환은 검증 못 한 조건 — 순서에 안 쓴다
     el = [r for r in rows if r["elig"]]
     return {"d": d, "pbr_cut": r_(cut, 3), "n_rows": len(rows), "n_elig": len(el), "n_cand": sum(1 for x in out if x["cand"]),
-            "n_dd": sum(1 for r in el if r["g_dd"]), "rows": out, "flows_asof": fd, "flows_n": len(flows), "th": TH, "th_text": TH_TEXT}
+            "n_dd": sum(1 for r in el if r["g_dd"]), "rows": out, "rs_n": len(rs), "flows_asof": fd, "flows_n": len(flows), "th": TH, "th_text": TH_TEXT}
 
 
 # ---------------------------------------------------------------- 실행

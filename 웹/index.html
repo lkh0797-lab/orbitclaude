@@ -8299,7 +8299,9 @@ function frScreen(R, B){
     const sel=rows.filter(r=>S.frCand==='two'?true:S.frCand==='flow'?(r.cand&&r.flow&&r.flow.turn):r.cand);
     if(!sel.length){ blk.appendChild(el('p','frNote','해당 회사 없음')); return; }
     const wrap=el('div','frTblWrap'); const t=el('table','frTbl frCand');
-    const hr=el('tr'); ['회사','관문','52주 고점 대비','PBR','PER','시총(억)','거래대금(억)','외국인 5일 / 20일','기관 5일 / 20일'].forEach(x=>hr.appendChild(el('th',null,x))); t.appendChild(hr);
+    const hr=el('tr'); ['회사','관문','52주 고점 대비','PBR','PER','시총(억)','상대강도','외국인 5일 / 20일','기관 5일 / 20일'].forEach(x=>{ const th=el('th',null,x);
+      if(x==='상대강도') th.title='IBD 식 RS 1~99 — 2×3개월 + 6 · 9 · 12개월 수익률을 그날 시세 있는 전 종목 '+(L.rs_n||'')+'곳과 견준 순위. 99가 가장 강하다';
+      hr.appendChild(th); }); t.appendChild(hr);
     const LIM=80, plist=[];
     sel.slice(0,LIM).forEach((r,ri)=>{ const tr=el('tr',r.cand?'c':'');
       const td=el('td','nm'); const a=el('a',null,r.name); a.href=location.pathname+'?co='+encodeURIComponent(r.code)+'&tab=fund';
@@ -8313,13 +8315,17 @@ function frScreen(R, B){
       tr.appendChild(el('td',null,r.pbr!=null?r.pbr.toFixed(2):'—'));
       tr.appendChild(el('td',null,r.per!=null?r.per.toFixed(1):'—'));
       tr.appendChild(el('td',null,r.mcap!=null?Math.round(r.mcap).toLocaleString('ko-KR'):'—'));
-      tr.appendChild(el('td',null,r.tv!=null?r.tv.toFixed(0):'—'));
+      const rs=el('td',r.rs==null?'dim':r.rs>=70?'up':r.rs<=30?'dn':null,r.rs!=null?String(r.rs):(L.rs_n?'1년 미만':'—'));
+      rs.title=r.rs_p?'RS '+r.rs+' — 수익률 3개월 '+r.rs_p.map((v,i)=>(i?['6','9','12'][i-1]+'개월 ':'')+(v==null?'—':(v>0?'+':'')+v.toFixed(1)+'%')).join(' · '):(L.rs_n?'상장 1년이 안 돼 RS 를 못 잼':'RS 는 다음 갱신부터');
+      tr.appendChild(rs);
       const fl=r.flow, fv=(a1,b1)=>(a1==null?'—':(a1>0?'+':'')+Math.round(a1))+' / '+(b1==null?'—':(b1>0?'+':'')+Math.round(b1));
       tr.appendChild(el('td',fl?frSgn(fl.f5):'dim',fl?fv(fl.f5,fl.f20):'자료 없음'));
       tr.appendChild(el('td',fl?frSgn(fl.o5):'dim',fl?fv(fl.o5,fl.o20):'자료 없음'));
       t.appendChild(tr); });
     wrap.appendChild(t); blk.appendChild(wrap);
     if(sel.length>LIM) blk.appendChild(el('p','frNote','PBR 낮은 순 '+LIM+'곳까지 — 나머지 '+(sel.length-LIM)+'곳은 생략.'));
+    blk.appendChild(el('p','frNote','상대강도 = IBD 식 RS(차트 셋업 탭과 같은 식) — 2×3개월 + 6 · 9 · 12개월 수익률을 '+frDot(L.d)+' 시세 있는 전 종목 '+(L.rs_n||0)+'곳과 견줘 1~99, 99가 가장 강하다(70↑ 빨강 · 30↓ 파랑). '+
+      '전 종목과 견준 순위라 52주 낙폭이 커도 RS 는 높을 수 있다(시장이 같이 빠졌거나 최근 3개월에 버텼다). 과거 검증은 안 했다(표시만). 숫자에 마우스를 올리면 기간별 수익률.'));
     blk.appendChild(el('p','frNote','수급(억원)은 Tech KIS 스냅샷 '+frDot(L.flows_asof)+' 기준 '+(L.flows_n||0)+'곳만 — 나머지는 "자료 없음". 수급 전환은 과거 자료가 없어 검증하지 못한 조건이라 후보를 가르는 데 쓰지 않는다. '+
       '지수 단계에서는 외국인 순매수(한국은행, 2003~)로 같은 생각을 검증했다 — ② 의 "공포 + 낙폭 + 수급 반전" 줄.'));
   };
