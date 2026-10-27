@@ -205,3 +205,15 @@ def test_negative_derived_revenue_is_treated_as_missing():
     q = s.company_quarters(reports)
     assert q["2017Q3"].revenue == 6000
     assert "2017Q4" not in q or q["2017Q4"].revenue is None
+
+
+def test_contributions_add_up_to_total_growth_and_sort_by_direction():
+    up = s.contributions({"a": 150.0, "b": 40.0, "c": 20.0}, {"a": 100.0, "b": 50.0, "c": 10.0})
+    assert [r["key"] for r in up] == ["a", "c", "b"]                       # biggest addition first
+    assert sum(r["pp"] for r in up) == pytest.approx(s.pct_change(210, 160))
+    assert up[0]["pp"] == pytest.approx(50 / 160 * 100) and up[0]["yoy"] == pytest.approx(50)
+    down = s.contributions({"a": 50.0, "b": 60.0}, {"a": 100.0, "b": 50.0})
+    assert [r["key"] for r in down] == ["a", "b"] and down[0]["delta"] == -50  # a falling total: biggest drop first
+    new = s.contributions({"a": 10.0, "n": 5.0}, {"a": 10.0})
+    assert new[0]["key"] == "n" and new[0]["yoy"] is None                 # a part with no base has no growth rate
+    assert s.contributions({"a": 1.0}, {}) == [] and s.contributions({}, {"a": 0.0}) == []

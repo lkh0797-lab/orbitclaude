@@ -302,3 +302,48 @@ def test_absorbed_company_gives_a_pro_forma_line_flagged_in_the_payload():
     q = p["companies"][0]["quarters"]["2018Q1"]
     assert q["proforma"] and not q["restated"]
     assert q["revenue_yoy"] == round((121 / (111 + 56) - 1) * 100, 1)        # base = own 2017Q1 + target's 2017Q1
+
+
+def test_why_splits_the_last_three_months_by_item_and_country():
+    w = build._why(SECTOR, exports(), sorted(exports().months))
+    assert w["span"] == ["201810", "201812"] and w["base_span"] == ["201710", "201712"]
+    cur, base = (133 + 134 + 135) + 150, (121 + 122 + 123) + 150
+    assert w["yoy"] == round((cur / base - 1) * 100, 1) and w["delta"] == round((cur - base) / 1e8, 1)
+    assert w["items"] == [{"label": "본체", "pp": round(36 / base * 100, 1), "yoy": round((402 / 366 - 1) * 100, 1),
+                           "delta": round(36 / 1e8, 2)}]               # 부품 did not move — left out
+    assert [c["label"] for c in w["countries"]] == ["대만"]                  # 중국 flat
+    assert build._why(SECTOR, exports(n=14), sorted(exports(n=14).months)) is None   # no year-earlier months
+
+
+def test_story_passes_through_to_the_page():
+    sec = Sector(key="semi", name="반도체 장비", noun="장비사", hs=("8486",), views=SECTOR.views, companies=SECTOR.companies,
+                 caveat="", story=(("AI 투자", "장비 주문이 늘었다.", (0,)),), story_watch="중국 규제.", story_asof="2026-10-28",
+                 story_src=(("매체", "2026-10-01", "제목", "https://example.com/a"),))
+    p = payload(sector=sec)
+    assert p["sector"]["story"] == [{"head": "AI 투자", "body": "장비 주문이 늘었다.", "src": [0]}]
+    assert p["sector"]["story_src"][0] == {"by": "매체", "date": "2026-10-01", "title": "제목", "url": "https://example.com/a"}
+    assert p["why"]["yoy"] is not None
+    html = page.render(p)
+    assert 'id="why-card"' in html and embedded(html)["sector"]["story_watch"] == "중국 규제."
+
+
+def test_why_shows_the_biggest_mover_against_the_total():
+    months = months_by_sub()
+    for ym in months:
+        months[ym] = {"848620": 200.0 if ym >= "201810" else 100.0, "848690": 40.0 if ym >= "201810" else 50.0}
+    w = build._why(SECTOR, ItemExports(months, {}), sorted(months))
+    assert w["yoy"] == round((720 / 450 - 1) * 100, 1)
+    assert [(r["label"], r.get("against", False)) for r in w["items"]] == [("본체", False), ("부품", True)]
+    assert w["items"][1]["pp"] == round(-30 / 450 * 100, 1) and w["countries"] == []
+
+
+def test_every_sector_story_is_short_dated_and_sourced():
+    """요즘 왜(2026-10-28) — 섹터마다 핵심 셋, 문장마다 있는 출처 번호, 날짜 · https 출처. 낡으면 story_asof 를 보고 다시 정리한다."""
+    from export_overlay.sectors import SECTORS
+    for sec in SECTORS:
+        assert len(sec.story) == 3 and sec.story_watch and re.fullmatch(r"\d{4}-\d{2}-\d{2}", sec.story_asof), sec.name
+        for head, body, src in sec.story:
+            assert head and len(head) <= 20 and body.endswith(".") and len(body) <= 100, (sec.name, head)
+            assert src and all(0 <= i < len(sec.story_src) for i in src), (sec.name, head)
+        for by, d, title, url in sec.story_src:
+            assert by and title and re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) and url.startswith(("https://", "http://")), (sec.name, title)

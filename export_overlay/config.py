@@ -57,6 +57,13 @@ class Sector:
     caveat: str                    # what the customs number does and does not capture — shown under the chart
     excluded_note: str = ""        # big companies left out and why
     mix_note: str = ""             # optional sentence about the item mix
+    # '요즘 왜 수출이 이렇게 움직이나' — 출처 있는 사실만 짧게(2026-10-28 사용자 요청). The page shows it under the
+    # item-mix card, next to what the customs data itself says moved (build._why).
+    # story: (핵심어, 한 문장, 근거 번호들 — story_src 의 0부터 순번)
+    story: tuple[tuple[str, str, tuple[int, ...]], ...] = ()
+    story_watch: str = ""          # one sentence: the risk to watch (it can turn the rise, or deepen the fall)
+    story_asof: str = ""           # 'YYYY-MM-DD' — when the story was put together (it goes stale)
+    story_src: tuple[tuple[str, str, str, str], ...] = ()     # (매체, 'YYYY-MM-DD', 제목, url)
 
     def __post_init__(self):
         for a in self.hs:

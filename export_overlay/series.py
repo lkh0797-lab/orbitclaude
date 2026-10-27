@@ -107,6 +107,22 @@ def yoy_by_quarter(totals: Mapping[str, float]) -> dict[str, float | None]:
     return {q: pct_change(v, totals.get(quarter_shift(q, -4))) for q, v in totals.items()}
 
 
+def contributions(cur: Mapping[str, float], base: Mapping[str, float]) -> list[dict]:
+    """Growth split by part (a sub-item, a country): each part's change as %p of the base total, so the
+    parts add up to the total growth. cur/base: part → amount for the two windows. Largest change first
+    in the total's direction (a falling total lists its biggest drops first)."""
+    total = sum(base.values())
+    if total <= 0:
+        return []
+    down = sum(cur.values()) < total
+    rows = [{"key": k, "cur": cur.get(k, 0.0), "base": base.get(k, 0.0),
+             "delta": cur.get(k, 0.0) - base.get(k, 0.0),
+             "pp": (cur.get(k, 0.0) - base.get(k, 0.0)) / total * 100,
+             "yoy": pct_change(cur.get(k), base.get(k))}
+            for k in set(cur) | set(base)]
+    return sorted(rows, key=lambda r: (r["delta"] if down else -r["delta"], r["key"]))
+
+
 def quarter_to_date(series: Mapping[str, float]) -> dict | None:
     """The unfinished quarter at the end of the series: months so far vs the same months a year earlier."""
     if not series:

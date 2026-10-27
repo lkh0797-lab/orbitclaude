@@ -14,6 +14,9 @@ from export_overlay.dart import ReportFigures, due_date
 
 EOK = 1e8          # 억원
 TOP_DESTINATIONS = 5
+WHY_MONTHS = 3     # '요즘' = the last three published months vs the same months a year earlier
+WHY_TOP = 3
+WHY_AGAINST = 0.5  # %p — the biggest mover against the total is shown when it is at least this big
 
 
 @dataclass
@@ -42,6 +45,50 @@ def _destinations(exports: ItemExports, months: list[str], prefixes: tuple[str, 
     grand = sum(totals.values())
     top = sorted(totals.items(), key=lambda kv: -kv[1])[:TOP_DESTINATIONS]
     return [{"name": name, "share": _r(v / grand * 100)} for name, v in top] if grand else []
+
+
+def _why(sector: Sector, exports: ItemExports, months_all: list[str]) -> dict | None:
+    """What moved the sector's exports lately, from the customs rows alone (dollars, so the price of the
+    won does not move it): the last WHY_MONTHS months vs the same months a year earlier — the total, then
+    the sub-items (the item-mix views) and the destinations that added (or took away) the most."""
+    if len(months_all) < 12 + WHY_MONTHS:
+        return None
+    cur_m = months_all[-WHY_MONTHS:]
+    base_m = [s.ym_shift(m, -12) for m in cur_m]
+    if any(m not in exports.months for m in base_m):
+        return None
+    main = sector.views[0].prefixes
+
+    def total(months: list[str], prefixes: tuple[str, ...]) -> float:
+        return sum(v for m in months for hs, v in exports.months.get(m, {}).items() if s.matches(hs, prefixes))
+
+    def by_country(months: list[str]) -> dict[str, float]:
+        out: dict[str, float] = {}
+        for m in months:
+            for hs, by in exports.countries.get(m, {}).items():
+                if s.matches(hs, main):
+                    for name, usd in by.items():
+                        out[name] = out.get(name, 0.0) + usd
+        return out
+
+    def rows(parts: list[dict], label) -> list[dict]:
+        # up to WHY_TOP parts that moved with the total, then the one that moved hardest against it — a plain
+        # top-3 by delta showed 에어컨 −0.5%p as 가전·IT's third row and hid 세탁기 · 냉장고's bigger drops
+        one = lambda p: {"label": label(p["key"]), "pp": _r(p["pp"]), "yoy": _r(p["yoy"]), "delta": _r(p["delta"] / 1e8, 2)}
+        go = [p for p in parts if (p["delta"] < 0) == down and abs(p["pp"]) >= 0.05][:WHY_TOP]
+        back = [p for p in parts if (p["delta"] < 0) != down and abs(p["pp"]) >= WHY_AGAINST]
+        return [one(p) for p in go] + ([dict(one(back[-1]), against=True)] if back else [])
+
+    cur_t, base_t = total(cur_m, main), total(base_m, main)
+    down = cur_t < base_t
+    subs = [v for v in sector.views[1:] if v.in_mix]
+    items = s.contributions({v.key: total(cur_m, v.prefixes) for v in subs},
+                            {v.key: total(base_m, v.prefixes) for v in subs}) if subs else []
+    labels = {v.key: v.label for v in subs}
+    countries = s.contributions(by_country(cur_m), by_country(base_m))
+    return {"span": [cur_m[0], cur_m[-1]], "base_span": [base_m[0], base_m[-1]],
+            "yoy": _r(s.pct_change(cur_t, base_t)), "usd": _r(cur_t / 1e8, 1), "delta": _r((cur_t - base_t) / 1e8, 1),
+            "items": rows(items, labels.get), "countries": rows(countries, str)}
 
 
 def _stats(stats: list[dict]) -> list[dict]:
@@ -147,7 +194,11 @@ def build_payload(sector: Sector, exports: ItemExports, fx: Mapping[str, float],
 
     return {
         "sector": {"key": sector.key, "name": sector.name, "noun": sector.noun, "hs": list(sector.hs),
-                   "caveat": sector.caveat, "excluded_note": sector.excluded_note, "mix_note": sector.mix_note},
+                   "caveat": sector.caveat, "excluded_note": sector.excluded_note, "mix_note": sector.mix_note,
+                   "story": [{"head": h, "body": b, "src": list(src)} for h, b, src in sector.story],
+                   "story_watch": sector.story_watch, "story_asof": sector.story_asof,
+                   "story_src": [{"by": by, "date": d, "title": t, "url": u} for by, d, t, u in sector.story_src]},
+        "why": _why(sector, exports, months_all),
         "nav": [],                                   # filled by main with every built sector
         "built_at": built_at,
         "months": shown,
