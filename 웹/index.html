@@ -1360,6 +1360,9 @@ button.frFr{cursor:pointer}button.frFr:hover{background:rgba(255,255,255,.035)}
 .frCand td.nm{text-align:left;font-family:var(--f-body)}.frCand td.nm a{color:var(--p-hi);font-weight:600;text-decoration:none}
 .frCand td.nm a:hover{text-decoration:underline}.frCand td.nm small{color:var(--p-faint);font-size:var(--fs-2)}.frCand tr.c td.nm a{color:var(--p-gold2)}
 .frCand td.gates{text-align:left}
+.frCand .vSort{cursor:pointer;user-select:none}.frCand .vSort:hover{color:var(--p-ink)}.frCand .vSort.on{color:var(--p-gold2)}
+.frCand .vSort i{font-style:normal;font-size:var(--fs-1);opacity:.5}.frCand .vSort.on i{opacity:1}
+.frMore{margin-left:6px;padding:2px 9px;border-radius:4px;border:1px solid rgba(255,255,255,.18);background:none;color:var(--p-hi);font:inherit;cursor:pointer}.frMore:hover{border-color:var(--p-gold)}
 .frCand td.gates i{display:inline-block;width:18px;height:18px;line-height:17px;text-align:center;border-radius:50%;margin-right:3px;font:600 10px var(--f-body);font-style:normal;color:var(--p-faint);border:1px solid rgba(255,255,255,.14)}
 .frCand td.gates i.on{color:#11151b;background:var(--p-gold);border-color:var(--p-gold)}.frCand td.gates i.flow{color:#11151b;background:#9fc7ea;border-color:#9fc7ea}
 .frplate .spHead p.frSub{margin:8px 0 0;font-size:var(--fs-4);line-height:1.6;color:var(--fr-z4);max-width:72em}
@@ -8273,6 +8276,24 @@ function frSectors(B){
 }
 
 // ── ④ 공포 때 싸진 회사 — 잣대 · 과거 검증 · 지금 후보
+// 후보 표 줄 세우기 — 칸 머리를 누를 때마다 큰 값 먼저 ▼ → 작은 값 먼저 ▲ → 원래 순서(후보 먼저 · PBR 낮은 순). 회사 이름은 가나다순부터. 빈 값은 늘 맨 뒤
+const FR_SORT={
+  name:{t:'회사 이름', v:r=>r.name, str:true},
+  gate:{t:'관문 수', v:r=>(r.g_dd?1:0)+(r.g_pbr?1:0)+(r.g_profit?1:0)+(r.flow&&r.flow.turn?.5:0)},   // 같은 수면 수급 전환 먼저
+  dd:{t:'52주 고점 대비', v:r=>r.dd}, pbr:{t:'PBR', v:r=>r.pbr}, per:{t:'PER', v:r=>r.per}, mcap:{t:'시총', v:r=>r.mcap}, rs:{t:'상대강도', v:r=>r.rs},
+  f5:{t:'외국인 5일', v:r=>r.flow&&r.flow.f5}, f20:{t:'외국인 20일', v:r=>r.flow&&r.flow.f20},
+  o5:{t:'기관 5일', v:r=>r.flow&&r.flow.o5}, o20:{t:'기관 20일', v:r=>r.flow&&r.flow.o20}};
+function frSorted(rows, so){
+  const d=so&&FR_SORT[so.k];
+  if(!d) return rows;
+  const bad=v=>v===null||v===undefined||(typeof v==='number'&&!isFinite(v));
+  return rows.slice().sort((a,b)=>{
+    const x=d.v(a), y=d.v(b);
+    if(bad(x)&&bad(y)) return 0; if(bad(x)) return 1; if(bad(y)) return -1;
+    const c=d.str?String(x).localeCompare(String(y),'ko'):x-y;
+    return so.dir==='asc'?c:-c;
+  });
+}
 function frScreen(R, B){
   const L=R.latest||{}, box=el('div','fdSec frSec');
   box.appendChild(fdH('④ 공포 때 싸진 회사','초안의 세 조건(낙폭 · 저PBR · 수급 전환)을 문턱 고정으로. 수급은 과거 자료가 없어 표시 · 거르기만'));
@@ -8290,19 +8311,29 @@ function frScreen(R, B){
   const draw=()=>{ blk.innerHTML='';
     const hd=el('div','frAH');
     hd.appendChild(el('b',null,'지금 후보 '+(L.n_cand||0)+'곳'));
-    hd.appendChild(el('span',null,frDot(L.d)+' 종가와 그날까지 접수된 보고서로 · 적격 '+(L.n_elig||0)+'곳 가운데 낙폭 '+(L.n_dd||0)+'곳('+(L.n_elig?Math.round(L.n_dd/L.n_elig*100):0)+'%). 시장 전체가 빠지면 낙폭 관문은 대부분이 넘는다 — 그래서 저PBR · 흑자를 같이 건다. PBR 낮은 순. 이름을 누르면 기본적분석 요약(Ctrl+클릭 = 탭 전체).'));
+    const so=S.frSort, sd=so&&FR_SORT[so.k], sdesc=sd?sd.t+' '+(sd.str?(so.dir==='asc'?'가나다순':'가나다 거꾸로'):(so.dir==='asc'?'작은 값 먼저':'큰 값 먼저')):'PBR 낮은 순';
+    hd.appendChild(el('span',null,frDot(L.d)+' 종가와 그날까지 접수된 보고서로 · 적격 '+(L.n_elig||0)+'곳 가운데 낙폭 '+(L.n_dd||0)+'곳('+(L.n_elig?Math.round(L.n_dd/L.n_elig*100):0)+'%). 시장 전체가 빠지면 낙폭 관문은 대부분이 넘는다 — 그래서 저PBR · 흑자를 같이 건다. '+sdesc+'(칸 머리를 누르면 줄 세우기). 이름을 누르면 기본적분석 요약(Ctrl+클릭 = 탭 전체).'));
     blk.appendChild(hd);
     const f=el('div','frSeg');
     const cnt={cand:rows.filter(r=>r.cand).length, two:rows.length, flow:rows.filter(r=>r.cand&&r.flow&&r.flow.turn).length};
     [['cand','후보만 '+cnt.cand],['two','둘 이상 통과 '+cnt.two],['flow','후보 중 수급 전환 '+cnt.flow]].forEach(([k,t])=>{ const b=el('button',S.frCand===k?'on':null,t); b.type='button'; b.onclick=()=>{ S.frCand=k; draw(); }; f.appendChild(b); });
     blk.appendChild(f);
-    const sel=rows.filter(r=>S.frCand==='two'?true:S.frCand==='flow'?(r.cand&&r.flow&&r.flow.turn):r.cand);
+    const sel=frSorted(rows.filter(r=>S.frCand==='two'?true:S.frCand==='flow'?(r.cand&&r.flow&&r.flow.turn):r.cand), so);
     if(!sel.length){ blk.appendChild(el('p','frNote','해당 회사 없음')); return; }
     const wrap=el('div','frTblWrap'); const t=el('table','frTbl frCand');
-    const hr=el('tr'); ['회사','관문','52주 고점 대비','PBR','PER','시총(억)','상대강도','외국인 5일 / 20일','기관 5일 / 20일'].forEach(x=>{ const th=el('th',null,x);
-      if(x==='상대강도') th.title='IBD 식 RS 1~99 — 2×3개월 + 6 · 9 · 12개월 수익률을 그날 시세 있는 전 종목 '+(L.rs_n||'')+'곳과 견준 순위. 99가 가장 강하다';
+    const srt=(node,k,tip)=>{ const d=FR_SORT[k], d1=d.str?'asc':'desc', d2=d.str?'desc':'asc', on=so&&so.k===k;
+      node.classList.add('vSort'); if(on) node.classList.add('on');
+      node.appendChild(el('i',null,on?(so.dir==='asc'?'▲':'▼'):'↕'));
+      node.title=(tip?tip+'\n':'')+(d.str?'누를 때마다 가나다순 ▲ → 거꾸로 ▼ → 원래 순서(PBR 낮은 순)':'누를 때마다 큰 값 먼저 ▼ → 작은 값 먼저 ▲ → 원래 순서(PBR 낮은 순)');
+      node.onclick=e=>{ e.stopPropagation(); const cur=S.frSort; S.frSort=!cur||cur.k!==k?{k,dir:d1}:cur.dir===d1?{k,dir:d2}:null; draw(); }; };
+    const hr=el('tr');
+    [['회사','name'],['관문','gate','넘은 관문 수 — 같으면 수급 전환 먼저'],['52주 고점 대비','dd'],['PBR','pbr'],['PER','per','적자 · 2000배 넘음(—)은 늘 맨 뒤'],['시총(억)','mcap'],
+     ['상대강도','rs','IBD 식 RS 1~99 — 2×3개월 + 6 · 9 · 12개월 수익률을 그날 시세 있는 전 종목 '+(L.rs_n||'')+'곳과 견준 순위. 99가 가장 강하다'],['외국인',['f5','f20']],['기관',['o5','o20']]].forEach(([x,k,tip])=>{
+      if(!Array.isArray(k)){ const th=el('th',null,x+' '); srt(th,k,tip); hr.appendChild(th); return; }
+      const th=el('th',null,x+' ');                                                   // 수급은 5일 · 20일을 따로 누른다
+      k.forEach((kk,j)=>{ if(j) th.appendChild(document.createTextNode(' / ')); const s=el('span',null,(j?'20일':'5일')+' '); srt(s,kk,x+' '+(j?'20일':'5일')+' 순매수 합(억원)'); th.appendChild(s); });
       hr.appendChild(th); }); t.appendChild(hr);
-    const LIM=80, plist=[];
+    const LIM=S.frAll?Infinity:80, plist=[];
     sel.slice(0,LIM).forEach((r,ri)=>{ const tr=el('tr',r.cand?'c':'');
       const td=el('td','nm'); const a=el('a',null,r.name); a.href=location.pathname+'?co='+encodeURIComponent(r.code)+'&tab=fund';
       a.title='누르면 기본적분석 요약 팝업 · Ctrl+클릭 = 기본적분석 탭 전체를 새 탭으로'; plist.push({r, a});
@@ -8323,7 +8354,8 @@ function frScreen(R, B){
       tr.appendChild(el('td',fl?frSgn(fl.o5):'dim',fl?fv(fl.o5,fl.o20):'자료 없음'));
       t.appendChild(tr); });
     wrap.appendChild(t); blk.appendChild(wrap);
-    if(sel.length>LIM) blk.appendChild(el('p','frNote','PBR 낮은 순 '+LIM+'곳까지 — 나머지 '+(sel.length-LIM)+'곳은 생략.'));
+    if(sel.length>80){ const p=el('p','frNote',S.frAll?sdesc+' '+sel.length+'곳 전부. ':sdesc+' 80곳까지 — 나머지 '+(sel.length-80)+'곳은 생략. ');
+      const b=el('button','frMore',S.frAll?'80곳만 보기':'나머지도 보기'); b.type='button'; b.onclick=()=>{ S.frAll=!S.frAll; draw(); }; p.appendChild(b); blk.appendChild(p); }
     blk.appendChild(el('p','frNote','상대강도 = IBD 식 RS(차트 셋업 탭과 같은 식) — 2×3개월 + 6 · 9 · 12개월 수익률을 '+frDot(L.d)+' 시세 있는 전 종목 '+(L.rs_n||0)+'곳과 견줘 1~99, 99가 가장 강하다(70↑ 빨강 · 30↓ 파랑). '+
       '전 종목과 견준 순위라 52주 낙폭이 커도 RS 는 높을 수 있다(시장이 같이 빠졌거나 최근 3개월에 버텼다). 과거 검증은 안 했다(표시만). 숫자에 마우스를 올리면 기간별 수익률.'));
     blk.appendChild(el('p','frNote','수급(억원)은 Tech KIS 스냅샷 '+frDot(L.flows_asof)+' 기준 '+(L.flows_n||0)+'곳만 — 나머지는 "자료 없음". 수급 전환은 과거 자료가 없어 검증하지 못한 조건이라 후보를 가르는 데 쓰지 않는다. '+
