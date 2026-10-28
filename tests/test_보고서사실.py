@@ -331,3 +331,179 @@ def test_affiliate_count_needs_both_count_and_percent():
     assert M.compare(mk(813, 751))[1][0]["grade"] == "보통"                    # −62곳(−7.6%)
     assert M.compare(mk(3, 6))[1][0]["grade"] == "보통"                        # +3곳(+100%) — 개수는 보통 문턱
     assert M.compare(mk(10, 16))[1][0]["grade"] == "중요"
+
+
+# ── 수주 계약 목록 · 원재료 매입처(2026-10-28 사용자 "수주 계약 목록이랑 원재료 매입처 표도 읽게") ─────────────────────
+MAT_HD = ("II. 사업의 내용\n\n3. 원재료 및 생산설비\n\n가. 주요 원재료 등의 현황\n\n(단위 : 백만원)\n\n"
+          "사업부문\n회사명\n매입유형\n품 목\n구체적용도\n매 입 액(비 율)\n주 요 매 입 처\n\n"
+          "전기전자부 문\n시험㈜,Test Co.,Ltd.\n원재료\n전 장\n변압기 제작 등\n846,480(32.6%)\nTest China Co., Ltd, MASCHINENFABRIK GMBH, 럭스코, (주)한빛 外\n\n"
+          "철 의 장\n〃\n890,856(34.4%)\n(주)삼동, 티씨머티리얼즈(주) 外\n\n"
+          "기 타\n〃\n569,670(22.0%)\n\n"
+          "합 계\n2,593,717(100.0%)\n\n※ 지배기업 기준입니다.\n\n"
+          "나. 주요 원재료 등의 가격변동추이\n\n(단위 : 원/TON)\n\n품 목\n2025년\n2024년\n\n강판\n1,000\n900\n")
+
+
+def test_material_table_items_share_and_suppliers():
+    m = M.fact_mat(MAT_HD)                                   # HD — 금액(비율) 한 칸 · '〃' 용도 · 매입처 없는 기타 · 합계 줄 · 가격 표(원/TON)는 안 읽는다
+    got = {r["item"]: (r["seg"], r["pct"], r["amt"], r["sup"]) for r in m["rows"]}
+    assert set(got) == {"전장", "철의장", "기타"} and m["has_sup"] and m["has_pct"]
+    assert got["전장"] == ("전기전자부문", 32.6, 846480e6, ["Test China Co. Ltd", "MASCHINENFABRIK GMBH", "럭스코", "(주)한빛"])
+    assert got["철의장"][1:] == (34.4, 890856e6, ["(주)삼동", "티씨머티리얼즈(주)"]) and got["기타"][3] == []
+    am = ("가. 주요 원재료\n\n(단위 : 백만원 )\n\n사업 부문\n매입 유형\n품 목\n구체적용도\n매입액\n비율\n비 고\n\n"
+          "화장품사업부문\n원재료\nGLYCERINE 등\n화장품 원료\n100,279\n16.0%\n\n(주)욱성물산, 한국알콜산업(주),\n\n(주)현대바이오랜드 등\n\n"
+          "부재료\n용기,캡 등\n보조재\n205,523\n32.8%\n(주)오타종패키징, (주)장업시스템 등\n\n소 계\n378,506\n60.5%\n-\n")
+    g = {r["item"]: r for r in M.fact_mat(am)["rows"]}       # 아모레퍼시픽 — 칸 안 줄바꿈(빈 줄)으로 끊긴 매입처는 앞 행의 것 · '부재료' 는 유형 칸
+    assert g["GLYCERINE 등"]["sup"] == ["(주)욱성물산", "한국알콜산업(주)", "(주)현대바이오랜드"]
+    assert g["용기,캡 등"]["seg"] == "화장품사업부문" and g["용기,캡 등"]["pct"] == 32.8 and set(g) == {"GLYCERINE 등", "용기,캡 등"}
+    lo = ("(1) 주요 원재료 등의 현황\n\n(단위 : 백만원)\n\n사업구분\n매입유형\n품목\n대상 회사\n구체적 용도\n주요 매입처\n매입처와 회사와의 특수한 관계여부\n"
+          "2025년(당기)\n2024년(전기)\n2023년(전전기)\n\n매입액\n비중(%)\n매입액\n비중(%)\n매입액\n비중(%)\n\n"
+          "기초화학\n원재료\nNaphtha\n시험케미칼(주)\n에틸렌 등\nGS Caltex, HD현대오일뱅크 등\n해당 없음\n5,015,052\n50.8\n4,786,068\n46.2\n5,549,723\n55.3\n\n"
+          "Mixed Xylene\n시험케미칼(주)\nBTX 등\nITOCHU 등\n해당 없음\n841,950\n8.5\n854,225\n8.2\n1,139,889\n11.4\n\n"
+          "소 계\n9,875,364\n100.0\n10,362,098\n100.0\n10,035,545\n100.0\n")
+    g = {r["item"]: r for r in M.fact_mat(lo)["rows"]}       # 롯데케미칼 — 기간 열 셋(당기 · 전기 · 전전기) 중 당기, 매입처는 숫자 앞 열
+    assert (g["Naphtha"]["pct"], g["Naphtha"]["amt"], g["Naphtha"]["sup"], g["Naphtha"]["seg"]) == (50.8, 5015052e6, ["GS Caltex", "HD현대오일뱅크"], "기초화학")
+    assert (g["Mixed Xylene"]["pct"], g["Mixed Xylene"]["sup"]) == (8.5, ["ITOCHU"])
+    price = "가. 주요 원재료 현황\n\n(단위 : 원, Kg당, %)\n\n품 목\n제9기\n제8기\n\n유지류\n2,388\n2,163\n"
+    assert M.fact_mat(price) is None                          # 단가 표는 매입 표가 아니다
+
+
+ORD_LIST = ("4. 매출 및 수주상황\n\n가. 매출실적\n\n(단위 : 억원)\n\n사업구분\n제27기\n제26기\n\n철도\n100\n90\n\n"
+            "나. 진행률적용 수주 상황\n\n(단위 :백만원)\n\n품목\n수주일자\n납기\n수주총액\n기납품액\n수주잔고\n\n수량\n금액\n수량\n금액\n수량\n금액\n\n"
+            "철도A\n2016-01-21\n*2\n-\n426,648\n-\n283,892\n-\n142,756\n\n"
+            "철도BG\n2025-02-26\n2031-12-31\n-\n1,269,914\n-\n28,811\n-\n1,241,103\n\n"
+            "* 연결기준 수주상황입니다.\n\n5. 위험관리 및 파생거래\n")
+
+
+def test_order_contract_list_and_not_lists():
+    o = M.fact_order(ORD_LIST, "", stamp="2025-12")        # 현대로템 — 수량 · 금액 하위 칸, 납기 칸의 '*2', 매출 표는 수주 표가 아니다
+    assert [(d["name"], d["date"], d["amt"], d["bal"]) for d in o["deals"]] == [("철도A", "2016-01-21", 426648e6, 142756e6),
+                                                                               ("철도BG", "2025-02-26", 1269914e6, 1241103e6)]
+    summ = ("4. 매출 및 수주상황\n\n다. 수주상황\n\n(단위 : 백만원)\n\n품목\n수주일자\n납기\n수주총액\n기납품액\n수주잔고\n\n"
+            "철도사업\n2017.03.31\n-\n4,700,000\n1,000,000\n3,700,000\n\n방산사업\n2017.03.31\n-\n846,100\n100,000\n746,100\n\n"
+            "합 계\n5,546,100\n1,100,000\n4,446,100\n")
+    s = M.fact_order(summ, "", stamp="2017-03")           # 행마다 같은 보고서 말일 = 기준일 — 계약 목록이 아니다(현대로템 2017)
+    assert s["deals"] == [] and s["total"]["v"] == 4446100e6 and s["total"]["verified"] and s["total"]["hi"] == "4,446,100"   # 합계는 수주.py 값(검산 일치)
+    du = ("4. 매출 및 수주상황\n\n다. 수주상황\n\n(1) 당해년도 체결된 주요 수주 상황\n\n(단위 : 억원)\n\n프로젝트\n계약시기\n발주처\n계약금액\n\n"
+          "Qatar Peaking Unit\n2월\nQEWC\n2,907\n\nRumah #1 IPP (주1)\n3월\nRemal Energy Company\n11,283\n\n※ 상기 내용은 계약 서명 기준입니다.\n")
+    d = {x["name"]: x for x in M.fact_order(du, "", stamp="2025-03")["deals"]}    # 두산에너빌리티 — 해 없는 '2월' 은 보고서 해
+    assert (d["Qatar Peaking Unit"]["date"], d["Qatar Peaking Unit"]["party"], d["Qatar Peaking Unit"]["amt"]) == ("2025-02", "QEWC", 2907e8)
+    assert d["Rumah #1 IPP (주1)"]["amt"] == 11283e8
+    one_row = ("4. 매출 및 수주상황\n\n(5) 수주상황\n\n(단위 : 백만원)\n\n품목\n수주일자\n납기\n수주총액\n기납품액\n수주잔고\n\n"
+               "변압기 등\n2025년 1월 1일부터2025년 12월 31일까지\n주3)\n565,974\n501,946\n448,807\n\n(주1)\n수주총액은 2025년 중 신규수주한 금액의 합계입니다.\n")
+    rows = M._ord_rows(*(lambda L: (lambda cs: (cs, M._tables(cs, 0, len(cs), M._ord_col, M.ORD_NUMT)[0], "2025"))(M.cells(L, 0, len(L))))(M.lines_of(one_row)))[0]
+    assert len(rows) == 1 and rows[0]["bal"] == 448807 and not M.fact_order(one_row, "", "2025-12")["deals"]   # 납기 칸 '주3)' 는 표 끝이 아니다(산일전기)
+    dt = ("4. 수주상황(상세)\n\n☞ 본문 위치로 이동\n\n(단위 : 백만원)\n\n공사명\n계약일(공사착공일)\n완공예정일\n기본도급액\n완성공사액\n계약잔액\n\n"
+          "블랑써밋74사업\n2023년 12월\n2028년 11월\n1,686,757\n31,856\n1,654,901\n\n서면써밋사업\n2025년 12월\n2030년 12월\n1,516,216\n87,878\n1,428,338\n")
+    x = M.fact_order("", dt, "2025-12")["deals"]           # 대우건설 — 상세표의 계약 목록
+    assert [(d["name"], d["date"], d["sec"]) for d in x] == [("블랑써밋74사업", "2023-12", "상세표"), ("서면써밋사업", "2025-12", "상세표")]
+
+
+def _o(stamp, deals=(), total=None):
+    return {"rcept": stamp.replace("-", "") + "15000001", "stamp": stamp, "label": "사업보고서" if stamp.endswith("12") else "분기보고서",
+            "facts": {"order": {"total": total, "deals": [dict({"key": "%s|%s" % (n, (dt_ or "")[:7]), "name": n, "party": "", "date": dt_, "amt": a,
+                                                                   "bal": a, "sec": "사업의 내용", "won": True, "cur": None}) for n, dt_, a in deals]}}}
+
+
+def test_new_contracts_backlog_and_size_grades():
+    rev = {"rev": 5e12, "op": 4e11}
+    reps = [_o("2024-12", [("철도A", "2016-01-21", 4.2e11), ("투르크메니스탄 비료", "2024-11", 9.5e11)],
+               {"v": 1.0e13, "method": "표·합계", "verified": True, "hi": "10,000,000"}),
+            _o("2025-03", [("철도A", "2016-01-21", 4.2e11), ("철도BG", "2025-02-26", 1.27e12), ("철도Z", "2019-01-10", 3e11),
+                           ("철도AA", "2016-01-21", 4.2e11), ("철도BH", "2025-03-02", 1e11), ("TURKMENISTAN FERTILIZER", "2024-11", 1.0e12)],
+               {"v": 1.5e13, "method": "표·합계", "verified": True, "hi": "15,000,000"})]
+    reps[1]["facts"]["order"]["deals"] = [d for d in reps[1]["facts"]["order"]["deals"] if d["name"] != "철도A"]   # 철도A → 철도AA(같은 금액) = 이름만 바뀜
+    ch = {x["title"]: x for x in M.compare(reps, lambda rc: rev)[1]}
+    assert ch["새 수주 계약 · 철도BG"]["grade"] == "중요" and ch["새 수주 계약 · 철도BG"]["p_rev"] == 25.4    # TTM 매출의 25.4%
+    assert "새 수주 계약 · 철도Z" not in ch and "새 수주 계약 · 철도AA" not in ch            # 옛 계약일(목록에 늦게 실림) · 이름만 바뀐 줄
+    assert "새 수주 계약 · TURKMENISTAN FERTILIZER" not in ch                               # 같은 계약월 · 금액 10% 안 — 이름만 영문으로(대우건설)
+    assert ch["새 수주 계약 1건(작은 것)"]["detail"].startswith("철도BH")                   # 매출 2% — 작은 것은 한 줄
+    b = ch["수주잔고"]
+    assert b["grade"] == "중요" and b["detail"].startswith("10.0조원 → 15.0조원 (+50.0%)") and b["hi"] == "15,000,000" and b["p_rev"] == 100.0
+    reps[1]["facts"]["order"]["total"]["verified"] = False                                  # 검산 안 된 값과는 안 견준다
+    assert "수주잔고" not in {x["title"] for x in M.compare(reps, lambda rc: rev)[1]}
+    reps[1]["facts"]["order"]["total"].update(verified=True, method="문장")                 # 읽는 방식이 바뀌면 범위가 다르다
+    assert "수주잔고" not in {x["title"] for x in M.compare(reps, lambda rc: rev)[1]}
+    small = [_o("2024-12", [], {"v": 3e11, "method": "표·합계", "verified": True}), _o("2025-03", [], {"v": 4e11, "method": "표·합계", "verified": True})]
+    assert M.compare(small, lambda rc: {"rev": 1e13})[1] == []                              # +33% 지만 변화폭이 매출의 1% — 출렁임
+    assert M.compare(small)[1][0]["grade"] == "중요"                                         # 매출 기준이 없으면 % 만
+    tr = [t for t in M.tracks(reps) if t["key"] == "order"][0]           # 궤적은 가장 최근 값과 같은 방식으로 읽은 값만(최근 = 문장 → 표 값은 빈 칸)
+    assert tr["name"] == "수주잔고 · 문장" and [c["v"] for c in tr["cells"]] == [None, 1.5e13]
+
+
+def _m(stamp, rows, has_pct=True):
+    return {"rcept": stamp.replace("-", "") + "15000001", "stamp": stamp, "label": "사업보고서" if stamp.endswith("12") else "분기보고서",
+            "facts": {"mat": {"rows": [{"key": "부문·" + i, "ikey": i, "item": i, "seg": "부문", "amt": None, "raw": str(p), "pct": p, "sup": list(s),
+                                        "sup_raw": ", ".join(s)} for i, p, s in rows], "n": len(rows), "has_sup": True, "has_pct": has_pct, "won": True, "cur": None}}}
+
+
+def test_material_new_suppliers_items_and_share_changes():
+    reps = [_m("2024-03", [("전장", 33.0, ["(주)태양전기", "티씨머티리얼즈(주)"]), ("강판", 11.0, ["(주)포스코"])]),
+            _m("2024-12", [("전장", 33.0, ["(주)태양전기", "티씨머티리얼즈(주)"]), ("강판", 11.0, ["(주)포스코"]), ("케이블", 2.0, ["가온전선"])]),
+            _m("2025-03", [("전장", 45.6, ["LG에너지솔루션", "(주)태양전기", "㈜티씨머티얼즈"]), ("강판", 11.0, ["(주)포스코(특수관계인)", "삼양철강"]),
+                           ("케이블", 2.0, ["가온전선"]), ("구리", 12.0, ["LS전선"])])]
+    ch = {x["title"]: x for x in M.compare(reps)[2]}
+    s = ch["새 매입처 · 전장"]
+    assert s["grade"] == "보통" and s["detail"].startswith("LG에너지솔루션 · 품목 비율 45.6%")       # 맨 앞(주 매입처) · 품목 비율 20% 이상
+    assert "티씨머티얼즈" not in s["detail"]                                                       # 한두 글자 오타는 새 이름이 아니다
+    k = ch["새 매입처 · 강판"]
+    assert k["grade"] == "작음" and k["after"] == "삼양철강"                                       # '(특수관계인)' 덧말은 떼고 견준다 · 비율 11% 는 작음
+    assert ch["새 원재료 품목 · 구리"]["grade"] == "보통" and "LS전선" in ch["새 원재료 품목 · 구리"]["detail"]
+    assert "새 매입처 · 구리" not in ch                                                            # 새 품목의 매입처는 따로 안 올린다
+    assert ch["원재료 비율 · 전장"]["grade"] == "보통" and ch["원재료 비율 · 전장"]["vs"]["stamp"] == "2024-03"   # 비율은 같은 종류 전년 동기
+    swap = [_m("2024-12", [("A", 30.0, ["갑"]), ("B", 30.0, ["을"]), ("C", 40.0, ["병"])]),
+            _m("2025-12", [("가", 31.0, ["정"]), ("나", 25.0, ["무"]), ("다", 44.0, ["기"])])]
+    assert not [x for x in M.compare(swap)[1] if x["title"].startswith("새 원재료 품목")]            # 품목이 거의 다 새것 — 표 꼴이 바뀐 해
+    nopct = [_m("2024-12", [("A", None, ["갑"])], has_pct=False), _m("2025-12", [("A", None, ["갑"]), ("새것", None, ["을"])], has_pct=False)]
+    assert M.compare(nopct)[1] == []                                                               # 비율 없는 표는 새 품목을 안 올린다
+
+
+# ── 리뷰(2026-10-28, 988곳 × 최근 12 보고서 · 300곳 × 2015~19 훑기)가 실제 공시에서 재현한 꼴 ─────────────────────────
+def test_review_order_list_traps():
+    head = "4. 매출 및 수주상황\n\n다. 수주상황\n\n(단위 : 백만원)\n\n공사명\n발주처\n계약일\n완공예정일\n기본도급액\n완성공사액\n계약잔액\n\n"
+    o = M.fact_order(head + "삼성서울병원 외 41개 현장\n삼성생명 외\n-\n-\n22,700,000\n1,000,000\n21,700,000\n\n"
+                            "체코두코바니 원전\n한국수력원자력\n'25.06.17\n2036.12\n25,900,000\n100,000\n25,800,000\n\n"
+                            "새만금 1공구\nLH\n24-12-18\n2027.06\n310,100\n10,000\n300,100\n", "", "2025-12")
+    d = {x["name"]: x for x in o["deals"]}                 # 삼성물산 '외 41개 현장' 묶음 줄 · 한국전력 "'25.06.17" · HJ중공업 '24-12-18'
+    assert set(d) == {"체코두코바니 원전", "새만금 1공구"} and d["체코두코바니 원전"]["date"] == "2025-06-17" and d["새만금 1공구"]["date"] == "2024-12-18"
+    assert d["새만금 1공구"]["party"] == "LH"
+    dt = ("4. 수주상황[상세]\n\n(단위 : 백만원)\n\n공사명\n계약일\n완공예정일\n기본도급액\n완성공사액\n계약잔액\n\n"
+          "원당2차\n2026.02\n2029.12\n367,200\n-\n367,200\n\n신반포\n2025.11\n2029.10\n500,000\n1,000\n499,000\n")
+    assert [x["name"] for x in M.fact_order("", dt, "2026-03")["deals"]] == ["원당2차", "신반포"]     # DL이앤씨 '수주상황[상세]' 머리
+    swap = ("당사는 주문 생산이 아니어서 수주 상황은 따로 적지 않습니다.\n\n4. 파생상품\n\n가. 통화스왑\n\n(단위 : 백만원)\n\n계약상대방\n계약일\n만기일\n계약금액\n\n"
+            "우리은행\n2019.03.02\n2020.03.02\n7,400\n\n하나은행\n2019.04.02\n2020.04.02\n5,000\n")
+    assert M.fact_order(swap, "", "2019-06") is None        # '매출 및 수주상황' 머리가 없는 옛 보고서 — 수주 머리 아래 표가 아니면 안 읽는다(한솔아이원스)
+    qty = ("4. 매출 및 수주상황\n\n다. 수주상황\n\n(단위 : 백만원)\n\n품목\n수주일자\n납기\n수주총액\n기납품액\n수주잔고\n\n수량\n금액\n수량\n금액\n수량\n금액\n\n"
+           "양주시 공사\n2023-07-01\n2024-06-30\n55,700\n10,000\n45,700\n\n김포시 공사\n2023-08-01\n2024-07-31\n-\n30,000\n-\n5,000\n-\n25,000\n")
+    q = {x["name"]: x for x in M.fact_order(qty, "", "2023-12")["deals"]}     # 수량 칸이 빈 행(금액만 셋) — 금액 자리에(농심홀딩스)
+    assert q["양주시 공사"]["amt"] == 55700e6 and q["양주시 공사"]["bal"] == 45700e6 and q["김포시 공사"]["bal"] == 25000e6
+
+
+def test_review_new_contract_matching():
+    rev = {"rev": 2e12, "op": 2e11}
+    a = _o("2024-06", [("Memory Tester", "2023-05-02", 5e11)])
+    b = _o("2024-09", [("Memory Tester", "2023-05-02", 5e11), ("Memory Tester", "2024-08-20", 1.017e12)])
+    ch = {x["title"]: x for x in M.compare([a, b], lambda rc: rev)[1]}
+    assert ch["새 수주 계약 · Memory Tester"]["grade"] == "중요"          # 옛 같은 이름 줄이 아직 실려 있으면 새 줄을 가리지 않는다(와이씨 2024-09)
+    a2 = _o("2024-06", [("Memory Tester", "2023-11-08", 7.6e10)])
+    b2 = _o("2024-09", [("Memory Tester", "2024-07-28", 1.017e11)])         # 옛 줄은 끝나 빠졌지만 계약일이 여덟 달 떨어졌다 — 다른 계약
+    assert [x["title"] for x in M.compare([a2, b2], lambda rc: rev)[1]] == ["새 수주 계약 · Memory Tester"]
+    b3 = _o("2024-09", [("Memory Tester", "2023-12-20", 1.017e11)])         # 석 달 안 — 계약일 · 금액만 고쳐 적은 같은 계약
+    assert M.compare([a2, b3], lambda rc: rev)[1] == []
+    p = _o("2025-09", [("영동 1공구", "2025-03-02", 2e11)])
+    p["facts"]["order"]["cellh"] = [M._cell_hash("체코두코바니 원전")]
+    n = _o("2025-12", [("영동 1공구", "2025-03-02", 2e11), ("체코두코바니 원전", "2025-06-17", 2.59e13)])
+    assert M.compare([p, n], lambda rc: rev)[1] == []                       # 짝 보고서 수주 블록에 이름 칸이 있었는데 못 읽은 줄 — 새 계약 아님(한국전력)
+    assert M._dkey("신고리 #3,4 주설비") != M._dkey("신고리 #5,6 주설비")        # 숫자만 다른 계약은 다른 키
+
+
+def test_review_purpose_key_missing_in_partner_and_long_supplier_lists():
+    pr = lambda st, rows: {"rcept": st.replace("-", "") + "15000001", "stamp": st, "label": "사업보고서",
+                           "facts": {"purpose": {"rows": [{"key": k, "text": k, "status": s, "no": n} for n, (k, s) in enumerate(rows, 1)], "n": len(rows)}}}
+    reps = [pr("2023-12", [("가", "영위"), ("나", "미영위")]), pr("2024-12", [("가", "영위")]), pr("2025-12", [("가", "영위"), ("나", "영위")])]
+    out = M.compare(reps)[2]                                 # '나' 는 앞선 보고서엔 있고 짝(직전)엔 없다 — KeyError 로 보고서 전체가 읽기 실패가 되던 것(필에너지 2024-03)
+    assert all(x["kind"] != "err" for x in out)
+    t = ("가. 주요 원재료 등의 현황\n\n(단위 : 백만원)\n\n사업부문\n품 목\n매입액\n비율\n주요 매입처\n\n"
+         "식품\n원당\n100,000\n60.0%\n\n호주, 태국,\n\n브라질, 인도,\n\n우크라니아, 세르비아,\n\n불가리아 외\n\n"
+         "밀\n50,000\n30.0%\n미국, 캐나다\n")
+    g = {r["item"]: r for r in M.fact_mat(t)["rows"]}        # 쉼표로 이어지는 매입처 목록은 칸 수 제한 없이 앞 행의 것(삼양사 2019-06)
+    assert set(g) == {"원당", "밀"} and g["원당"]["sup"][-1] == "불가리아" and len(g["원당"]["sup"]) == 7
