@@ -6224,11 +6224,11 @@ function ofRender(box, d, code){
     tr.forEach(t=>{
       const row=el('tr'); row.appendChild(el('td','k',t.name));
       const cells=t.cells.slice(-last.length);
-      const flow=/^(rnd|capa\||util\|)/.test(t.key);              // 흐름 꼴(누적 숫자)은 같은 종류의 앞 칸과만 견준다 — 분기 누적을 연간과 색칠하지 않게
+      const flow=/^(rnd|capa\||util\|)/.test(t.key);              // 흐름 꼴(누적 숫자)은 같은 종류 · 전년 같은 달 칸과만 견준다(서버 짝과 같다) — 1분기 누적을 3분기 누적과 색칠하지 않게
       const prevBy={}; let prevAny=null;
       cells.forEach((c,i)=>{
-        const lab=last[i].label, prev=flow?prevBy[lab]:prevAny;
-        const td=el('td','v'); td.textContent=ofVal(t,c.v); td.title=t.name+(t.unit?' ('+t.unit+')':'')+(flow?' · 같은 종류의 앞 보고서와 견줌':'');
+        const lab=last[i].label+'|'+String(last[i].stamp).slice(5), prev=flow?prevBy[lab]:prevAny;
+        const td=el('td','v'); td.textContent=ofVal(t,c.v); td.title=t.name+(t.unit?' ('+t.unit+')':'')+(flow?' · 같은 종류 · 전년 같은 달과 견줌':'');
         if(typeof c.v==='number'&&typeof prev==='number'&&prev!==0){
           const big=t.unit==='%' ? Math.abs(c.v-prev)>=3 : Math.abs((c.v-prev)/Math.abs(prev))>=0.1;
           if(big) td.classList.add(c.v>prev?'up':'dn');
@@ -6247,7 +6247,7 @@ function ofRender(box, d, code){
   head.innerHTML='<span>시점</span><span>등급 · 분류</span><span>무엇이 바뀌었나 <small>앞 → 뒤 · 견준 보고서</small></span><span></span>';
   list.appendChild(head);
   let n=0, hidden=0;
-  const show=S.ofAll ? reps.length : 12;                         // 처음엔 최근 12 보고서만 — 삼성은 15년치 118줄
+  const show=S.ofAll===code ? reps.length : 12;                  // 처음엔 최근 12 보고서만 — 삼성은 15년치 118줄. '더 보기' 는 이 회사에서만
   reps.slice().reverse().forEach((r,ri)=>{
     const items=(r.changes||[]).filter(c=>rank[c.grade]>=min);
     if(!items.length) return;
@@ -6272,16 +6272,19 @@ function ofRender(box, d, code){
       const act=el('div','ofAct');
       if(c.file){ const a=el('a','syngo','원문 ↗'); a.href='#'; a.onclick=e=>{ e.preventDefault(); e.stopPropagation(); ofOpenRead(code, r.rcept, c.file, c.hi); }; act.appendChild(a); }
       if(c.vs&&c.sec&&c.vs.rcept!==r.rcept){ const b=el('a','syngo','비교'); b.href='#'; b.title='문단 비교(변경점 비교 탭)';
-        b.onclick=e=>{ e.preventDefault(); e.stopPropagation(); S.section=c.sec; S.diffA=c.vs.rcept; S.diffB=r.rcept; S.diffMode='text'; renderSide(); jump('diff'); }; act.appendChild(b); }
+        b.onclick=e=>{ e.preventDefault(); e.stopPropagation();
+          if(S.kind&&(S.kind!==r.label||S.kind!==c.vs.label)) S.kind='';   // 종류 거르기가 짝을 숨기면 교정지가 다른 짝으로 바꿔 연다 — 거르기를 푼다(stOpen 과 같다)
+          S.section=c.sec; S.diffA=c.vs.rcept; S.diffB=r.rcept; S.diffMode='text'; renderSide(); jump('diff'); }; act.appendChild(b); }
       row.appendChild(act);
       list.appendChild(row);
     });
   });
   if(!n) list.appendChild(el('div','empty', reps.length ? '이 조건에 맞는 변화가 없다. 표가 바뀌었어도 문턱 아래면 궤적 표에만 보인다.' : '견줄 보고서가 없다.'));
-  if(hidden){ const more=el('button','ofMore','앞 보고서 더 보기 · '+hidden+'건'); more.onclick=()=>{ S.ofAll=true; ofRender(box,d,code); }; list.appendChild(more); }
+  if(hidden){ const more=el('button','ofMore','앞 보고서 더 보기 · '+hidden+'건'); more.onclick=()=>{ S.ofAll=code; ofRender(box,d,code); }; list.appendChild(more); }
   box.appendChild(list);
   const ft=el('p','sub ofFoot');
-  ft.textContent='읽은 보고서 '+(d.reports||[]).length+'건'+(d.secs?' · 읽는 데 '+d.secs+'초':'')+'. '+((d.limits||[]).slice(0,2).join(' / ')||'');
+  const nerr=(d.reports||[]).filter(r=>r.err).length;
+  ft.textContent='읽은 보고서 '+(d.reports||[]).length+'건'+(d.secs?' · 읽는 데 '+d.secs+'초':'')+(nerr?' · 읽기 실패 '+nerr+'건(다음에 다시 읽는다)':'')+'. '+((d.limits||[]).slice(0,2).join(' / ')||'');
   box.appendChild(ft);
 }
 

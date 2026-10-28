@@ -20,9 +20,17 @@ import hashlib
 import json
 import re
 
-VERSION = 1
+VERSION = 2            # 읽기 판(캐시 지문) — 규칙 지문(rules_hash)과는 별개. 2(2026-10-28 리뷰): 등기임원여부 칸 없는 행 제외(SK하이닉스 미등기 145명) ·
+#                        최대주주 첫 표만(BNK · 풍산홀딩스 지분 두 배) · 끊긴 이름('SK스퀘어' / '㈜') · 직원 수 산식(정규직 + 기간제 = 합계) · 연구개발비 이름 붙은 합계 먼저 ·
+#                        원 단위만 · 100배 섞임 비움 · 머리 순번이 거꾸로면 하위 목록(BNK 제재) · 사업목적 칸 이어 붙이기 · 투자 줄 빈 뼈대 버림 · 기관 이름 잇기 조건 ·
+#                        편집기 찌꺼기 · 표 칸은 글이 아님 · 쉼표에서 끊긴 숫자 잇기 · 생산능력 키 = 앞 칸 이어받기(합계 줄 버림) · 표 머리 뒤에서만 · 대표이사후보추천위원 아님
 FROZEN = "20261028"
-RULES_LOG = [("20261028", "사실 14가지 · 문턱 · 비교 짝(자산 꼴 = 시점순 직전 · 흐름 꼴 = 전년 동기) · 등급을 정함(자료를 받은 날 · 외부 검증 없음)")]
+RULES_LOG = [("20261028", "사실 14가지 · 문턱 · 비교 짝(자산 꼴 = 시점순 직전 · 흐름 꼴 = 전년 동기) · 등급을 정함(자료를 받은 날 · 외부 검증 없음)"),
+             ("20261028", "리뷰 반영(같은 날, 문턱 숫자는 그대로) — 자산 꼴 짝은 15개월(MAX_GAP) 안의 직전만 · 기타비상무이사 · 비상임이사는 '기타'(작음) · "
+                          "최대주주 변동현황 글이 새로 생기면 보통(표의 최대주주 변경이 중요) · 제재 금액 모름은 과징금 · 고발 말이 있을 때만 보통 · "
+                          "흐름 꼴은 누적/연간 기준이 같고 20배(UNIT_JUMP) 안일 때만 · 계열회사 수는 개수와 %(affil_pct 5/15) 둘 다 · "
+                          "발행주식 정확한 정수 배는 액면분할 · 병합일 수 있다고 덧붙임 · 연구개발비 ÷ 매출 문턱은 수준에 비례(25% · 50%), 100% 넘으면 안 견줌 · "
+                          "제재는 고발 · 영업정지 같은 말이 있으면 금액이 작아도 보통")]
 
 # ── 문턱(미리 정함) — (보통, 중요). 그 아래는 변화로 치지 않는다(사실 궤적 표에는 값이 그대로 보인다) ─────────────────────
 TH = {
@@ -34,11 +42,13 @@ TH = {
     "util": (10.0, 20.0),         # 가동률 %p(전년 동기)
     "rnd": (20.0, 50.0),          # 연구개발비 %(전년 동기)
     "rnd_ratio": (1.0, 3.0),      # 연구개발비 ÷ 매출 %p(전년 동기)
-    "affil": (2, 5),              # 계열회사 수 차이(개)
+    "affil": (2, 5),              # 계열회사 수 차이(개) — 그리고 affil_pct 이상
+    "affil_pct": (5.0, 15.0),     # 계열회사 수 변화 %(2026-10-28 리뷰 반영 — 기업집단 전체 수라서)
 }
 # 금액의 크기(변화 브리핑 INV_MAT 과 같은 잣대): 중요 = 영업이익 10%↑ 또는 매출 2%↑ · 작음 = 영업이익 2% · 매출 0.5% 미만
 SIZE_BIG = (10.0, 2.0)
 SIZE_SMALL = (2.0, 0.5)
+MAX_GAP = 15           # 달 — 자산 꼴의 비교 짝은 이 안의 직전 보고서만(2026-10-28 리뷰 반영, RULES_LOG 둘째 줄)
 
 GRADES = ("작음", "보통", "중요")
 # 사실마다: 분류(cat) · 비교 짝(mode: stock = 시점순 직전 보고서 · flow = 같은 종류 전년 동기) · 화면 이름
@@ -62,7 +72,7 @@ TXT_HEADS = [   # (키, 섹션, 머리 정규식, 화면 이름, 없다가 생�
     ("org",         "이사의 경영진단 및 분석의견", r"조직의\s*변경",                                               "조직의 변경",           "보통"),
     ("merger",      "회사의 개요",                 r"합병\s*등에\s*관한|합병\s*,\s*분할|합병\s*및\s*분할",             "합병 · 분할 · 영업 양수도", "보통"),
     ("bizchange",   "회사의 개요",                 r"업종\s*또는\s*주된\s*사업의\s*변화|주된\s*사업의\s*변화",         "업종 · 주된 사업의 변화", "보통"),
-    ("ownerchange", "주주에 관한 사항",            r"최대주주\s*변동\s*현황|최대주주의\s*변동\s*현황",                 "최대주주 변동",         "중요"),
+    ("ownerchange", "주주에 관한 사항",            r"^\s*\d{1,2}\s*\.\s*최대주주\s*(?:의\s*)?변동\s*(?:현황|내역)",   "최대주주 변동",         "보통"),
     ("rename",      "회사의 개요",                 r"상호의\s*변경",                                               "상호 변경",             "작음"),
 ]
 SECS = sorted({v["sec"] for v in FACTS.values() if v["sec"]} | {h[1] for h in TXT_HEADS})
@@ -78,6 +88,7 @@ UNIT_MUL = (("조원", 1e12), ("억원", 1e8), ("천만원", 1e7), ("백만원",
 STUB_RE = re.compile(r"기재하지\s*않습니다|기재\s*예정")
 NONE_RE = re.compile(r"해당\s*사항\s*(?:이\s*)?없|변동\s*(?:사항|내역)?[은이]?\s*없|변동이\s*발생하지\s*않|변동\s*없|없습니다|없음\s*$|^\s*-\s*$")
 SENT_END = re.compile(r"(?<=[다음함됨임요])\.\s*")
+RESIDUE_RE = re.compile(r"◆click◆|\d{5}#\*?_|\.dsl\b|삽입$")          # DART 편집기 찌꺼기('◆click◆『최대주주 변동내역』 삽입' · '11011#*_수주상황.dsl')
 SKEL_RE = re.compile(r"[\s\d,.()\[\]㈜·ㆍ\-~%:;'\"“”‘’]")
 HEAD_WORDS = re.compile(r"^(?:구\s*분|부\s*문|사\s*업\s*부\s*문|품\s*목|주요\s*품목|사업소|수량|금액|성\s*명|관\s*계|주식의\s*종류|비\s*고|합\s*계|총\s*계|소\s*계|계|"
                         r"제\s*\d+\s*기.*|당기.*|전기.*|전전기.*|\d{4}년.*|기준일.*|\(단위.*|\(기준일.*)$")
@@ -144,13 +155,25 @@ HEAD_MARK_DOT = re.compile(r"^[가나다라마바사아자차카타파하]\.$") 
 HEAD_MARK_BARE = re.compile(r"^(?:[가나다라마바사아자차카타파하]|\d{1,2}|[IVXⅠ-Ⅻ]+)$")   # '마'   + 다음 줄 '. 합병 등에 관한 사항'
 
 
+SPLIT_NUM_HEAD = re.compile(r"^[△▲\-]?\d{1,3}(?:,\d{3})*,$")      # '370,362,' — 다음 줄 '093' 과 한 숫자(삼성 2021-03 생산능력)
+SPLIT_NUM_TAIL = re.compile(r"^\d{3}(?:,\d{3})*$")
+
+
 def lines_of(text):
     """줄 목록 — 머리글이 '라.' / '미등기임원 현황' 또는 '마' / '. 합병 등에 관한 사항' 처럼 두 줄로 끊긴 것(2021~2023 삼성)은 한 줄로 잇는다.
-    표 칸 '1' · '남' 같은 한 글자 줄은 잇지 않는다(다음 줄이 '.' 로 시작할 때만)."""
+    표 칸 '1' · '남' 같은 한 글자 줄은 잇지 않는다(다음 줄이 '.' 로 시작할 때만). 쉼표에서 끊긴 숫자('370,362,' / '093')도 잇는다."""
     L = [ln.rstrip("\r").strip() for ln in (text or "").split("\n")]
     out, i = [], 0
     while i < len(L):
         ln = L[i]
+        if SPLIT_NUM_HEAD.match(ln):
+            j = i + 1
+            while j < len(L) and j <= i + 2 and not L[j]:
+                j += 1
+            if j < len(L) and SPLIT_NUM_TAIL.match(L[j]):
+                out.append(ln + L[j])
+                i = j + 1
+                continue
         if HEAD_MARK_DOT.match(ln) or HEAD_MARK_BARE.match(ln):
             j = i + 1
             while j < len(L) and j <= i + 2 and not L[j]:
@@ -169,9 +192,27 @@ def lines_of(text):
     return out
 
 
+LETTERS = "가나다라마바사아자차카타파하"
+HEAD_NUM = re.compile(r"^\s*(\d{1,2})\s*\.")
+HEAD_LET = re.compile(r"^\s*([가나다라마바사아자차카타파하])\s*\.")
+
+
+def _head_order(ln, lv):
+    """머리의 순번 — 단계 1 은 숫자, 단계 2 는 가나다 자리. 없으면 None."""
+    if lv == 1:
+        m = HEAD_NUM.match(ln or "")
+        return int(m.group(1)) if m else None
+    if lv == 2:
+        m = HEAD_LET.match(ln or "")
+        return LETTERS.index(m.group(1)) if m else None
+    return None
+
+
 def find_block(lines, start_rx, max_len=80, min_lines=0, stop_rx=None, at=0):
     """start_rx 가 맞는 첫 줄(길이 ≤ max_len)부터, 그보다 낮거나 같은 단계의 다음 머리(또는 stop_rx) 앞까지 [a, b). 없으면 None.
-    시작 머리가 머리 꼴이 아니면(표 안 라벨) 단계 3 으로 본다. min_lines 안에서는 멈추지 않는다(머리 바로 아래 '1) 같은 제목' 때문)."""
+    시작 머리가 머리 꼴이 아니면(표 안 라벨) 단계 3 으로 본다. min_lines 안에서는 멈추지 않는다(머리 바로 아래 '1) 같은 제목' 때문).
+    순번이 거꾸로 가는 머리는 하위 목록이다 — '3. 제재 등과 관련된 사항' 아래의 '1. 제재현황'(BNK) · '다. 자본관리' 아래 '1. 영업이익'(HD) 에서 멈추지 않는다.
+    같은 단계는 시작 머리의 순번보다 큰 것, 윗 단계(숫자)는 시작 앞 가장 가까운 숫자 머리의 순번보다 큰 것만 멈춘다."""
     rx = re.compile(start_rx) if isinstance(start_rx, str) else start_rx
     srx = re.compile(stop_rx) if isinstance(stop_rx, str) else stop_rx
     a = next((i for i in range(at, len(lines)) if len(lines[i]) <= max_len and rx.search(lines[i])), None)
@@ -179,6 +220,15 @@ def find_block(lines, start_rx, max_len=80, min_lines=0, stop_rx=None, at=0):
         return None
     lv = head_level(lines[a])
     lv = 3 if lv is None else lv
+    own = _head_order(lines[a], lv)
+    parent = own if lv == 1 else None
+    if parent is None:
+        for i in range(a - 1, -1, -1):
+            if head_level(lines[i]) == 1:
+                parent = _head_order(lines[i], 1)
+                break
+            if head_level(lines[i]) == 0:
+                break
     b = len(lines)
     for j in range(a + 1, len(lines)):
         if j - a < min_lines:
@@ -187,9 +237,15 @@ def find_block(lines, start_rx, max_len=80, min_lines=0, stop_rx=None, at=0):
             b = j
             break
         hl = head_level(lines[j])
-        if hl is not None and hl <= lv:
-            b = j
-            break
+        if hl is None or hl > lv:
+            continue
+        o = _head_order(lines[j], hl)
+        if hl == 1 and parent is not None and o is not None and o <= parent:
+            continue                                   # 숫자 머리가 거꾸로 — 하위 목록
+        if hl == 2 and lv == 2 and own is not None and o is not None and o <= own:
+            continue                                   # 가나다 머리가 거꾸로 — 하위 목록
+        b = j
+        break
     return a, b
 
 
@@ -246,29 +302,56 @@ def is_stub(text):
     return not text or (len(text) < 2000 and STUB_RE.search(text) is not None)
 
 
+TENURE_RE = re.compile(r"^\d+(?:\.\d+)?\s*(?:년(?:\s*\d+\s*개월)?|개월)$|^\d{1,2}\.\d+$")
+
+
+def _emp_slots(cs, k, max_n=12):
+    """'합 계' 칸 다음 칸들 → [(값, 원문)] 과 근속연수 칸의 자리. '-' 는 0, 근속연수('8.5' · '18년 4개월' · '13개월')에서 멈춘다. 글 칸이 오면 멈춘다."""
+    out, tenure = [], None
+    for j in range(k + 1, min(len(cs), k + 1 + max_n)):
+        c = cs[j][1].strip()
+        u = c.replace(" ", "")
+        if u in ("-", "−", "〃"):
+            out.append((0, c))
+            continue
+        if TENURE_RE.match(u) and out:
+            tenure = len(out)
+            break
+        n = numcell(c)
+        if n is None or n["pct"] or "." in n["raw"]:
+            break
+        out.append((int(n["v"]), c))
+    return out, tenure
+
+
 def fact_emp(text):
-    """직원 등의 현황 표의 '합 계' 행 → 직원 수. 근속연수(소수) 또는 그 뒤 급여총액 앞의 정수 가운데 가장 큰 것이 합계."""
+    """직원 등의 현황 표의 '합 계' 행 → 직원 수.
+    합계 칸은 산식으로 찾는다 — 오늘 꼴 [정규직 · 단시간 · 기간제 · 단시간 · 합계] 는 정규직 + 기간제 = 합계, 옛 꼴은 앞 칸들의 합 = 합계.
+    산식이 안 맞으면 근속연수 칸 앞의 가장 큰 정수. 둘 다 안 되면 비운다(정규직 수를 직원 수로 읽던 것 — 하이트진로 '18년 4개월' 꼴, 2026-10-28 리뷰)."""
     L = lines_of(text)
-    blk = find_block(L, r"직원\s*(?:등\s*)?(?:의\s*)?현황|직원\s*등\s*현황|직원\s*현황", max_len=50, min_lines=3)
+    # '1. 임원 및 직원의 현황' 은 임원 표까지 덮는다 — 그 안 첫 '합 계'(현대로템 2017-09 21,250 + 4,778 = 26,028, 산식까지 맞음)를 직원 수로 읽던 것. 직원 소머리에서만 시작
+    blk = find_block(L, r"(?<!및\s)(?<!및)직원\s*(?:등\s*)?(?:의\s*)?현황", max_len=50, min_lines=3)
     if not blk:
         return None
     cs = cells(L, *blk)
     for k, (i, c) in enumerate(cs):
         if not re.match(r"^(?:합\s*계|총\s*계)$", c):
             continue
-        nums = run_after(cs, k, max_n=14)
-        if len(nums) < 3:
-            continue
-        # 근속연수(소수, 100 미만)가 직원 수 칸들의 끝. 소수가 없으면 '3 이상 100 미만 뒤에 급여총액(1000↑)' 로 — 단시간 근로자 '2' 같은 작은 수는 건너뛴다
-        cut = next((idx for idx, n in enumerate(nums) if idx >= 1 and "." in n["raw"] and abs(n["v"]) < 100), None)
-        if cut is None:
-            cut = next((idx for idx, n in enumerate(nums) if idx >= 1 and 3 <= abs(n["v"]) < 100 and idx + 1 < len(nums) and nums[idx + 1]["v"] >= 1000), None)
-        if cut is None:
-            continue
-        best = max(nums[:cut], key=lambda n: n["v"])
-        if best["v"] <= 0 or best["pct"]:
-            continue
-        return {"v": int(best["v"]), "raw": best["raw"], "line": cs[k][0]}
+        slots, tenure = _emp_slots(cs, k)
+        v = [s[0] for s in slots]
+        pick = None
+        if len(v) >= 5 and v[4] > 0 and abs(v[0] + v[2] - v[4]) <= 1:
+            pick = 4
+        else:
+            for p in range(2, min(len(v), 7)):                  # 옛 꼴 · [남 · 여 · 계] — 앞 칸들(양수 둘 이상)의 합 = 이 칸
+                if v[p] > 0 and abs(sum(v[:p]) - v[p]) <= 1 and sum(1 for x in v[:p] if x > 0) >= 2:
+                    pick = p
+                    break
+        if pick is None and tenure == 1 and v and v[0] > 0:
+            pick = 0                                            # 합계 하나만 적은 꼴
+        if pick is None:
+            continue                                            # 칸만 늘어놓고 합계가 없는 꼴(SK하이닉스 2013-03 '8,067 · 11,929 · 173') — 비운다
+        return {"v": v[pick], "raw": slots[pick][1], "line": cs[k][0]}
     return None
 
 
@@ -277,8 +360,8 @@ NAME_EN = re.compile(r"^[A-Za-z][A-Za-z .\-']{1,30}$")
 NAME_STOP = {"성명", "성별", "직위", "구분", "선임", "해임", "재선임", "신규", "임원", "직원", "합계", "소계", "상근", "비상근", "사내이사", "사외이사", "감사", "이사",
              "대표", "본인", "계", "총계", "담당", "업무", "경력", "주요경력", "기타", "없음", "해당없음", "남", "여", "등기임원", "미등기임원", "사장", "부사장", "전무", "상무"}
 GENDER = ("남", "여")
-REG_RE = re.compile(r"미등기|등기임원|사내이사|사외이사|기타비상무|감사(?:위원)?$|감사$")
-CEO_RE = re.compile(r"대표\s*이사|\bCEO\b|대표\s*집행|각자\s*대표|공동\s*대표")
+REG_RE = re.compile(r"미등기|등기임원|사내이사|사외이사|기타비상무|비상무이사|비상임이사|감사(?:위원)?$|감사$|감\s+사$")
+CEO_RE = re.compile(r"대표\s*이사(?!\s*(?:후보|추천|선임|평가|위원))|\bCEO\b|대표\s*집행|각자\s*대표|공동\s*대표")   # '대표이사후보추천위원'(KB금융 사외이사) 은 아니다
 PAST_RE = re.compile(r"^(?:ㆍ|·|-|\s)*(?:前|\(전\)|전\)|전\s|엑스)")
 
 
@@ -319,17 +402,21 @@ def fact_exec(text):
             continue
         pos = body[0]
         reg_cell = next((x for x in body[:4] if REG_RE.search(x)), "")
-        if "미등기" in reg_cell:
-            continue
+        if not reg_cell or "미등기" in reg_cell:
+            continue                      # 등기임원여부 칸이 없는 행 = 미등기임원 표(SK하이닉스 2017 · 2020 은 머리 없이 145명이 이어진다) · 미등기 표시 행
         # 대표이사는 직위 · 등기임원여부 · 담당업무(상근여부 바로 뒤 칸)에서만 — 주요경력의 '前 ○○ 대표이사' 는 아니다
         stay = next((n for n, x in enumerate(body[:4]) if re.match(r"^(?:상근|비상근)$", x.replace(" ", ""))), None)
         duty = body[stay + 1] if stay is not None and stay + 1 < len(body) else ""
         ceo = any(CEO_RE.search(x) and not PAST_RE.match(x) for x in (pos, reg_cell, duty))
-        if re.search(r"사외", pos + reg_cell):
+        u = (pos + "|" + reg_cell).replace(" ", "")
+        if "사외" in u:
             reg = "사외"
-        elif re.search(r"감사", pos + reg_cell) and "감사위원" not in reg_cell:
+            ceo = False                                    # 사외이사는 대표이사가 아니다
+        elif re.search(r"기타비상무|비상무|비상임", u) and not ceo:
+            reg = "기타"                                   # 기타비상무이사 · 비상임이사 — '이사' 가 들어 있어도 사내이사가 아니다(BNK 2022-03, 리뷰)
+        elif "감사" in u and "감사위원" not in u:
             reg = "감사"
-        elif re.search(r"사내이사|등기임원|대표이사|이사|회장|사장|부사장|전무|상무|CEO|COO|CFO", pos + reg_cell):
+        elif re.search(r"사내이사|등기임원|대표이사|이사|회장|사장|부사장|전무|상무|CEO|COO|CFO", u):
             reg = "사내"
         else:
             reg = "기타"
@@ -373,7 +460,9 @@ def _owner_nums(cs, k):
 
 
 def fact_owner(text):
-    """최대주주 및 특수관계인 표 → 최대주주 이름 · 본인 기말 지분율(보통주 행 합) · '계' 행 기말 지분율, 기초도 같이."""
+    """최대주주 및 특수관계인 표 → 최대주주 이름 · 본인 기말 지분율(보통주 행 합) · '계' 행 기말 지분율, 기초도 같이.
+    첫 표 하나만 읽는다 — '계' 행을 먹었거나, 본인 행 뒤에 새 머리 · 새 '(기준일' · 이름이 다른 본인 행이 나오면 끝(최대주주의 최대주주 표 ·
+    보고기간 뒤 기준일 표를 더해 지분이 두 배가 되던 것 — BNK 2019-09 · 풍산홀딩스 2022-12, 2026-10-28 리뷰)."""
     L = lines_of(text)
     blk = find_block(L, r"최대주주\s*(?:및|와)\s*(?:그\s*)?특수관계인", max_len=60, min_lines=8)
     cs = cells(L, *blk) if blk else cells(L)
@@ -381,12 +470,20 @@ def fact_owner(text):
     got_self = False
     for k, (i, c) in enumerate(cs):
         u = c.replace(" ", "")
+        hl = head_level(c) if got_self else None
+        if got_self and (u.startswith("(기준일") or (hl is not None and (hl <= 2 or c.startswith("[") or re.match(r"^(?:\(\s*\d{1,2}\s*\)|\d{1,2}\s*\))", c)))):
+            break                                      # 새 머리 · 새 표 — '(우선주)' 같은 괄호 칸은 머리로 보지 않는다
         if OWNER_SELF.match(u) and k >= 1:
             nums, kind = _owner_nums(cs, k)
             if nums is None or (kind and not KIND_COMMON.search(kind)):
                 continue
+            nm = re.sub(r"\s+", "", cs[k - 1][1])
+            if len(corp_key(nm)) < 2 and k >= 2 and numcell(cs[k - 2][1]) is None and len(cs[k - 2][1]) <= 30:
+                nm = re.sub(r"\s+", "", cs[k - 2][1]) + nm          # 'SK스퀘어' / '㈜' 처럼 칸 안에서 끊긴 이름(SK하이닉스 2024-09)
             if name is None:
-                name, line = re.sub(r"\s+", "", cs[k - 1][1]), cs[k - 1][0]
+                name, line = nm, cs[k - 1][0]
+            elif corp_key(re.sub(r"\(.*?\)$", "", nm)) != corp_key(re.sub(r"\(.*?\)$", "", name)):
+                break                                  # 다른 이름의 '본인' — 다른 표(최대주주의 최대주주)
             self0 += nums[1]["v"]
             self1 += nums[3]["v"]
             sh += nums[2]["v"]
@@ -396,6 +493,7 @@ def fact_owner(text):
             if nums is None or (kind and not KIND_COMMON.search(kind)):
                 continue
             total0, total1 = nums[1]["v"], nums[3]["v"]
+            break                                      # 첫 표의 '계' 까지
     if not got_self or name is None or not (0 <= self1 <= 100):
         return None
     if total1 is not None and not (0 <= total1 <= 100 and total1 + 0.01 >= self1):
@@ -424,8 +522,22 @@ RND_RATIO = re.compile(r"연구\s*개발\s*비(?:용)?\s*(?:/|÷|대)\s*매출|�
 PERIOD_RE = re.compile(r"^제\s*\d+\s*기")
 
 
+RND_ANCHOR = re.compile(r"연구\s*개발\s*비용|연구\s*개발\s*비\s*(?:지출|현황|내역)")
+
+
+def _unit_near(cs, k, span=60):
+    """칸 k 위로 span 칸 안의 가장 가까운 '(단위 …)' 줄 → (원 배수 또는 None, 그 칸 번호). '명' · '건' 같은 단위면 (None, 번호), 없으면 (None, None)."""
+    for j in range(k - 1, max(-1, k - span), -1):
+        if "단위" in cs[j][1]:
+            return unit_mul(cs[j][1]), j
+    return None, None
+
+
 def fact_rnd(text):
-    """[연구개발비용] 표 → 당기 연구개발비(원) · 매출 대비 비율(%)."""
+    """[연구개발비용] 표 → 당기 연구개발비(원) · 매출 대비 비율(%).
+    「6. 주요계약 및 연구개발활동」 전체가 블록이라 담당조직 인원 · 주요계약 표의 '합계' 가 먼저 나온다(압타바이오 · 에이비엘바이오 · 나이벡, 2026-10-28 리뷰) —
+    ① 이름 붙은 합계 줄(연구개발비용 계 · 총계 · 합계, 경상연구개발비, 연구개발비 총액)만 먼저 보고 ② 없을 때만 맨 '합계 · 총계' 를 연구개발비용 머리(또는 표 이름 · 문장)
+    뒤 40칸 안, 그 사이에 원 단위 줄이 있을 때 쓴다. 단위가 원이 아니면(명) 돈이 아니다. 첫 두 기수가 100배 넘게 다르면(당기만 원으로 적음 — GST 2019-09) 비운다."""
     L = lines_of(text)
     blk = find_block(L, r"\[\s*연구\s*개발\s*비용\s*\]|연구\s*개발\s*비용|연구\s*개발\s*활동", max_len=60, min_lines=4)
     if not blk:
@@ -433,29 +545,57 @@ def fact_rnd(text):
     a, b = blk
     cs = cells(L, a, min(len(L), b))
     periods = [c for i, c in cs if PERIOD_RE.match(c.replace(" ", "")) and len(c) <= 14][:6]
-    has_table = any("단위" in c for i, c in cs) or any("[연구개발비용]" in c.replace(" ", "") for i, c in cs)
+    anchors = [k for k, (i, c) in enumerate(cs) if RND_ANCHOR.search(c) and len(c) <= 400]
     out = {}
+
+    def take(k, i):
+        nums = run_after(cs, k, max_n=8)
+        if not nums or nums[0]["v"] <= 0 or nums[0]["pct"]:
+            return None
+        mul, _uj = _unit_near(cs, k)
+        if not mul:
+            return None
+        pos = [n["v"] for n in nums[:2] if n["v"] > 0]
+        if len(pos) == 2 and max(pos) / min(pos) >= 100:
+            return "bad"
+        out.update({"v": nums[0]["v"] * mul, "raw": nums[0]["raw"], "line": i, "unit": mul, "n_cols": len(nums)})
+        return "ok"
+
+    got = None
+    for k, (i, c) in enumerate(cs):
+        if RND_TOTAL.match(c):
+            got = take(k, i)
+            if got:
+                break
+    if got is None:
+        for k, (i, c) in enumerate(cs):
+            if not RND_ANYTOTAL.match(c):
+                continue
+            an = [x for x in anchors if x < k and k - x <= 40]
+            _mul, uj = _unit_near(cs, k)
+            if not an or uj is None or uj < an[-1]:
+                continue
+            got = take(k, i)
+            if got:
+                break
     for k, (i, c) in enumerate(cs):
         u = c.replace(" ", "")
-        if "v" not in out and (RND_TOTAL.match(c) or (has_table and RND_ANYTOTAL.match(c))):
-            nums = run_after(cs, k, max_n=8)
-            if nums and nums[0]["v"] > 0 and not nums[0]["pct"]:
-                mul = unit_above(cs, k) or 1e6 if has_table else None
-                if mul:
-                    out.update({"v": nums[0]["v"] * mul, "raw": nums[0]["raw"], "line": i, "unit": mul, "n_cols": len(nums)})
         if "ratio" not in out and RND_RATIO.search(u):
             nums = run_after(cs, k, max_n=6, skip_nonnum=2)
             if nums and (nums[0]["pct"] or 0 <= nums[0]["v"] <= 100):
                 out.update({"ratio": nums[0]["v"], "raw_ratio": nums[0]["raw"], "line_ratio": i})
+                break
     if "v" not in out and "ratio" not in out:
         return None
     out["periods"] = periods
+    out["part"] = bool(PART_RE.search(periods[0])) if periods else None     # 첫 기수가 분기 · 반기 · 누적이면 — 연간과 견주지 않는다
     return out
 
 
 MODE_RE = {"capa": re.compile(r"생산\s*능력"), "prod": re.compile(r"생산\s*실적"), "util": re.compile(r"가동\s*[률율]")}
 LABEL_SKIP = re.compile(r"단위|기준일|^\s*\)\s*$|^\(|산출\s*근거|생산능력|생산실적|가동|제\s*\d+\s*기|수량|금액|^구\s*분$|^부\s*문$|^품\s*목$|^사업\s*부문$|^주요\s*품목$|^사업소$|"
-                        r"^당기|^전기|^누적|^실제|^평균|대수$|시간$|^기\s*초|^기\s*말|^증감|^비\s*고$|^합\s*계$|^총\s*계$|^소\s*계$|^계$")
+                        r"^(?:당|전|전전)\s*기\s*(?:말|누적|실적)?$|^(?:당|전)\s*분기|^(?:당|전)\s*반기|^누적|^실제|^평균|대수$|시간$|^기\s*초|^기\s*말|^증감|^비\s*고$|"
+                        r"^합\s*계$|^총\s*계$|^소\s*계$|^계$")              # '전기' 는 지난 기 머리일 때만 — '전기유한공사' · '전기전자' 는 라벨(HD)
 
 
 PROSE_RE = re.compile(r"[.,]$|습니다|입니다|였으며|으며|하였|있습|됩니다|기준으로|대비|[가-힣]{2,}[은는이가을를의]\s")
@@ -479,9 +619,110 @@ def _run_from(cs, k, max_n=12):
     return out, j
 
 
+GROUP_RE = re.compile(r"부\s*문$|사업부$|㈜|\(주\)|Co\.|Ltd|Inc\.?|Corp|GmbH|LLC|법인$|공장$|사업장$|유한공사$")
+PART_RE = re.compile(r"분기|반기|누적|개월")
+
+
+WORD1 = {"등", "및", "외", "의", "또", "각"}                # 한 글자여도 낱말인 것 — 'TV, 모니터 등'
+
+
+def clean_label(s):
+    """표 칸 라벨 정리 — 칸 머리 띄어쓰기 찌꺼기('디 지 털 콕핏' → '디지털 콕핏', '전기전자부 문' → '전기전자부문', '사 업부 문' → '사업부문')를
+    한 글자 덩어리끼리 · 앞뒤 낱말에 붙인다. '등' · '및' 같은 한 글자 낱말은 그대로."""
+    toks = (s or "").split()
+    out, lead = [], ""
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        if len(t) == 1 and re.match(r"[가-힣]", t) and t not in WORD1:
+            run = t
+            while i + 1 < len(toks) and len(toks[i + 1]) == 1 and re.match(r"[가-힣]", toks[i + 1]) and toks[i + 1] not in WORD1:
+                i += 1
+                run += toks[i]
+            if len(run) >= 2:
+                out.append(run)
+            elif out and re.search(r"[가-힣]$", out[-1]):
+                out[-1] += run                                  # '전기전자부 문'
+            else:
+                lead = run                                      # '사 업부 문' — 다음 낱말 앞에
+        else:
+            out.append(lead + t if lead else t)
+            lead = ""
+        i += 1
+    if lead:
+        out.append(lead)
+    j = 1
+    while j < len(out):                                         # '디지 털콕핏' — 앞 토막이 두 글자 이하인 한글끼리도 붙인다('디지털 콕핏' · '모니터 등' 은 그대로)
+        a_, b_ = out[j - 1], out[j]
+        if (re.fullmatch(r"[가-힣]+", a_) and re.fullmatch(r"[가-힣]+", b_) and len(a_) <= 2
+                and a_ not in WORD1 and b_ not in WORD1):
+            out[j - 1:j + 1] = [a_ + b_]
+            continue
+        j += 1
+    return " ".join(out)
+
+
+def _prod_key(labels, group):
+    """한 행의 라벨(≤3) → (제품, 묶음). 회사 · 부문 꼴 라벨이 끝에 있으면 [제품, 회사] 꼴(HD), 앞에 있으면 [부문, 제품] 꼴(삼성).
+    회사 · 부문 꼴이 없는데 라벨이 둘 이상이면 첫 라벨이 묶음(SDC · Harman). 라벨이 하나면 앞 행의 묶음을 이어 쓴다(병합 칸이 사라진 행)."""
+    merged, frag = [], False                                   # frag = 마지막 항목이 한 글자 토막들로 지어졌나
+    for x in labels:
+        if not x:
+            continue
+        one = len(x) == 1 and re.match(r"[가-힣]", x) and x not in WORD1
+        if merged and frag:
+            merged[-1] += x                                    # '디' / '지' / '털콕핏' — 칸 안에서 끊긴 한 글자들을 다음 칸까지 잇는다
+            frag = bool(one)
+        else:
+            merged.append(x)
+            frag = bool(one)
+    labels = [clean_label(x) for x in merged]
+    if not labels:
+        return None, group
+    gi = [n for n, x in enumerate(labels) if GROUP_RE.search(x)]
+    if gi and gi[-1] == len(labels) - 1 and gi[0] > 0:
+        return labels[0], " ".join(labels[1:])                  # [제품, 회사(칸 안에서 끊겨 두 칸일 수도)]
+    if gi and gi[0] == 0:
+        return (" ".join(labels[1:]) or labels[0]), labels[0] if len(labels) > 1 else group
+    if len(labels) >= 2:
+        return " ".join(labels[1:]), labels[0]
+    return labels[0], group
+
+
+TOTAL_LABEL = re.compile(r"합\s*계|소\s*계|총\s*계|^계$")
+
+
+def _row_labels(cs, k, max_n=6):
+    """숫자 묶음 cs[k] 앞의 라벨 칸들(문서 순서) — 숫자 · '-' · 표 머리 · 단위 · 문장에서 멈춘다. 줄 안의 '생산능력' 같은 갈래 칸은 건너뛴다.
+    칸 안에서 끊긴 한 글자들('디' / '지' / '털콕핏')은 다음 칸까지 잇는다."""
+    labels = []
+    for j in range(k - 1, max(-1, k - 1 - max_n), -1):
+        cj = cs[j][1]
+        if numcell(cj) is not None or cj in ("-", "−"):
+            break
+        uj = cj.replace(" ", "")
+        if any(rx.search(uj) for rx in MODE_RE.values()):
+            continue
+        if LABEL_SKIP.search(cj) or len(cj) > 40 or DATE_RE.match(uj) or PROSE_RE.search(cj):
+            break
+        labels.append(cj)
+    labels.reverse()
+    merged, frag = [], False
+    for x in labels:
+        one = len(x) == 1 and re.match(r"[가-힣]", x) and x not in WORD1
+        if merged and frag:
+            merged[-1] += x
+        else:
+            merged.append(x)
+        frag = bool(one)
+    return [clean_label(x) for x in merged]
+
+
 def fact_prod(text):
-    """생산능력 · 가동률 — 다. 생산능력, 생산실적, 가동률 블록의 숫자 묶음마다 (바로 위 라벨, 첫 숫자 / 가동률은 % 칸).
-    생산능력 행은 숫자가 둘 이상(기수 열)이어야 한다 — 옛 보고서의 토막 난 문장 속 숫자를 행으로 읽지 않게."""
+    """생산능력 · 가동률 — 다. 생산능력, 생산실적, 가동률 블록의 숫자 묶음마다 (제품 · 묶음 라벨, 첫 숫자 / 가동률은 % 칸).
+    생산능력 행은 숫자가 둘 이상(기수 열)이어야 한다 — 옛 보고서의 토막 난 문장 속 숫자를 행으로 읽지 않게.
+    키는 '제품 · 묶음'(병합 칸이 사라진 행은 앞 행의 묶음을 잇는다 — 같은 제품명이 회사마다 있을 때 '(2)' 순번으로 짝짓던 것). 첫 기수 머리에 분기 · 반기 · 누적이
+    있으면 part=True — 비교 짝과 기준이 다르면 견주지 않는다."""
     L = lines_of(text)
     blk = find_block(L, r"생산\s*능력", max_len=60, min_lines=3)
     if not blk:
@@ -490,9 +731,12 @@ def fact_prod(text):
     if head_level(L[a]) is None:            # 표 안 라벨('생산능력')에서 시작했으면 제품 이름이 그 위에 있다
         a = max(0, a - 8)
     cs = cells(L, a, b)
+    p0 = next((c for i, c in cs if PERIOD_RE.match(c.replace(" ", "")) and len(c) <= 20), None)
+    part = bool(PART_RE.search(p0)) if p0 else None
     mode = "capa"
     capa, util = {}, {}
-    product = None
+    product, prev_full = None, []
+    in_table = False                         # 표 머리('(단위' · '부 문' · '품 목' · '구 분') 뒤에서만 행을 읽는다 — 표 위 문장이 칸처럼 토막 난 것('영' / '상기기' / '77.7%', 삼성 2021-06) 은 행이 아니다
     k = 0
     while k < len(cs):
         i, c = cs[k]
@@ -501,48 +745,55 @@ def fact_prod(text):
         if numcell(c) is None:
             if len(hits) == 1 and len(u) <= 24:
                 mode = hits[0]
+                if head_level(c) is not None or re.match(r"^\(.{2,14}\)$", u):
+                    in_table, prev_full = False, []    # '(가동률)' · '바. 당해 사업연도의 가동률' — 새 표가 온다
+            elif u.startswith("(단위") or re.match(r"^(?:부문|품목|구분|사업부문|주요품목|제품|사업소)$", u):
+                in_table = True
             elif not hits and not LABEL_SKIP.search(c) and len(c) <= 40 and not DATE_RE.match(u) and not PROSE_RE.search(c):
                 product = c
             k += 1
             continue
         nums, k_end = _run_from(cs, k, max_n=12)
-        if not nums:
-            k += 1
+        if not nums or not in_table:
+            k = max(k_end, k + 1) if nums else k + 1
             continue
-        labels = []
-        for j in range(k - 1, max(-1, k - 4), -1):
-            cj = cs[j][1]
-            if numcell(cj) is not None or cj in ("-", "−"):
-                break
-            uj = cj.replace(" ", "")
-            if any(rx.search(uj) for rx in MODE_RE.values()):
-                continue
-            if LABEL_SKIP.search(cj) or len(cj) > 40 or DATE_RE.match(uj) or PROSE_RE.search(cj):
-                continue
-            labels.append(cj)
-        labels.reverse()
-        key = " ".join(labels) if labels else (product or "")
-        if mode == "capa" and key and not nums[0]["pct"] and len(nums) >= 2 and nums[0]["v"] > 0:
-            kk = key
-            n2 = 2
-            while kk in capa:
-                kk = "%s(%d)" % (key, n2)
-                n2 += 1
-            capa[kk] = {"v": nums[0]["v"], "raw": nums[0]["raw"], "line": cs[k][0]}
-        elif mode == "util" and key:
+        own = _row_labels(cs, k)
+        if not own and product:
+            own = [clean_label(product)]                   # '생산실적' · '가동율(%)' 줄 — 제품은 앞 줄의 것(인터로조)
+        if not own:
+            k = max(k_end, k + 1)
+            continue
+        # 병합 칸은 첫 줄에만 있고 다음 줄에서 사라진다 — 모자란 앞 칸을 앞 줄에서 이어받아 줄마다 안정된 키(HD 는 사업소, 하이트진로는 품목이 병합)
+        full = prev_full[:len(prev_full) - len(own)] + own if 0 < len(own) < len(prev_full) else own
+        prev_full = full
+        if any(TOTAL_LABEL.search(x) for x in own):
+            k = max(k_end, k + 1)
+            continue                                       # 합계 · 소계 줄은 제품이 아니다
+        key = re.sub(r"\s+", "", "·".join(full))
+        name = " ".join(own)
+        if len(own) == 1 and GROUP_RE.search(own[0]) and len(full) > 1:
+            name = full[-2] + " " + own[0]                 # '전주공장' 만 있는 줄 — '맥주 전주공장'
+        row = {"line": cs[k][0], "name": name[:60], "part": part, "ctx": (full[-len(own) - 1] if len(full) > len(own) else "")}
+        if mode == "capa" and not nums[0]["pct"] and len(nums) >= 2 and nums[0]["v"] > 0:
+            if key not in capa:
+                capa[key] = dict(row, v=nums[0]["v"], raw=nums[0]["raw"])
+        elif mode == "util":
             pc = next((n for n in nums if n["pct"]), None)
             if pc is None and 0 < nums[0]["v"] <= 100:
                 pc = nums[0]
-            if pc is not None:
-                kk = key
-                n2 = 2
-                while kk in util:
-                    kk = "%s(%d)" % (key, n2)
-                    n2 += 1
-                util[kk] = {"v": pc["v"], "raw": pc["raw"], "line": cs[k][0]}
+            if pc is not None and 0 < pc["v"] <= 200 and key not in util:
+                util[key] = dict(row, v=pc["v"], raw=pc["raw"])
         k = max(k_end, k + 1)
     if not capa and not util:
         return None
+    for d in (capa, util):                                 # 같은 보고서 안에서 이름이 겹치면 이어받은 앞 칸을 붙인다('고압차단기 · 현대중공(중국)')
+        seen = {}
+        for x in d.values():
+            seen[x["name"]] = seen.get(x["name"], 0) + 1
+        for x in d.values():
+            if seen[x["name"]] > 1 and x["ctx"]:
+                x["name"] = (x["name"] + " · " + x["ctx"])[:60]
+            x.pop("ctx", None)
     return {"capa": capa, "util": util}
 
 
@@ -578,8 +829,12 @@ def fact_affil(text):
     return None
 
 
+PURPOSE_ST = re.compile(r"^(?:영위|미영위|영위예정|영위중|미영위\(.*\)|영위\(.*\))$")
+
+
 def fact_purpose(text):
-    """[사업목적 현황] 표 → [{no, text, status}]."""
+    """[사업목적 현황] 표 → [{no, text, status}]. 사업목적 칸이 칸 안 줄바꿈으로 여러 줄이면(HD현대일렉트릭 2024-06 55번 '신ㆍ재생에너지' / '관련 사업(발전사업' / …)
+    영위 여부 칸이나 다음 번호 칸까지 이어 붙인다 — 안 그러면 같은 줄이 보고서마다 추가 · 삭제로 뒤바뀐다(2026-10-28 리뷰)."""
     L = lines_of(text)
     blk = find_block(L, r"\[\s*사업\s*목적\s*현황\s*\]|사업\s*목적\s*현황", max_len=40, min_lines=2)
     if not blk:
@@ -588,9 +843,23 @@ def fact_purpose(text):
     rows = []
     for k in range(len(cs) - 1):
         c = cs[k][1]
-        if re.match(r"^\d{1,3}$", c) and len(cs[k + 1][1]) >= 6 and re.search(r"[가-힣]", cs[k + 1][1]) and numcell(cs[k + 1][1]) is None:
-            st = cs[k + 2][1] if k + 2 < len(cs) and re.match(r"^(?:영위|미영위|영위\s*예정|영위중|미영위\s*\(.*\))$", cs[k + 2][1].replace(" ", "")) else ""
-            rows.append({"no": int(c), "text": cs[k + 1][1][:160], "key": skel(cs[k + 1][1])[:80], "status": st.replace(" ", ""), "line": cs[k + 1][0]})
+        if not (re.match(r"^\d{1,3}$", c) and re.search(r"[가-힣]", cs[k + 1][1]) and numcell(cs[k + 1][1]) is None):
+            continue
+        parts, st, j = [], "", k + 1
+        while j < len(cs) and j <= k + 6:
+            x = cs[j][1]
+            u = x.replace(" ", "")
+            if PURPOSE_ST.match(u):
+                st = u
+                break
+            if re.match(r"^\d{1,3}$", x) or (parts and head_level(x) is not None):
+                break
+            parts.append(x)
+            j += 1
+        txt = " ".join(parts).strip()
+        if len(skel(txt)) < 2:
+            continue
+        rows.append({"no": int(c), "text": txt[:160], "key": skel(txt)[:80], "status": st, "line": cs[k + 1][0]})
     return {"rows": rows, "n": len(rows)} if rows else None
 
 
@@ -661,8 +930,9 @@ def fact_sanction(text):
             body.append(cs[j][1])
         if len(body) < 2:
             continue
-        if len(body[0]) <= 4 and len(body) >= 3 and not WHO_RE.search(body[1]) and numcell(body[1]) is None and len(body[1]) <= 30:
-            body = [body[0] + body[1]] + body[2:]                    # '광주' / '광역시청' 처럼 칸 안에서 끊긴 기관 이름
+        if (len(body[0]) <= 4 and len(body) >= 3 and not ORG_RE.search(body[0]) and not WHO_RE.search(body[1]) and numcell(body[1]) is None
+                and len(body[1]) <= 30 and ORG_RE.search(body[0] + body[1])):
+            body = [body[0] + body[1]] + body[2:]                    # '광주' / '광역시청' 처럼 칸 안에서 끊긴 기관 이름 — '대법원' 처럼 혼자 기관이면 잇지 않는다(BNK, 리뷰)
         if not ORG_RE.search(body[0]):
             continue                                                 # 기관이 아니면 제재 표의 행이 아니다(사고 · 소송 목록)
         wons = [(money_won(x), x) for x in body[:6]]
@@ -676,7 +946,7 @@ def fact_sanction(text):
     return {"rows": rows, "n": len(rows)} if rows else None
 
 
-PERIOD_CELL = re.compile(r"^'?\d{2,4}\s*[.년]\s*\d{1,2}\s*[~∼\-–]")
+PERIOD_CELL = re.compile(r"^'?\d{2,4}\s*['.년]\s*\d{1,2}\s*[~∼\-–]|^'?\d{2,4}\s*['.년]\s*\d{1,2}\s*[.월]?\s*$")
 
 
 def fact_capex(text):
@@ -709,6 +979,8 @@ def fact_capex(text):
             key = max(cands, key=len) if cands else None
         if key is None or len(key) < 2 or re.match(r"^(?:합\s*계|총\s*계|소\s*계)$", key.replace(" ", "")):
             return
+        if len(skel(key)) < 2 or not re.search(r"[가-힣A-Za-z]{2}", key):
+            return                     # 뼈대가 빈 이름("'21'01~'23.12" 같은 기간 칸) — 앞 보고서와 견줄 수 없어 매번 '새 줄' 로 오르던 것(HD 2021, 리뷰)
         best = max(nums, key=lambda n: n["v"])
         if best["v"] <= 0:
             return
@@ -744,12 +1016,16 @@ def fact_txt(text, head_rx):
     lv = 3 if lv is None else lv
     m = rx.search(L[a])
     first = L[a][m.end():].strip(" :：-ㆍ·")
-    body = [first] if len(first) >= 4 else []
+    body = [first] if len(first) >= 4 and not RESIDUE_RE.search(first) else []
     for j in range(a + 1, min(len(L), a + 40)):
         if head_level(L[j]) is not None:            # 어느 단계든 다음 머리(표 이름 · 괄호 제목 포함)에서 끝 — 첫 문장들만 견준다
             break
-        if L[j]:
-            body.append(L[j])
+        ln = L[j]
+        if not ln or RESIDUE_RE.search(ln) or ln.startswith(("(기준일", "(단위", "※", "☞", "- ※", "▶", "*")):
+            continue                                # 주석 · 참조 줄은 사건이 아니다(삼성 2022-06 '※ 소유주식수 및 지분율은 …')
+        if re.match(r"^[-−–—\s]*$", ln) or (len(ln) < 20 and not SENT_END.search(ln + " ") and not NONE_RE.search(ln)):
+            continue                                # 표 칸(이름 · 숫자 · 날짜 · '-') — 글이 아니다(BNK 최대주주 변동내역 표가 '새 문장' 으로, 리뷰)
+        body.append(ln)
     txt = " ".join(body)[:2000]
     sents = [s for s in sentences(txt) if len(s) >= 12]
     none = (not sents) or bool(NONE_RE.search(sents[0]) and len(skel(sents[0])) < 80) or bool(len(skel(txt)) < 60 and NONE_RE.search(txt))
@@ -835,6 +1111,17 @@ def fmt_won(v):
     return "%s원" % fmt_int(v)
 
 
+UNIT_JUMP = 20.0       # 흐름 꼴 값이 이 배수 넘게 다르면 단위가 바뀐 것으로 보고 견주지 않는다(삼성 2022-03 생산능력 +124,779%)
+RATIO_MAX = 100.0      # 연구개발비 ÷ 매출이 이 % 를 넘으면(매출이 아주 작다) 비율 변화는 견주지 않는다 — 금액 변화만
+
+
+def _unit_ok(a, b):
+    if not a or not b or a <= 0 or b <= 0:
+        return False
+    r = b / a
+    return 1.0 / UNIT_JUMP < r < UNIT_JUMP
+
+
 def pct_change(a, b):
     if a is None or b is None or a == 0:
         return None
@@ -878,8 +1165,17 @@ def _item(fact, kind, grade, title, detail, before=None, after=None, delta=None,
     return d
 
 
+def months_between(a, b):
+    """'YYYY-MM' 두 시점 사이 달 수(b − a)."""
+    try:
+        return (int(b[:4]) - int(a[:4])) * 12 + int(b[5:7]) - int(a[5:7])
+    except (TypeError, ValueError):
+        return 999
+
+
 def _partner(reps, i, key, mode):
-    """사실 key 를 가진 비교 짝 — stock: 시점순 직전 · flow: 같은 종류 · 전년 같은 달. 없으면 None."""
+    """사실 key 를 가진 비교 짝 — stock: 시점순 직전(MAX_GAP 달 안) · flow: 같은 종류 · 전년 같은 달. 없으면 None.
+    자산 꼴도 너무 먼 보고서와는 맞대지 않는다 — 몇 해 못 읽다 다시 읽힌 사실이 '267명 → 711명 (+166%)' 같은 10년치 변화로 오르던 것(GST, 2026-10-28 리뷰)."""
     cur = reps[i]
     if mode == "flow":
         want = "%d-%s" % (int(cur["stamp"][:4]) - 1, cur["stamp"][5:])
@@ -889,6 +1185,8 @@ def _partner(reps, i, key, mode):
                 return j
         return None
     for j in range(i - 1, -1, -1):
+        if months_between(reps[j]["stamp"], cur["stamp"]) > MAX_GAP:
+            return None
         if key in (reps[j].get("facts") or {}):
             return j
     return None
@@ -952,7 +1250,8 @@ def changes_of(reps, i, basis=None):
             bn = {r["name"]: r for r in B["rows"]}
             ceo_b = sorted(B.get("ceo") or [])
             # 대표이사는 양쪽 다 읽혔을 때만 — 어느 해 표가 대표이사 표시를 빼먹으면(HD현대일렉트릭 2020) '— → 조석' 같은 거짓 교체가 생긴다
-            jc = next((jj for jj in range(i - 1, -1, -1) if ((reps[jj].get("facts") or {}).get("exec") or {}).get("ceo")), None)
+            jc = next((jj for jj in range(i - 1, -1, -1) if months_between(reps[jj]["stamp"], cur["stamp"]) <= MAX_GAP
+                       and ((reps[jj].get("facts") or {}).get("exec") or {}).get("ceo")), None)
             ceo_a = sorted(reps[jc]["facts"]["exec"]["ceo"]) if jc is not None else []
             if ceo_b and ceo_a and ceo_a != ceo_b:
                 it = _item("exec", "row", "중요", "대표이사", "%s → %s" % (" · ".join(ceo_a), " · ".join(ceo_b)),
@@ -973,27 +1272,38 @@ def changes_of(reps, i, basis=None):
         j = _partner(reps, i, "owner", "stock")
         if j is not None:
             A, B = reps[j]["facts"]["owner"], F["owner"]
-            if corp_key(A["name"]) != corp_key(B["name"]):
+            ka, kb = corp_key(A["name"]), corp_key(B["name"])
+            if len(ka) >= 2 and len(kb) >= 2 and ka != kb and not ka.endswith(kb) and not kb.endswith(ka):   # '하이트' / '홀딩스(주)' 토막은 같은 이름
                 add(_item("owner", "row", "중요", "최대주주 변경", "%s → %s" % (A["name"], B["name"]), before=A["name"], after=B["name"], hi=B["name"]), j, "직전", "owner")
             add(_cmp_num("owner", "최대주주 본인 지분율", A["self"], B["self"], TH["owner_self"], "%", "%.2f" % B["self"] if B["self"] else None, pp=True), j, "직전", "owner")
             if A.get("total") is not None and B.get("total") is not None:
                 add(_cmp_num("owner", "최대주주 측(특수관계인 포함) 지분율", A["total"], B["total"], TH["owner_total"], "%", "%.2f" % B["total"], pp=True), j, "직전", "owner")
-    # 발행주식총수
+    # 발행주식총수 — 정수 배(50 : 1 등)면 액면분할 · 병합일 수 있다고 덧붙인다(삼성 2018-06 +4,900%)
     if "shares" in F:
         j = _partner(reps, i, "shares", "stock")
         if j is not None:
-            add(_cmp_num("shares", "발행주식총수(보통주)", reps[j]["facts"]["shares"]["v"], F["shares"]["v"], TH["shares"], "주", F["shares"]["raw"]), j, "직전", "shares")
-    # 연구개발비(전년 동기)
+            a, b = reps[j]["facts"]["shares"]["v"], F["shares"]["v"]
+            it = _cmp_num("shares", "발행주식총수(보통주)", a, b, TH["shares"], "주", F["shares"]["raw"])
+            if it and a and b:
+                hi_, lo_ = max(a, b), min(a, b)
+                if hi_ % lo_ == 0 and hi_ // lo_ >= 2:
+                    it["detail"] += " · 정확히 %d배 — 액면%s일 수 있다" % (hi_ // lo_, "분할" if b > a else "병합")
+            add(it, j, "직전", "shares")
+    # 연구개발비(전년 동기) — 기준(누적 · 연간)이 다르거나 20배 넘게 차이 나면(단위가 바뀐 듯) 견주지 않는다
     if "rnd" in F:
         j = _partner(reps, i, "rnd", "flow")
         if j is not None:
             A, B = reps[j]["facts"]["rnd"], F["rnd"]
-            if A.get("v") and B.get("v"):
+            same = A.get("part") is None or B.get("part") is None or A.get("part") == B.get("part")
+            if same and A.get("v") and B.get("v") and _unit_ok(A["v"], B["v"]):
                 it = _cmp_num("rnd", "연구개발비(전년 동기 대비)", A["v"], B["v"], TH["rnd"], "", B.get("raw"), fmt=fmt_won)
                 add(it, j, "전년 동기", "rnd")
-            if A.get("ratio") is not None and B.get("ratio") is not None:
-                add(_cmp_num("rnd", "연구개발비 ÷ 매출", A["ratio"], B["ratio"], TH["rnd_ratio"], "%", B.get("raw_ratio"), pp=True), j, "전년 동기", "rnd")
-    # 생산능력 · 가동률(전년 동기)
+            ra, rb = A.get("ratio"), B.get("ratio")
+            if ra is not None and rb is not None and max(ra, rb) <= RATIO_MAX:
+                # 문턱은 수준에 비례 — 2% → 5% 와 60% → 63% 는 같은 3%p 가 아니다(매출이 작은 바이오는 400% → 1,000% 로 출렁인다)
+                th = (max(TH["rnd_ratio"][0], 0.25 * max(ra, rb)), max(TH["rnd_ratio"][1], 0.5 * max(ra, rb)))
+                add(_cmp_num("rnd", "연구개발비 ÷ 매출", ra, rb, th, "%", B.get("raw_ratio"), pp=True), j, "전년 동기", "rnd")
+    # 생산능력 · 가동률(전년 동기) — 같은 제품 · 묶음끼리, 기준이 같고 단위가 안 바뀐 것만
     for fact, title, th, pp in (("capa", "생산능력", TH["capa"], False), ("util", "가동률", TH["util"], True)):
         if fact in F:
             j = _partner(reps, i, fact, "flow")
@@ -1003,7 +1313,11 @@ def changes_of(reps, i, basis=None):
                     a = A.get(key)
                     if not a:
                         continue
-                    add(_cmp_num(fact, "%s · %s" % (title, key), a["v"], b["v"], th, "", b["raw"], pp=pp), j, "전년 동기", fact)
+                    if a.get("part") is not None and b.get("part") is not None and a["part"] != b["part"]:
+                        continue
+                    if not pp and not _unit_ok(a["v"], b["v"]):
+                        continue
+                    add(_cmp_num(fact, "%s · %s" % (title, b.get("name") or key), a["v"], b["v"], th, "", b["raw"], pp=pp), j, "전년 동기", fact)
     # 설비 투자 계획 — 새로 적힌 줄(앞선 어느 보고서에도 없던 줄만)
     if "capex" in F:
         j = _partner(reps, i, "capex", "stock")
@@ -1023,7 +1337,9 @@ def changes_of(reps, i, basis=None):
         if j is not None:
             a, b = reps[j]["facts"]["affil"]["v"], F["affil"]["v"]
             d = b - a
-            g = "중요" if abs(d) >= TH["affil"][1] else "보통" if abs(d) >= TH["affil"][0] else None
+            p = abs(d) / a * 100 if a else 100.0          # 기업집단 전체의 수라 큰 그룹(SK 800곳)은 몇 곳 움직임이 흔하다 — 개수와 % 를 함께 본다
+            g = ("중요" if abs(d) >= TH["affil"][1] and p >= TH["affil_pct"][1] else
+                 "보통" if abs(d) >= TH["affil"][0] and p >= TH["affil_pct"][0] else None)
             if g:
                 add(_item("affil", "num", g, "계열회사 수", "%d → %d (%+d)" % (a, b, d), before=a, after=b, delta=d, unit="개", hi=F["affil"]["raw"]), j, "직전", "affil")
     # 정관 사업목적 — 추가(앞선 어느 보고서에도 없던 줄) · 삭제 · 영위 시작
@@ -1059,6 +1375,8 @@ def changes_of(reps, i, basis=None):
                     continue
                 if r["won"]:
                     g, p_rev, p_op = grade_size(r["won"], basis)
+                    if g == "작음" and r.get("heavy"):
+                        g = "보통"                         # 고발 · 영업정지 · 자격 제한은 금액이 작아도(공정위 과징금 67억 + 법인고발, HD 2025-01)
                 else:
                     g, p_rev, p_op = ("보통" if r.get("heavy") else "작음"), None, None
                 detail = " · ".join(x for x in (r["what"], r["amount"]) if x) or r["org"]
@@ -1070,6 +1388,8 @@ def changes_of(reps, i, basis=None):
                 continue
             j = None
             for jj in range(i - 1, -1, -1):
+                if months_between(reps[jj]["stamp"], cur["stamp"]) > MAX_GAP:
+                    break
                 if key in ((reps[jj].get("facts") or {}).get("txt") or {}):
                     j = jj
                     break
@@ -1089,6 +1409,8 @@ def changes_of(reps, i, basis=None):
                 if new:
                     sent = new[0][1]
                     it = _item("txt", "txt", ("보통" if key == "ownerchange" else "작음"), name + " · 새 문장", sent[:200], hi=sent[:80], extra={"sub": key})
+            if it and key == "ownerchange" and any(x["title"] == "최대주주 변경" for x in out):
+                it = None                                   # 표에서 이미 '최대주주 변경' 을 잡았다 — 같은 사건을 두 번 올리지 않는다
             if it:
                 it["sec"] = sec
                 add(it, j, "직전", "txt")
@@ -1132,26 +1454,29 @@ def tracks(reps, n=8):
     put("shares", "발행주식총수(보통주)", "주", lambda F: (F.get("shares") or {}).get("v"))
     put("rnd", "연구개발비", "원", lambda F: (F.get("rnd") or {}).get("v"))
     put("rnd_ratio", "연구개발비 ÷ 매출", "%", lambda F: (F.get("rnd") or {}).get("ratio"))
-    keys_c, keys_u = [], []
+    keys_c, keys_u, names = [], [], {}
     for r in last:
         F = r.get("facts") or {}
-        for k in (F.get("capa") or {}):
+        for k, x in (F.get("capa") or {}).items():
             if k not in keys_c:
                 keys_c.append(k)
-        for k in (F.get("util") or {}):
+            names["capa|" + k] = (x or {}).get("name") or k          # 뒤 보고서의 이름이 이긴다
+        for k, x in (F.get("util") or {}).items():
             if k not in keys_u:
                 keys_u.append(k)
+            names["util|" + k] = (x or {}).get("name") or k
     for k in keys_u[:4]:
-        put("util|" + k, "가동률 · " + k, "%", lambda F, k=k: ((F.get("util") or {}).get(k) or {}).get("v"))
+        put("util|" + k, "가동률 · " + names["util|" + k], "%", lambda F, k=k: ((F.get("util") or {}).get(k) or {}).get("v"))
     for k in keys_c[:4]:
-        put("capa|" + k, "생산능력 · " + k, "", lambda F, k=k: ((F.get("capa") or {}).get(k) or {}).get("v"))
+        put("capa|" + k, "생산능력 · " + names["capa|" + k], "", lambda F, k=k: ((F.get("capa") or {}).get(k) or {}).get("v"))
     put("affil", "계열회사 수", "개", lambda F: (F.get("affil") or {}).get("v"))
     put("purpose", "정관 사업목적 수", "개", lambda F: (F.get("purpose") or {}).get("n"))
     return rows
 
 
 def rules_hash():
-    body = {"v": VERSION, "th": TH, "size": [SIZE_BIG, SIZE_SMALL], "modes": {k: v["mode"] for k, v in FACTS.items()},
-            "txt": [(h[0], h[4]) for h in TXT_HEADS], "exec": "ceo 중요 · 사내 보통 · 사외/감사 작음", "purpose": "추가 보통 · 삭제 작음 · 영위 시작 보통",
-            "charter": "작음", "sanction": "금액 크기(없으면 보통)", "capex": "금액 크기(없으면 보통)"}
+    body = {"th": TH, "size": [SIZE_BIG, SIZE_SMALL], "max_gap": MAX_GAP, "unit_jump": UNIT_JUMP, "ratio_max": RATIO_MAX, "ratio_scale": (0.25, 0.5),
+            "modes": {k: v["mode"] for k, v in FACTS.items()},
+            "txt": [(h[0], h[4]) for h in TXT_HEADS], "exec": "ceo 중요 · 사내 보통 · 사외/감사/기타비상무 작음", "purpose": "추가 보통 · 삭제 작음 · 영위 시작 보통",
+            "charter": "작음", "sanction": "금액 크기(무거운 말이면 보통 이상) · 금액 없으면 무거운 말일 때 보통, 아니면 작음", "capex": "금액 크기(없으면 보통)"}
     return hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:12]

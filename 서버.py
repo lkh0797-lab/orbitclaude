@@ -15691,9 +15691,27 @@ def _fact_reps(c):
     return [by[k] for k in sorted(by)]
 
 
+FACT_WIRE = 1                       # 이 파일의 결과 꼴(_fact_build) 판 — 꼴을 바꾸면 올린다(모듈 VERSION · 규칙 지문과 별개)
+
+
 def _fact_sig(reps):
     h = hashlib.sha1("|".join(r["rcept"] for r in reps).encode("utf-8")).hexdigest()[:12]
-    return "v%d:%s:%d:%s" % (FACT.VERSION if FACT else 0, FACT.rules_hash() if FACT else "", len(reps), h)
+    return "w%d:v%d:%s:%d:%s" % (FACT_WIRE, FACT.VERSION if FACT else 0, FACT.rules_hash() if FACT else "", len(reps), h)
+
+
+def _fact_texts(c, r):
+    """보고서의 사실 섹션 원문. 색인에 있는 섹션이 빈 글로 읽히면(구글 드라이브가 잠깐 끊김) 읽기 실패로 올린다 —
+    빈 사실로 캐시에 굳어 다음에도 안 읽히던 것(2026-10-28 리뷰)."""
+    out = {}
+    for n in FACT.SECS:
+        s = next((s for s in r.get("sections") or [] if s.get("norm") == n), None)
+        if s is None:
+            continue
+        t = _sec_text(c, r, n)
+        if not t and (s.get("bytes") or 0) > 200:
+            raise OSError("섹션을 못 읽음: %s" % s.get("file"))
+        out[n] = t
+    return out
 
 
 def _fact_basis(code):
@@ -15726,9 +15744,10 @@ def _fact_build(c, reps, sig, old):
         facts = have.get(r["rcept"])
         if facts is None:
             try:
-                facts = FACT.extract({n: _sec_text(c, r, n) for n in FACT.SECS})
-            except Exception as e:
-                facts, _ = {}, errs.append("%s: %s" % (r["rcept"], str(e)[:120]))
+                facts = FACT.extract(_fact_texts(c, r))
+            except Exception as e:                  # 읽기 실패는 None 으로 둔다 — 캐시에 남아도 다음 빌드에서 다시 읽는다
+                facts = None
+                errs.append("%s %s: %s" % (r["stamp"], r["label"], str(e)[:120]))
         rows.append({"rcept": r["rcept"], "stamp": r["stamp"], "label": r["label"], "facts": facts})
     changes = FACT.compare(rows, _fact_basis(code))
     for r, row, ch in zip(reps, rows, changes):
@@ -15737,7 +15756,9 @@ def _fact_build(c, reps, sig, old):
             it["file"] = files.get(it.get("sec"))
         row["changes"] = ch
         row["n"] = {g: sum(1 for it in ch if it.get("grade") == g) for g in FACT.GRADES}
-        row["has"] = sorted(row["facts"].keys())
+        row["has"] = sorted((row["facts"] or {}).keys())
+        if row["facts"] is None:
+            row["err"] = True
     counts = {g: sum(row["n"].get(g, 0) for row in rows) for g in FACT.GRADES}
     return {"code": code, "name": c["name"], "v": 1, "fv": FACT.VERSION, "sig": sig, "built": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "rules": {"hash": FACT.rules_hash(), "frozen": FACT.FROZEN, "log": FACT.RULES_LOG, "th": FACT.TH},

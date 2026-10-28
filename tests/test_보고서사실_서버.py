@@ -97,11 +97,36 @@ def test_new_report_reuses_old_facts_and_reads_only_the_new_one(monkeypatch, tmp
     assert len(seen) == 4
 
 
+def test_failed_read_is_retried_on_the_next_build(monkeypatch, tmp_path):
+    c = _company(tmp_path, monkeypatch)
+    T = _texts()
+    calls = {"n": 0}
+
+    def flaky(c_, r, norm):
+        if r["rcept"] == "20250814000001" and norm == "임원 및 직원 등에 관한 사항":
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return ""                          # 드라이브가 잠깐 끊김 — 색인엔 있는 섹션이 빈 글
+        return T.get(r["rcept"], {}).get(norm, "")
+    monkeypatch.setattr(SRV, "_sec_text", flaky)
+    v1 = SRV.facts_view("000001")
+    r1 = v1["reports"][1]
+    assert r1.get("err") and r1["has"] == [] and v1["errs"] and "반기보고서" in v1["errs"][0]
+    d = json.load(open(os.path.join(str(tmp_path / "보고서사실"), "000001.json"), encoding="utf-8"))
+    assert d["reports"][1]["facts"] is None                                  # 빈 사실로 굳지 않는다
+    c["reports"].append({"stamp": "2026-03", "label": "분기보고서", "tag": "", "rcept": "20260515000001", "sections": []})
+    v2 = SRV.facts_view("000001")                                            # 새 보고서(sig 바뀜) → 실패했던 보고서를 다시 읽는다
+    assert not v2["reports"][1].get("err") and "emp" in v2["reports"][1]["has"] and v2["errs"] == []
+
+
 def test_route_wiring_screen_and_module_guard(monkeypatch, tmp_path):
     s = _src()
     assert 'if path == "/api/facts":' in s and 'facts_view(q.get("code", ""), refresh=refresh)' in s and "refresh and not self._same_origin_get()" in s
     h = _src(os.path.join("웹", "index.html"))
     assert "orbFacts(facts, code)" in h and "'/api/facts?code='" in h and "function ofRender(" in h and ".ofTrack" in h and "orbTipF" in h
+    assert "last[i].label+'|'+String(last[i].stamp).slice(5)" in h                # 궤적 색: 흐름 꼴은 같은 종류 · 같은 달끼리(리뷰)
+    assert "S.ofAll===code" in h and "S.ofAll=code" in h                          # '더 보기' 는 그 회사에서만
+    assert "S.kind!==c.vs.label" in h                                             # 비교: 종류 거르기가 짝을 숨기면 푼다
     _company(tmp_path, monkeypatch)
     monkeypatch.setattr(SRV, "FACT", None)
     v = SRV.facts_view("000001")

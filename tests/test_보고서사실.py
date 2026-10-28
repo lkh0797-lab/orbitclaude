@@ -100,8 +100,9 @@ def test_extract_reads_all_fact_kinds():
     assert F["owner"] == {"name": "㈜대주주", "nkey": "대주주", "self": 30.0, "self0": 30.0, "total": 35.0, "total0": 35.0, "shares": 3000000.0, "line": F["owner"]["line"]}
     assert F["shares"]["v"] == 10000000
     assert F["rnd"]["v"] == 3000 * 1e6 and F["rnd"]["ratio"] == 3.0 and F["rnd"]["periods"] == ["제10기", "제9기"]
-    assert F["capa"] == {"렌즈 콘택트렌즈": {"v": 100000.0, "raw": "100,000", "line": F["capa"]["렌즈 콘택트렌즈"]["line"]}}
-    assert F["util"]["렌즈 콘택트렌즈"]["v"] == 80.0
+    c = F["capa"]["렌즈·콘택트렌즈"]                                      # 키 = 줄의 라벨들(병합으로 빠진 앞 칸은 앞 줄에서 이어받음), 띄어쓰기 없이
+    assert list(F["capa"]) == ["렌즈·콘택트렌즈"] and (c["v"], c["raw"], c["name"], c["part"]) == (100000.0, "100,000", "렌즈 콘택트렌즈", False)
+    assert F["util"]["렌즈·콘택트렌즈"]["v"] == 80.0 and F["rnd"]["part"] is False
     assert [r["key"] for r in F["capex"]["rows"]] == ["평택 2공장 증설"] and F["capex"]["rows"][0]["won"] == 20000 * 1e6
     assert F["affil"] == {"v": 3, "listed": 1, "unlisted": 2, "raw": "3", "line": F["affil"]["line"]}
     assert [(r["no"], r["status"]) for r in F["purpose"]["rows"]] == [(1, "영위"), (2, "미영위")]
@@ -127,7 +128,7 @@ def test_old_format_exec_without_gender_column_and_mixed_registered():
 def test_prose_numbers_are_not_capacity_rows():
     t = "다. 생산능력, 생산실적, 가동률\n(생산능력)\n부 문\n품 목\n제51기\n제50기\n\nCE\nTV\n41,425\n40,000\n\n019년 기준 16.1억대 수준이었으며, TFT-LCD는 11.\n2\n억대, OLED는 4.\n8\n"
     v = M.fact_prod(t)
-    assert list(v["capa"]) == ["CE TV"] and v["capa"]["CE TV"]["v"] == 41425
+    assert list(v["capa"]) == ["CE·TV"] and v["capa"]["CE·TV"]["v"] == 41425 and v["capa"]["CE·TV"]["name"] == "CE TV"
 
 
 # ── 비교 ───────────────────────────────────────────────────────────────────────────────────────
@@ -216,3 +217,117 @@ def test_tracks_and_rules_hash_and_no_generated_verdict_words():
         for x in items:
             assert not any(b in (x["title"] + x["detail"]) for b in banned), x
     assert all(v["mode"] in ("stock", "flow") and v["cat"] for v in M.FACTS.values())
+
+
+# ── 2026-10-28 리뷰 회귀 — 실제 보고서에서 잘못 읽던 꼴들 ────────────────────────────────────────────────
+def test_owner_reads_first_table_only():
+    nested = ("\n\n4) (주)부산롯데호텔의 최대주주 및 특수관계인의 주식소유 현황\n\n성 명\n관 계\n주식의종류\n소유주식수 및 지분율\n비고\n\n"
+              "일본(주)롯데홀딩스\n최대주주\n보통주\n11,375,000\n46.62\n11,375,000\n46.62\n-\n")
+    v = M.fact_owner(vii(name="(주)부산롯데호텔", self1=2.76, total1=11.14) + nested)          # BNK 2019-09 — 최대주주의 최대주주 표를 더하던 것
+    assert v["name"] == "(주)부산롯데호텔" and v["self"] == 2.76 and v["total"] == 11.14
+    later = ("\n\n(기준일 :\n2023년 03월 16일\n)\n\n성 명\n관 계\n주식의종류\n\n류진\n본인\n보통주\n100\n34.72\n100\n36.15\n-\n\n"
+             "계\n보통주\n100\n44.98\n100\n46.41\n-\n")
+    assert M.fact_owner(vii(name="류진", self1=34.72, total1=44.98) + later)["self"] == 34.72    # 풍산홀딩스 2022-12 — 보고기간 뒤 기준일 표
+
+
+def test_emp_total_by_identity_and_tenure_forms():
+    base = "바. 직원 등의 현황\n\n(단위 : 백만원)\n\n직원\n소속 외근로자\n비고\n\n"
+    assert M.fact_emp(base + "합 계\n2,862\n-\n73\n-\n2,935\n18년 4개월\n200,000\n68\n-\n")["v"] == 2935     # 하이트진로 — 정규직 2,862 를 읽던 것
+    assert M.fact_emp(base + "합 계\n2,931\n-\n106\n-\n3,037\n18년 2개월\n-\n")["v"] == 3037
+    assert M.fact_emp(base + "합 계\n3,215\n161\n16\n3,392\n-\n")["v"] == 3392                              # 옛 꼴: 앞 칸들의 합 = 합계
+    assert M.fact_emp(base + "합 계\n629\n-\n58\n30\n687\n4년 4개월\n")["v"] == 687                           # GST — 1000 미만이라 비던 것
+    assert M.fact_emp(base + "합 계\n104,605\n422\n652\n2\n105,257\n12.1\n9,000,000\n87\n-\n")["v"] == 105257
+
+
+def test_rnd_ignores_headcount_and_contract_totals_and_unit_mix():
+    t = ("6. 주요계약 및 연구개발활동\n\n가. 경영상의 주요계약\n\n(단위 : 백만원)\n\n계약상대방\n금액\n\nStraumann\n1,000\n\n합계\n1,125\n\n"
+         "나. 연구개발활동\n\n(2) 연구개발 담당조직\n\n(단위 : 명)\n\n구분\n박사\n석사\n\n연구소\n6\n10\n\n합계\n6\n10\n\n"
+         "(3) 연구개발 비용\n\n(단위 : 백만원)\n\n과 목\n제10기\n제9기\n\n원재료비\n100\n90\n\n연구개발비용 합계\n14,591\n12,000\n\n"
+         "연구개발비 / 매출액 비율\n434.1%\n300.0%\n\n7. 기타 참고사항\n")
+    v = M.fact_rnd(t)                                                   # 압타바이오 · 나이벡 — 담당조직 인원 · 계약 합계를 연구개발비로 읽던 것
+    assert v["v"] == 14591e6 and v["ratio"] == 434.1
+    t2 = "6. 주요계약 및 연구개발활동\n\n연구개발 담당조직\n\n(단위 : 명)\n\n구분\n인원\n\n연구소\n3\n\n합계\n3\n\n7. 기타 참고사항\n"
+    assert M.fact_rnd(t2) is None                                       # 단위가 '명' — 돈이 아니다
+    t3 = "6. 주요계약 및 연구개발활동\n\n[연구개발비용]\n(단위 : 천원)\n\n과 목\n제20기 3분기\n제19기\n\n연구개발비용 계\n7,159,591,378\n9,091,400\n\n7. 기타\n"
+    assert M.fact_rnd(t3) is None                                       # GST 2019-09 — 당기만 원으로 적어 7.2조원이 되던 것
+
+
+def test_capex_row_without_a_name_is_dropped():
+    t = ("아. 설비의 신설ㆍ매입 계획 등\n\n(단위 : 백만원)\n\n사 업부 문\n회사명\n투자 내용\n투 자기 간\n총투자액\n\n"
+         "렌즈\n㈜시험회사\n철심 자동적층 투자 外\n'21'01~'23.12\n11,880\n\n'19.\n21\n\n7. 기타\n")
+    assert [r["key"] for r in M.fact_capex(t)["rows"]] == ["철심 자동적층 투자 外"]       # HD 2021 — 기간 칸이 이름이 되어 매번 '새 줄'
+
+
+def test_purpose_joins_cells_split_inside_a_row():
+    a = ("나. 사업 목적\n[사업목적 현황]\n\n구 분\n사업목적\n사업영위 여부\n\n55\n신ㆍ재생에너지\n관련 사업(발전사업\n, 신ㆍ재생에너지 제품 제조)\n영위\n\n"
+         "56\n전기 판매업\n미영위\n")
+    b = ("나. 사업 목적\n[사업목적 현황]\n\n구 분\n사업목적\n사업영위 여부\n\n55\n신ㆍ재생에너지 관련 사업(발전사업, 신ㆍ재생에너지 제품 제조)\n영위\n\n"
+         "56\n전기 판매업\n미영위\n")
+    A, B = M.fact_purpose(a), M.fact_purpose(b)                         # HD 2024-06 · 2024-12 — 같은 줄이 추가 · 삭제로 뒤바뀌던 것
+    assert [r["key"] for r in A["rows"]] == [r["key"] for r in B["rows"]] and [r["status"] for r in A["rows"]] == ["영위", "미영위"]
+
+
+def test_sanction_block_survives_numbered_sub_heading_and_org_is_not_glued():
+    t = ("3. 제재 등과 관련된 사항\n\n1. 제재현황\n\n가. 수사ㆍ사법기관의 제재현황\n\n일자\n제재기관\n대상자\n처벌 또는 조치내용\n\n"
+         "2020.05.28\n대법원\n부산은행\n벌금\n\n2021.02.02\n금융위원회\n당사\n과태료\n12백만원\n\n4. 작성기준일 이후 발생한 주요사항\n해당사항 없습니다.\n")
+    v = M.fact_sanction(t)                                              # BNK — 하위 '1. 제재현황' 에서 블록이 끊기던 것 · '대법원부산은행'
+    assert [(r["date"], r["org"]) for r in v["rows"]] == [("2020.05.28", "대법원"), ("2021.02.02", "금융위원회")]
+
+
+def test_exec_non_executive_director_and_spaced_auditor_are_not_inside_directors():
+    t = ("가. 등기임원\n\n성명\n성별\n출생년월\n직위\n등기임원여부\n상근여부\n담당업무\n\n"
+         "김회장\n남\n1950.01\n회장\n사내이사\n상근\n대표이사\n\n안비상\n남\n1960.01\n비상임이사\n기타비상무이사\n비상근\n이사회 구성원\n\n"
+         "강감사\n남\n1962.03\n감 사\n감 사\n상근\n감사업무\n")
+    ex = M.fact_exec(t)                                                 # BNK 2022-03 · GST — 기타비상무이사 · '감 사' 가 사내이사로
+    assert {r["name"]: r["reg"] for r in ex["rows"]} == {"김회장": "사내", "안비상": "기타", "강감사": "감사"} and ex["ceo"] == ["김회장"]
+
+
+def test_stock_partner_must_be_within_max_gap():
+    reps = [{"rcept": "1", "stamp": "2012-12", "label": "사업보고서", "facts": {"emp": {"v": 267, "raw": "267"}}},
+            {"rcept": "2", "stamp": "2021-12", "label": "사업보고서", "facts": {}},
+            {"rcept": "3", "stamp": "2022-09", "label": "분기보고서", "facts": {"emp": {"v": 711, "raw": "711"}}}]
+    assert M.compare(reps)[2] == [] and M.MAX_GAP == 15 and M.months_between("2021-09", "2022-12") == 15
+
+
+def test_txt_skips_editor_residue_and_table_cells():
+    t = ("3. 최대주주 변동현황\n\n◆click◆『최대주주 변동내역』 삽입\n11011#*_최대주주변동내역.dsl\n\n변동일\n최대주주명\n2016.01.23\n롯데제과\n36,943,812\n")
+    v = M.fact_txt(t, r"최대주주\s*변동\s*현황")
+    assert v["none"] and v["sents"] == []
+
+
+def test_capacity_keys_carry_the_group_and_skip_basis_or_unit_changes():
+    t = ("다. 생산능력\n\n(단위 : 대)\n\n사업부문\n주요 품목\n사업소\n제 5 기\n제 4 기\n\n전기전자\n부 문\n전력변압기\n현대일렉트릭앤\n에너지시스템(주)\n360대\n360대\n\n"
+         "고압차단기\n800BAY\n800 BAY\n\n고압차단기\n현대중공(중국)\n전기유한공사\n3,620Bay\n3,400Bay\n\n라. 생산실적\n")
+    v = M.fact_prod(t)                                                  # HD — 같은 제품명이 회사마다 있어도 키가 갈린다('(2)' 순번 대신 앞 칸 이어받기)
+    assert set(v["capa"]) == {"전력변압기·현대일렉트릭앤·에너지시스템(주)", "전력변압기·현대일렉트릭앤·고압차단기", "고압차단기·현대중공(중국)·전기유한공사"}
+    assert v["capa"]["전력변압기·현대일렉트릭앤·고압차단기"]["name"] == "고압차단기"
+    t2 = ("(가) 생산능력\n\n(단위 : ㎘)\n\n사업부문\n품목\n사업소\n제73기\n제72기\n\n맥주제조\n맥주\n강원공장\n104,125\n416,500\n\n전주공장\n97,705\n390,820\n\n"
+          "맥주부문 합계\n201,830\n807,320\n\n(나) 평균가동시간\n")
+    v2 = M.fact_prod(t2)                                                # 하이트진로 — 사업소가 줄마다 바뀌고 품목이 병합, 합계 줄은 버린다
+    assert {k: x["name"] for k, x in v2["capa"].items()} == {"맥주제조·맥주·강원공장": "맥주제조 맥주 강원공장", "맥주제조·맥주·전주공장": "맥주 전주공장"}
+    assert M.clean_label("디 지 털 콕핏") == "디지털 콕핏" and M.clean_label("TV, 모니터 등") == "TV, 모니터 등" and M.clean_label("사 업부 문") == "사업부문"
+    part = lambda v, p: {"capa": {"x": {"v": v, "raw": str(v), "name": "x", "part": p}}}
+    reps = [{"rcept": "1", "stamp": "2020-06", "label": "반기보고서", "facts": part(3600, False)},
+            {"rcept": "2", "stamp": "2021-06", "label": "반기보고서", "facts": part(1800, True)},     # 연간 → 반기 누적으로 기준이 바뀜
+            {"rcept": "3", "stamp": "2022-06", "label": "반기보고서", "facts": part(462503956, True)}]  # 단위가 바뀜(삼성 2022-03)
+    ch = M.compare(reps)
+    assert ch[1] == [] and ch[2] == []
+
+
+def test_split_numbers_owner_name_and_share_split_note():
+    assert "370,362,093" in M.lines_of("메모리\n\n370,362,\n093\n\n1,230,287,\n321\n")                 # 쉼표에서 끊긴 숫자
+    t = vii(name="SK스퀘어", self1=20.07, total1=20.08).replace("SK스퀘어\n최대주주 본인", "SK스퀘어\n㈜\n\n최대주주 본인")
+    assert M.fact_owner(t)["name"] == "SK스퀘어㈜"                                                  # SK하이닉스 2024-09 — '㈜' 만 이름으로 읽던 것
+    reps = [{"rcept": "1", "stamp": "2018-03", "label": "분기보고서", "facts": {"shares": {"v": 128386494, "raw": "128,386,494"}}},
+            {"rcept": "2", "stamp": "2018-06", "label": "반기보고서", "facts": {"shares": {"v": 6419324700, "raw": "6,419,324,700"}}}]
+    it = M.compare(reps)[1][0]
+    assert it["grade"] == "중요" and it["detail"].endswith("정확히 50배 — 액면분할일 수 있다")
+
+
+def test_affiliate_count_needs_both_count_and_percent():
+    mk = lambda a, b: [{"rcept": "1", "stamp": "2024-12", "label": "사업보고서", "facts": {"affil": {"v": a, "raw": str(a)}}},
+                       {"rcept": "2", "stamp": "2025-06", "label": "반기보고서", "facts": {"affil": {"v": b, "raw": str(b)}}}]
+    assert M.compare(mk(850, 833))[1] == []                                    # SK 그룹 −17곳(−2%) — 그룹 전체 수의 흔한 움직임
+    assert M.compare(mk(813, 751))[1][0]["grade"] == "보통"                    # −62곳(−7.6%)
+    assert M.compare(mk(3, 6))[1][0]["grade"] == "보통"                        # +3곳(+100%) — 개수는 보통 문턱
+    assert M.compare(mk(10, 16))[1][0]["grade"] == "중요"
