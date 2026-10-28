@@ -103,6 +103,23 @@ def test_filing_order_risk_flag_report_events():
     assert len(rp) == 1 and "목표가 300,000" in rp[0]["sub"] and "상승여력 +38%" in rp[0]["sub"] and rp[0]["re"] == -5.75
 
 
+def test_fact_events_strip_only_important_and_no_direction():
+    reps = [{"rcept": "20250515002651", "stamp": "2025-03", "label": "분기보고서", "changes": [
+                {"grade": "중요", "title": "대표이사", "detail": "조석 → 김영기", "cat": "사람", "file": "09_VIII.txt", "hi": "김영기",
+                 "vs": {"stamp": "2024-12", "label": "사업보고서", "how": "직전"}},
+                {"grade": "보통", "title": "투자 새로 적힘 · 울산 변압기공장 증설", "detail": "총투자액 2,118억원", "cat": "생산·설비", "p_rev": 6.0, "file": "03_II.txt"},
+                {"grade": "작음", "title": "사외이사 선임", "detail": "김용직(이사)"},
+                {"grade": "작음", "kind": "err", "title": "읽기 실패"}]},
+            {"rcept": "bad", "changes": [{"grade": "중요", "title": "x"}]}]
+    ev = O2.fact_events(reps)
+    assert [(e["d"], e["title"], e["grade"], e["strip"]) for e in ev] == [("20250515", "대표이사", "중요", True), ("20250515", "투자 새로 적힘 · 울산 변압기공장 증설", "보통", False)]
+    a, b = ev
+    assert a["kind"] == "사실" and a["tone"] == 0 and a["link"] == "read" and a["file"] == "09_VIII.txt" and a["hi"] == "김영기"
+    assert a["sub"] == "조석 → 김영기 · vs 2024-12 사업(직전)" and b["pct"] == 6.0 and b["sub"] == "총투자액 2,118억원"
+    assert O2.fact_events(None) == [] and O2.fact_events(reps, ledger_grades=("중요",))[0]["title"] == "대표이사"
+    assert len(O2.merge_events([e for e in ev if e["strip"]])) == 1
+
+
 def test_quarters_table_last_eight_with_yoy_margin_and_per_pct():
     pts = []
     for i in range(14):

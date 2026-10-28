@@ -41,6 +41,11 @@ def _company(tmp_path, monkeypatch, reports=None):
     monkeypatch.setattr(SRV, "_inv_expect", _no_net)
     monkeypatch.setattr(SRV, "_beads_path", lambda name: str(tmp_path / "신호판" / name))
     monkeypatch.setattr(SRV, "_story_path", lambda code: str(tmp_path / "story" / (code + ".json")))
+    # 보고서 사실 — 캐시만 읽고, 없으면 뒤에서 만들기를 띄운다(여기선 띄운 것만 적는다 — 스레드 · 진짜 캐시 폴더에 쓰지 않게)
+    monkeypatch.setattr(SRV, "FACT_DIR", str(tmp_path / "보고서사실"))
+    kicked = []
+    monkeypatch.setattr(SRV, "_fact_kick", lambda code: kicked.append(code) or True)
+    c["_kicked"] = kicked
     return c
 
 
@@ -85,6 +90,49 @@ def test_px_summary_and_monthly_and_readonly_mine(monkeypatch, tmp_path):
     monkeypatch.setattr(SRV, "READONLY", True)
     assert SRV._orb2_mine("000001") == {}
     assert SRV.orb2_kick() is False
+
+
+def test_report_facts_go_on_strip_and_ledger_from_cache_only(monkeypatch, tmp_path):
+    c = _company(tmp_path, monkeypatch)
+    v0 = SRV.orbit2_view("000001")                                   # 캐시 없음 → 사실 사건 없이 답하고 뒤에서 만들기를 띄운다
+    assert c["_kicked"] == ["000001"] and v0["src"]["facts"] is None and not any(e["kind"] == "사실" for e in v0["strip"] + v0["ledger"])
+    today = SRV.dt.date.today()
+    recent = (today - SRV.dt.timedelta(days=30)).strftime("%Y%m%d") + "000001"
+    old = (today - SRV.dt.timedelta(days=900)).strftime("%Y%m%d") + "000001"
+    cache = {"sig": SRV._fact_sig(SRV._fact_reps(c)), "built": "2026-10-28T09:00:00", "fv": SRV.FACT.VERSION, "rules": {"hash": SRV.FACT.rules_hash()}, "reports": [
+        {"rcept": old, "stamp": "2024-03", "label": "분기보고서", "changes": [{"grade": "중요", "title": "대표이사", "detail": "갑 → 을", "file": "f.txt", "hi": "을"}]},
+        {"rcept": recent, "stamp": "2026-06", "label": "반기보고서", "changes": [
+            {"grade": "중요", "title": "투자 새로 적힘 · 공장", "detail": "총투자액 800억원", "p_rev": 6.0, "file": "g.txt", "hi": "공장"},
+            {"grade": "보통", "title": "직원 수", "detail": "100명 → 115명 (+15.0%)", "file": "h.txt"},
+            {"grade": "작음", "title": "사외이사 선임", "detail": "병(이사)"}]}]}
+    os.makedirs(str(tmp_path / "보고서사실"), exist_ok=True)
+    with open(str(tmp_path / "보고서사실" / "000001.json"), "w", encoding="utf-8") as fh:
+        json.dump(cache, fh, ensure_ascii=False)
+    c["_kicked"].clear()
+    v = SRV.orbit2_view("000001")
+    assert c["_kicked"] == [] and v["src"]["facts"] == {"built": "2026-10-28T09:00:00", "fresh": True, "rules": SRV.FACT.rules_hash()}   # 지금 판이면 안 띄운다
+    strip = [e for e in v["strip"] if e["kind"] == "사실"]
+    led = [e for e in v["ledger"] if e["kind"] == "사실"]
+    assert [e["title"] for e in strip] == ["투자 새로 적힘 · 공장", "대표이사"]                                  # 띠 = 중요만(전 기간)
+    assert [e["title"] for e in led] == ["투자 새로 적힘 · 공장", "직원 수"]                                     # 원장 = 24개월 · 중요 + 보통
+    assert led[0]["pct"] == 6.0 and led[0]["tone"] == 0 and led[0]["file"] == "g.txt" and led[0]["link"] == "read"
+    # 보고서가 새로 들어오면(sig 바뀜) 옛 캐시로 그리고 뒤에서 다시 만든다
+    c["reports"].append({"stamp": "2026-09", "label": "분기보고서", "tag": "", "rcept": "20261114000001"})
+    v2 = SRV.orbit2_view("000001")
+    assert c["_kicked"] == ["000001"] and v2["src"]["facts"]["fresh"] is False and any(e["kind"] == "사실" for e in v2["strip"])
+    # 읽기 판 · 규칙이 다른 옛 캐시(고치기 전 값)는 쓰지 않고 다시 만든다
+    cache["fv"] = SRV.FACT.VERSION - 1
+    with open(str(tmp_path / "보고서사실" / "000001.json"), "w", encoding="utf-8") as fh:
+        json.dump(cache, fh, ensure_ascii=False)
+    c["_kicked"].clear()
+    v3 = SRV.orbit2_view("000001")
+    assert c["_kicked"] == ["000001"] and v3["src"]["facts"] is None and not any(e["kind"] == "사실" for e in v3["strip"])
+    monkeypatch.setattr(SRV, "READONLY", True)
+    c["_kicked"].clear()
+    SRV.orbit2_view("000001")
+    assert c["_kicked"] == []                                                                                 # 조회 전용은 안 만든다
+    h = open(os.path.join(BASE, "웹", "index.html"), encoding="utf-8").read()
+    assert "'사실':'fact'" in h and "fact:T3+34" in h and "ofOpenRead(S.co.code, e.rcept, e.file, e.hi)" in h and "o2LgFact" in h
 
 
 def test_route_and_nightly_hook_are_wired():

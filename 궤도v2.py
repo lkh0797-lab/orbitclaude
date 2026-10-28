@@ -224,6 +224,28 @@ def report_events(items, since=None):
     return ev
 
 
+def fact_events(reports, strip_grades=("중요",), ledger_grades=("중요", "보통")):
+    """보고서 사실(/api/facts 캐시의 reports[].changes — 보고서사실.py) → 사건. 날짜 = 그 보고서 접수일(접수번호 앞 8자리).
+    방향은 매기지 않는다(tone 0 — 사실 칸의 원칙) · 등급(중요 · 보통)만. 띠엔 중요만, 원장엔 보통까지. link = read(원문 그 칸에 형광펜)."""
+    ev = []
+    for r in reports or []:
+        d = str(r.get("rcept") or "")[:8]
+        if len(d) < 8:
+            continue
+        for c in r.get("changes") or []:
+            g = c.get("grade")
+            if g not in ledger_grades or c.get("kind") == "err":
+                continue
+            vs = c.get("vs") or {}
+            sub = c.get("detail") or ""
+            if vs.get("stamp"):
+                sub += " · vs %s %s(%s)" % (vs["stamp"], (vs.get("label") or "").replace("보고서", ""), vs.get("how") or "")
+            ev.append({"d": d, "kind": "사실", "rcept": r.get("rcept"), "title": c.get("title") or "", "sub": sub[:200], "grade": g, "cat": c.get("cat"),
+                       "file": c.get("file"), "hi": c.get("hi"), "tone": 0, "strip": g in strip_grades, "link": "read",
+                       "pct": c.get("p_rev"), "stamp": r.get("stamp"), "label": r.get("label")})
+    return ev
+
+
 # ---------------------------------------------------------------- 분기 궤적 표
 def _ratio(a, b):
     return (a / b - 1) * 100 if (a is not None and b is not None and a > 0 and b > 0) else None

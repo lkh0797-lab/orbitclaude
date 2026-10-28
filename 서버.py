@@ -14855,6 +14855,7 @@ O2 = _load_mod("궤도v2")
 ORB2_DIR = os.path.join(CACHE_DIR, "궤도v2")
 ORB2_EVENT_DAYS = 730          # 사건 원장 — 최근 24개월
 ORB2_LEDGER_MAX = 80
+ORB2_FACT_MAX = 30             # 사건 원장의 보고서 사실 줄 상한(중요부터) — 금융회사 제재 줄이 원장을 덮지 않게
 ORB2_CELLS_MAX_AGE = 7 * 86400
 ORB2 = {"running": None, "at": None, "rc": None, "py": None, "secs": None, "error": None}
 ORB2_LOCK = threading.Lock()
@@ -15206,8 +15207,13 @@ def orbit2_view(code):
         de.append({"d": str(it.get("d") or ""), "kind": "공시", "rcept": it.get("rcept"), "title": it.get("title") or "", "sub": cl.get("cat"),
                    "amt": ct.get("amount"), "pct": ct.get("pct"), "tone": 1 if cl.get("g") == "good" else -1 if cl.get("g") == "bad" else 0,
                    "strip": False, "re": (it.get("re") or {}).get("chg"), "link": "dart"})
-    out["strip"] = O2.merge_events([e for e in fe + oe + re_ + fl if e.get("strip")])
-    out["ledger"] = O2.merge_events(fe, oe, re_, fl, rp, de, since=since, limit=ORB2_LEDGER_MAX)
+    # 보고서 사실(2026-10-28, 궤도 탭 아래 칸과 같은 캐시) — 띠엔 중요만, 원장엔 중요 + 보통(최근 24개월, 중요부터 ORB2_FACT_MAX 줄)
+    fd, ffresh = _fact_peek(c)
+    fx = O2.fact_events((fd or {}).get("reports"))
+    fx_led = sorted((e for e in fx if e["d"] >= since), key=lambda e: (e.get("grade") != "중요", -int(e["d"])))[:ORB2_FACT_MAX]
+    out["src"]["facts"] = {"built": fd.get("built"), "fresh": ffresh, "rules": (fd.get("rules") or {}).get("hash")} if fd else None
+    out["strip"] = O2.merge_events([e for e in fe + oe + re_ + fl + fx if e.get("strip")])
+    out["ledger"] = O2.merge_events(fe, oe, re_, fl, rp, de, fx_led, since=since, limit=ORB2_LEDGER_MAX)
     out["src"]["orders"] = None
     try:
         with open(os.path.join(ORD_DIR, code + ".json"), "r", encoding="utf-8") as fh:
@@ -15771,6 +15777,46 @@ def _fact_slim(out):
     d = dict(out)
     d["reports"] = [{k: v for k, v in r.items() if k != "facts"} for r in out.get("reports") or []]
     return d
+
+
+FACT_BG, FACT_BG_LOCK = set(), threading.Lock()
+
+
+def _fact_peek(c):
+    """궤도 v2 사건 띠용 — 보고서 사실 캐시를 읽기만 한다(원문 읽기 · 계산 · 쓰기 없음: 궤도 v2 는 캐시만 읽는 화면).
+    없거나 보고서 목록이 바뀌었으면 뒤에서 한 번 만든다(다음에 열 때 보인다, 조회 전용이면 안 만든다). → (캐시 dict 또는 None, 지금 판인가)"""
+    if FACT is None:
+        return None, False
+    try:
+        with open(os.path.join(FACT_DIR, c["code"] + ".json"), "r", encoding="utf-8") as fh:
+            d = json.load(fh)
+    except (OSError, ValueError):
+        d = None
+    if d and (d.get("fv") != FACT.VERSION or (d.get("rules") or {}).get("hash") != FACT.rules_hash()):
+        d = None                     # 읽기 판 · 규칙이 바뀐 옛 캐시는 쓰지 않는다(고치기 전의 거짓 변화를 띠에 올리지 않게) — 보고서만 늘었으면 옛 것으로 그린다
+    fresh = bool(d) and d.get("sig") == _fact_sig(_fact_reps(c))
+    if not fresh and not READONLY:
+        _fact_kick(c["code"])
+    return d, fresh
+
+
+def _fact_kick(code):
+    """보고서 사실을 뒤에서 한 번 만든다(같은 회사가 이미 돌고 있으면 안 띄움). 띄웠으면 True."""
+    with FACT_BG_LOCK:
+        if code in FACT_BG:
+            return False
+        FACT_BG.add(code)
+
+    def run():
+        try:
+            facts_view(code)
+        except Exception as e:
+            print("보고서 사실 뒤 계산 실패 %s: %s" % (code, _no_secret(str(e))))
+        finally:
+            with FACT_BG_LOCK:
+                FACT_BG.discard(code)
+    threading.Thread(target=run, name="facts-" + code, daemon=True).start()
+    return True
 
 
 def facts_view(code, refresh=False):
