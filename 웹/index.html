@@ -6201,7 +6201,7 @@ function ofRender(box, d, code){
   const rank={중요:2, 보통:1, 작음:0}, min={hi:2, mid:1, all:0}[S.ofFilter];
   const hd=el('div','orbLedH'); const ht=el('div');
   ht.appendChild(el('h4',null,'보고서가 적은 사실의 변화'));
-  ht.appendChild(el('p','sub','표에서 읽었다 — 생산능력 · 가동률 · 연구개발비 · 등기임원 · 직원 수 · 최대주주 지분 · 발행주식 · 정관 사업목적 · 제재 · 계열회사 수 · 설비 투자 계획 · 수주 계약 목록 · 수주잔고 · 원재료 품목 · 매입처. '+
+  ht.appendChild(el('p','sub','표에서 읽었다 — 생산능력 · 가동률 · 연구개발비 · 등기임원 · 직원 수 · 최대주주 지분 · 발행주식 · 정관 사업목적 · 제재 · 계열회사 수 · 설비 투자 계획 · 수주 계약 목록 · 수주잔고 · 원재료 품목 · 매입처 · 경영상의 주요계약(새 계약 · 해지 · 받은 계약금 · 개발 단계). '+
     '자산 꼴은 시점순 직전 보고서, 흐름 꼴은 같은 종류의 전년 동기와 맞댔고 양쪽에 다 적혀 있을 때만 변화로 친다. 문턱은 미리 고정(규칙 '+((d.rules||{}).hash||'')+').'));
   hd.appendChild(ht);
   const cnt={hi:0, mid:0, all:0};
