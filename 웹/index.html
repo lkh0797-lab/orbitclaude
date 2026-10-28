@@ -6304,12 +6304,14 @@ const o2Days=s=>{ s=String(s); return Date.UTC(+s.slice(0,4),+s.slice(4,6)-1,+s.
 const o2Won=v=>v==null?'—':Math.abs(v)>=1e12?(v/1e12).toFixed(v>=1e13?0:1)+'조':Math.abs(v)>=1e8?Math.round(v/1e8).toLocaleString('ko-KR')+'억':Math.round(v/1e4).toLocaleString('ko-KR')+'만';
 const O2_ZONE={cheap:'싸다',mid:'보통',rich:'비싸다'}, O2_BIZ={up:'오름',flat:'멈춤',down:'꺾임'};
 function o2Go(e){
-  // 사건 → 어디로. 보고서 = 변화 브리핑(그 보고서) · 수주 · 위험 · 공시 = DART 원문(새 탭) · 리포트 = 리포트 탭 · 전환 · 변곡 = 가속도
+  // 사건 → 어디로. 보고서 = 변화 브리핑(그 보고서) · 수주 · 위험 · 공시 = DART 원문(새 탭) · 리포트 = 리포트 탭 · 전환 · 변곡 = 가속도 탭
+  // 리포트 · 가속도는 새 탭으로 연다(2026-10-28 사용자: 궤도 v2 를 잃지 않게) — 바로가기 주소 ?co=종목코드&tab=탭(startLink)
+  const code=S.co&&S.co.code, tab=t=>code?()=>window.open(location.pathname+'?co='+encodeURIComponent(code)+'&tab='+t,'_blank','noopener'):null;
   if(e.kind==='보고서'&&e.rcept) return ()=>{ S.briefRcept=e.rcept; jump('brief'); };
   if(e.kind==='사실'&&e.rcept&&e.file&&S.co) return ()=>ofOpenRead(S.co.code, e.rcept, e.file, e.hi);   // 보고서 사실 — 원문 그 칸에 형광펜(새 탭)
   if(e.link==='dart'&&e.rcept) return ()=>window.open('https://dart.fss.or.kr/dsaf001/main.do?rcpNo='+encodeURIComponent(e.rcept),'_blank','noopener');
-  if(e.link==='rep') return ()=>jump('rep');
-  if(e.kind==='전환'||e.kind==='변곡') return ()=>jump('druck');
+  if(e.link==='rep') return tab('rep');
+  if(e.kind==='전환'||e.kind==='변곡') return tab('druck');
   return null;
 }
 function o2H(t, sub){ const h=el('div','o2H'); h.appendChild(el('b',null,t)); if(sub) h.appendChild(el('span',null,sub)); return h; }
@@ -6795,7 +6797,7 @@ function o2Fig(d){
     const hit=svgEl('rect',{x:x-7,y:y-9,width:14,height:18,class:'o2Hit'});
     const g=svgEl('g',{class:'o2EvG'}); g.appendChild(m); g.appendChild(hit);
     const go=o2Go(e);
-    g.addEventListener('pointerenter',()=>{ tipBox.innerHTML=''; tipBox.appendChild(el('b',null,o2D(e.d)+' · '+(e.kind==='사실'?'보고서 표 사실 · '+(e.grade||'')+(e.cat?' · '+e.cat:''):e.kind))); tipBox.appendChild(el('div',null,e.title||'')); if(e.sub) tipBox.appendChild(el('small',null,e.sub)); if(e.pct!=null) tipBox.appendChild(el('small',null,'TTM 매출 대비 '+e.pct.toFixed(1)+'%'+(e.amt?' · '+o2Won(e.amt):''))); if(go) tipBox.appendChild(el('small','o2go',e.kind==='보고서'?'누르면 변화 브리핑':e.kind==='사실'?'누르면 원문 그 칸(새 탭)':e.link==='dart'?'누르면 DART 원문(새 탭)':'누르면 그 탭'));
+    g.addEventListener('pointerenter',()=>{ tipBox.innerHTML=''; tipBox.appendChild(el('b',null,o2D(e.d)+' · '+(e.kind==='사실'?'보고서 표 사실 · '+(e.grade||'')+(e.cat?' · '+e.cat:''):e.kind))); tipBox.appendChild(el('div',null,e.title||'')); if(e.sub) tipBox.appendChild(el('small',null,e.sub)); if(e.pct!=null) tipBox.appendChild(el('small',null,'TTM 매출 대비 '+e.pct.toFixed(1)+'%'+(e.amt?' · '+o2Won(e.amt):''))); if(go) tipBox.appendChild(el('small','o2go',e.kind==='보고서'?'누르면 변화 브리핑':e.kind==='사실'?'누르면 원문 그 칸(새 탭)':e.link==='dart'?'누르면 DART 원문(새 탭)':e.link==='rep'?'누르면 리포트 탭(새 탭)':'누르면 가속도 탭(새 탭)'));
       tipBox.hidden=false; const bx=wrap.getBoundingClientRect(), sc=bx.width/W; let lx=x*sc+12; const tw=tipBox.offsetWidth; if(lx+tw>bx.width-4) lx=x*sc-tw-12; tipBox.style.left=Math.max(4,lx)+'px'; tipBox.style.top=Math.max(4,Math.min(y*sc-30,bx.height-tipBox.offsetHeight-4))+'px'; });
     g.addEventListener('pointerleave',()=>{ tipBox.hidden=true; });
     if(go){ g.classList.add('o2go'); g.addEventListener('click',go); }
