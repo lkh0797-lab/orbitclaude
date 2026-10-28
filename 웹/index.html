@@ -811,6 +811,41 @@ button.vbCo small{font:500 var(--fs-1) var(--mono);color:var(--faint)}button.vbC
   border:1px solid var(--line);border-radius:4px;vertical-align:1px}
 .orbledger .orbLines li.none,.orbledger .orbLines li.wait{color:var(--dim)}
 @media (max-width:900px){.orbRow{grid-template-columns:1fr;gap:6px}.orbHeadRow{display:none}.orbGLeg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* 보고서 사실 — 표에서 읽은 변화 (2026-10-28, 궤도 탭의 판과 원장 사이). 등급 띠 = --tier-*, 숫자 오르내림만 --add/--del */
+.orbFacts{--f-num:'IBM Plex Mono',var(--mono);--f-disp:'Noto Serif KR','Nanum Myeongjo','Batang',serif;margin:18px 0 6px;word-break:keep-all}
+.orbFacts .orbLedH h4{font:700 var(--fs-7) var(--f-disp);margin:0 0 3px;color:var(--ink)}
+.orbFacts .orbTipF{}
+.ofTrackWrap{margin:6px 0 16px;overflow:auto}
+.orbFacts .spIdeasH{color:var(--ink);font:700 var(--fs-4) var(--sans);margin:0 0 6px}
+.orbFacts .spIdeasH em{font:400 var(--fs-2) var(--f-num);color:var(--faint);margin-left:8px;font-style:normal;letter-spacing:.03em}
+.ofTrack{border-collapse:collapse;font-size:var(--fs-3);min-width:100%}
+.ofTrack th,.ofTrack td{padding:4px 9px;border-bottom:1px solid var(--line2);text-align:right;white-space:nowrap}
+.ofTrack th{font:600 var(--fs-2) var(--f-num);color:var(--faint);letter-spacing:.04em;vertical-align:bottom}
+.ofTrack th b{display:block;color:var(--dim);font-weight:600}
+.ofTrack th small{font-weight:400}
+.ofTrack td.k,.ofTrack th:first-child{text-align:left;color:var(--ink);position:sticky;left:0;background:var(--bg)}
+.ofTrack td.v{font-family:var(--f-num);color:var(--dim)}
+.ofTrack td.up{color:var(--add);font-weight:600}.ofTrack td.dn{color:var(--del);font-weight:600}.ofTrack td.chg{color:var(--warn);font-weight:600}
+.ofRows{border-top:1px solid var(--line)}
+.ofRow{position:relative;display:grid;grid-template-columns:110px 118px minmax(0,1fr) auto;gap:16px;padding:9px 12px 9px 14px;border-bottom:1px solid var(--line2);align-items:start}
+.ofRow.g-중요{background:linear-gradient(90deg,var(--tier-wash),transparent 65%)}
+.ofRow.g-중요::before{content:'';position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:2px;background:var(--tier-4)}
+.ofRow.g-작음{opacity:.72}
+.ofHead{font:600 var(--fs-2) var(--f-num);letter-spacing:.08em;color:var(--faint);padding:8px 12px 8px 14px}
+.ofHead small{font-weight:400;letter-spacing:0;margin-left:5px}
+.ofRow .orbWhen small{color:var(--faint)}
+.ofG{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.ofG small{color:var(--faint);font-size:var(--fs-2)}
+.ofWhat b{display:block;color:var(--ink);font-weight:600}
+.ofWhat b.lnk{cursor:pointer}.ofWhat b.lnk:hover{text-decoration:underline}
+.ofWhat .t{display:block;color:var(--dim);font-family:var(--f-num);font-size:var(--fs-3);margin-top:2px}
+.ofWhat .t.up{color:var(--add)}.ofWhat .t.dn{color:var(--del)}
+.ofWhat small{display:block;color:var(--faint);font-size:var(--fs-2);margin-top:2px}
+.ofAct{display:flex;gap:10px;white-space:nowrap;padding-top:2px}
+.ofMore{display:block;width:100%;margin:0;padding:10px;border:0;border-bottom:1px solid var(--line2);background:none;color:var(--accent);font:600 var(--fs-3) var(--sans);cursor:pointer}
+.ofMore:hover{background:var(--line2)}
+.ofFoot{margin:10px 0 0}
+@media (max-width:900px){.ofRow{grid-template-columns:1fr;gap:4px}.ofHead{display:none}}
 /* ---------- 섹션 궤적 전시판 (Exhibit 03) — 궤도 판(orbplate)의 틀을 그대로 쓰고 위 판(분량)만 더한다 ---------- */
 .trjSel{appearance:none;-webkit-appearance:none;padding:6px 30px 6px 12px;border-radius:999px;cursor:pointer;
   border:1px solid rgba(255,255,255,.14);color:var(--p-ink);font:500 var(--fs-3) var(--f-body);
@@ -5724,7 +5759,9 @@ async function viewOrbit(p){
   const progBox=el('div'); p.appendChild(progBox);
   const plate=el('section','synplate orbplate'); p.appendChild(plate);
   plate.appendChild(el('div','orbWait','변화 궤도를 불러오는 중…'));
+  const facts=el('section','orbFacts'); p.appendChild(facts);     // 보고서 사실 — 표에서 읽은 변화(2026-10-28), 판과 원장 사이
   const ledger=el('div','orbledger'); p.appendChild(ledger);
+  orbFacts(facts, code);
   let first=true, lastSig='';
   async function tick(){
     // 다른 탭·회사로 가면 멈춘다
@@ -5801,6 +5838,8 @@ function orbTipBody(r, rk){
     lines.forEach(x=>{ const li=el('li'); li.appendChild(el('span','sec',x.short)); li.appendChild(document.createTextNode(x.text)); ul.appendChild(li); });
     f.appendChild(ul);
   } else if(r.gist && r.gist.length && r.gist[0].polish) f.appendChild(el('p',null,'문구·서식 손질 위주. 새 사실은 잡히지 않았다'));
+  const fc=S.orbFacts&&S.orbFacts[r.rcept];                        // 표에서 읽은 변화 수(보고서 사실 칸이 읽힌 뒤)
+  if(fc&&((fc.중요||0)+(fc.보통||0))) f.appendChild(el('p','orbTipF','표에서 읽은 변화 — 중요 '+(fc.중요||0)+' · 보통 '+(fc.보통||0)+' (아래 칸)'));
   f.appendChild(el('p','orbTipGo','누르면 변화 브리핑 →'));
   return f;
 }
@@ -6124,6 +6163,127 @@ function orbLedger(box, all){
   box.appendChild(list);
 }
 
+
+// ---------------------------------------------------------- 보고서 사실 — 표에서 읽은 변화 (2026-10-28, 궤도 탭의 판과 원장 사이)
+// 서버 /api/facts: 보고서마다 표(생산능력 · 가동률 · 연구개발비 · 등기임원 · 직원 수 · 최대주주 지분 · 발행주식 · 정관 사업목적 · 정관 변경 · 제재 · 계열회사 수 · 설비 투자)와
+// '회사가 적은 변동' 머리글을 읽어 직전(자산 꼴) · 전년 동기(흐름 꼴) 보고서와 맞댄 변화 + 최근 8 보고서의 사실 궤적. 규칙 · 문턱은 보고서사실.py — 생성 문장 없음.
+// 등급(중요 · 보통 · 작음)은 크기지 방향이 아니다 — 색은 등급 띠(--tier-*)로, 숫자의 오르내림만 --add/--del.
+const OF_GRADE={중요:'var(--tier-4)', 보통:'var(--tier-3)', 작음:'var(--tier-2)'};
+const ofWon=v=>{ const a=Math.abs(v); if(a>=1e12) return (v/1e12).toFixed(1)+'조원'; if(a>=1e8) return fmt(Math.round(v/1e8))+'억원'; if(a>=1e6) return fmt(Math.round(v/1e6))+'백만원'; return fmt(Math.round(v))+'원'; };
+function ofVal(t, v){
+  if(v===null||v===undefined) return '—';
+  if(typeof v==='string') return v;
+  if(t.unit==='원') return ofWon(v);
+  if(t.unit==='%') return (Math.round(v*10)/10)+'%';
+  return fmt(Math.round(v))+(t.unit||'');
+}
+function ofOpenRead(code, rcept, file, hi){
+  const q=new URLSearchParams({co:code, tab:'read', rc:rcept, f:file}); if(hi) q.set('hi',hi);
+  window.open(location.pathname+'?'+q.toString(),'_blank','noopener');
+}
+async function orbFacts(box, code){
+  box.innerHTML='';
+  box.appendChild(el('div','orbWait','보고서의 표를 읽는 중… (처음 한 번은 몇 초)'));
+  let d;
+  try{ d=await (await fetch('/api/facts?code='+code)).json(); }
+  catch(e){ box.innerHTML=''; box.appendChild(el('div','orbWait','표를 읽지 못했다')); return; }
+  if(S.tab!=='orbit' || !S.co || S.co.code!==code || !box.isConnected) return;
+  if(d.error){ box.innerHTML=''; box.appendChild(el('div','orbWait',d.error)); return; }
+  S.orbFacts={}; (d.reports||[]).forEach(r=>{ S.orbFacts[r.rcept]=r.n||{}; });
+  S.ofFilter=S.ofFilter||'mid';
+  ofRender(box, d, code);
+}
+function ofRender(box, d, code){
+  box.innerHTML='';
+  const reps=(d.reports||[]).filter(r=>!S.kind||r.label===S.kind);
+  const rank={중요:2, 보통:1, 작음:0}, min={hi:2, mid:1, all:0}[S.ofFilter];
+  const hd=el('div','orbLedH'); const ht=el('div');
+  ht.appendChild(el('h4',null,'보고서가 적은 사실의 변화'));
+  ht.appendChild(el('p','sub','표에서 읽었다 — 생산능력 · 가동률 · 연구개발비 · 등기임원 · 직원 수 · 최대주주 지분 · 발행주식 · 정관 사업목적 · 제재 · 계열회사 수 · 설비 투자 계획. '+
+    '자산 꼴은 시점순 직전 보고서, 흐름 꼴은 같은 종류의 전년 동기와 맞댔고 양쪽에 다 적혀 있을 때만 변화로 친다. 문턱은 미리 고정(규칙 '+((d.rules||{}).hash||'')+').'));
+  hd.appendChild(ht);
+  const cnt={hi:0, mid:0, all:0};
+  reps.forEach(r=>(r.changes||[]).forEach(c=>{ cnt.all++; if(rank[c.grade]>=1) cnt.mid++; if(rank[c.grade]>=2) cnt.hi++; }));
+  const seg=el('div','seg');
+  [['hi','중요만'],['mid','보통 이상'],['all','전체']].forEach(([k,l])=>{
+    const b=el('button',k===S.ofFilter?'on':'',l+' '+cnt[k]); b.onclick=()=>{ S.ofFilter=k; ofRender(box,d,code); }; seg.appendChild(b); });
+  hd.appendChild(seg);
+  box.appendChild(hd);
+
+  // 사실 궤적 — 최근 8 보고서 × 사실. 값이 10%(비율 3%p) 넘게 움직였거나 이름이 바뀐 칸만 색
+  const tr=d.tracks||[], last=(d.reports||[]).slice(-8);
+  if(tr.length && last.length){
+    const wrap=el('div','ofTrackWrap');
+    const h=el('div','spIdeasH'); h.innerHTML='사실 궤적 <em>최근 '+last.length+' 보고서 · 값은 그 보고서의 표 그대로(분기는 누적 · 그 시점) · 10%(비율 3%p) 넘게 움직인 칸만 색</em>';
+    wrap.appendChild(h);
+    const tb=el('table','ofTrack'), thead=el('thead'), hr=el('tr');
+    hr.appendChild(el('th',null,'사실'));
+    last.forEach(r=>{ const th=el('th'); th.appendChild(el('b',null,r.stamp)); th.appendChild(el('small',null,orbKind(r.label))); hr.appendChild(th); });
+    thead.appendChild(hr); tb.appendChild(thead);
+    const tbody=el('tbody');
+    tr.forEach(t=>{
+      const row=el('tr'); row.appendChild(el('td','k',t.name));
+      const cells=t.cells.slice(-last.length);
+      const flow=/^(rnd|capa\||util\|)/.test(t.key);              // 흐름 꼴(누적 숫자)은 같은 종류의 앞 칸과만 견준다 — 분기 누적을 연간과 색칠하지 않게
+      const prevBy={}; let prevAny=null;
+      cells.forEach((c,i)=>{
+        const lab=last[i].label, prev=flow?prevBy[lab]:prevAny;
+        const td=el('td','v'); td.textContent=ofVal(t,c.v); td.title=t.name+(t.unit?' ('+t.unit+')':'')+(flow?' · 같은 종류의 앞 보고서와 견줌':'');
+        if(typeof c.v==='number'&&typeof prev==='number'&&prev!==0){
+          const big=t.unit==='%' ? Math.abs(c.v-prev)>=3 : Math.abs((c.v-prev)/Math.abs(prev))>=0.1;
+          if(big) td.classList.add(c.v>prev?'up':'dn');
+        } else if(typeof c.v==='string'&&typeof prev==='string'&&c.v!==prev) td.classList.add('chg');
+        if(c.v!==null&&c.v!==undefined){ prevBy[lab]=c.v; prevAny=c.v; }
+        row.appendChild(td);
+      });
+      tbody.appendChild(row);
+    });
+    tb.appendChild(tbody); wrap.appendChild(tb); box.appendChild(wrap);
+  }
+
+  // 변화 원장 — 최신부터. 줄마다 시점 · 등급 · 분류 · 앞 → 뒤 · 견준 보고서 · 원문(형광펜, 새 탭) · 문단 비교
+  const list=el('div','ofRows');
+  const head=el('div','ofRow ofHead');
+  head.innerHTML='<span>시점</span><span>등급 · 분류</span><span>무엇이 바뀌었나 <small>앞 → 뒤 · 견준 보고서</small></span><span></span>';
+  list.appendChild(head);
+  let n=0, hidden=0;
+  const show=S.ofAll ? reps.length : 12;                         // 처음엔 최근 12 보고서만 — 삼성은 15년치 118줄
+  reps.slice().reverse().forEach((r,ri)=>{
+    const items=(r.changes||[]).filter(c=>rank[c.grade]>=min);
+    if(!items.length) return;
+    if(ri>=show){ hidden+=items.length; return; }
+    items.forEach((c,i)=>{
+      n++;
+      const row=el('div','ofRow g-'+c.grade);
+      const w=el('div','orbWhen');
+      if(i===0){ w.appendChild(el('b',null,r.stamp)); w.appendChild(el('span',null,r.label)); if(items.length>1) w.appendChild(el('small',null,items.length+'건')); }
+      row.appendChild(w);
+      const g=el('div','ofG');
+      const pill=el('span','orbTier',c.grade); pill.style.setProperty('--c',OF_GRADE[c.grade]||'var(--tier-2)'); g.appendChild(pill);
+      g.appendChild(el('small',null,c.cat||'')); row.appendChild(g);
+      const what=el('div','ofWhat');
+      const tt=el('b',null,c.title);
+      if(c.file){ tt.classList.add('lnk'); tt.title='원문에서 이 칸 보기(새 탭)'; tt.onclick=()=>ofOpenRead(code, r.rcept, c.file, c.hi); }
+      what.appendChild(tt);
+      const dt=el('span','t',c.detail||''); if(c.kind==='num'&&typeof c.delta==='number'&&c.delta!==0) dt.classList.add(c.delta>0?'up':'dn');
+      what.appendChild(dt);
+      if(c.vs) what.appendChild(el('small',null,'vs '+c.vs.stamp+' '+orbKind(c.vs.label)+' · '+c.vs.how+(c.p_rev!==null&&c.p_rev!==undefined?' · 매출 대비 '+c.p_rev.toFixed(1)+'%':'')));
+      row.appendChild(what);
+      const act=el('div','ofAct');
+      if(c.file){ const a=el('a','syngo','원문 ↗'); a.href='#'; a.onclick=e=>{ e.preventDefault(); e.stopPropagation(); ofOpenRead(code, r.rcept, c.file, c.hi); }; act.appendChild(a); }
+      if(c.vs&&c.sec&&c.vs.rcept!==r.rcept){ const b=el('a','syngo','비교'); b.href='#'; b.title='문단 비교(변경점 비교 탭)';
+        b.onclick=e=>{ e.preventDefault(); e.stopPropagation(); S.section=c.sec; S.diffA=c.vs.rcept; S.diffB=r.rcept; S.diffMode='text'; renderSide(); jump('diff'); }; act.appendChild(b); }
+      row.appendChild(act);
+      list.appendChild(row);
+    });
+  });
+  if(!n) list.appendChild(el('div','empty', reps.length ? '이 조건에 맞는 변화가 없다. 표가 바뀌었어도 문턱 아래면 궤적 표에만 보인다.' : '견줄 보고서가 없다.'));
+  if(hidden){ const more=el('button','ofMore','앞 보고서 더 보기 · '+hidden+'건'); more.onclick=()=>{ S.ofAll=true; ofRender(box,d,code); }; list.appendChild(more); }
+  box.appendChild(list);
+  const ft=el('p','sub ofFoot');
+  ft.textContent='읽은 보고서 '+(d.reports||[]).length+'건'+(d.secs?' · 읽는 데 '+d.secs+'초':'')+'. '+((d.limits||[]).slice(0,2).join(' / ')||'');
+  box.appendChild(ft);
+}
 
 // ---------------------------------------------------------- 궤도 v2 — 한 회사의 사업 궤도와 주가 궤도를 한 장에 (2026-10-21, docs/superpowers/specs/2026-10-21-orbit-v2-design.md)
 // 서버 /api/orbit2 가 캐시에서 모은 재료(가속도 · 풍경 · 궤도 요약 · 수주 · 수주공시 · 공시 위험 · 신호판 · 내러티브 · 브리핑 지표 표 · 내 기록)를 한 장으로.

@@ -15667,6 +15667,121 @@ def fundamental_view(code, refresh=False):
         return out
 
 
+# ── 보고서 사실 (2026-10-28, 궤도 탭 아래 칸) — 정기보고서의 표(생산능력 · 가동률 · 연구개발비 · 등기임원 · 직원 수 · 최대주주 지분 · 발행주식 · 정관 사업목적 · 정관 변경 ·
+# 제재 · 계열회사 수 · 설비 투자 계획)와 '회사가 적은 변동' 머리글을 보고서마다 읽어 직전(자산 꼴) 또는 전년 동기(흐름 꼴) 보고서와 맞댄다. 궤도 · 브리핑 · 분기 변화는
+# 문장만 맞대 표 칸을 잡음으로 버렸다(2026-10-28 사용자: "기업보고서를 더 디테일하게 읽어 중요한 변화를 잡아내는 기능"). 규칙 · 문턱 · 등급은 보고서사실.py(순수),
+# 여기는 원문 읽기 · 크기 기준(가속도 캐시 TTM 매출 · 영업이익) · 캐시만. 네트워크 없음. 캐시 .cache/보고서사실/{code}.json (sig = 모듈 판 · 규칙 지문 · 보고서 목록) —
+# 보고서마다 읽은 사실은 판이 같으면 다시 읽지 않고 새 보고서만 읽는다(삼성 61건 첫 읽기 약 7초, 그 뒤 1초 안).
+FACT = _load_mod("보고서사실")
+FACT_DIR = os.path.join(CACHE_DIR, "보고서사실")
+FACT_LOCK = threading.Lock()
+FACT_LIMITS = ["표는 칸이 한 줄씩 풀린 원문이라 머리 칸 · 병합 칸 · 칸 안 줄바꿈이 흔들리면 그 보고서의 사실은 비운다(거짓 변화보다 빈 칸) — 양쪽 보고서에 다 읽혔을 때만 변화",
+               "가동률 · 생산능력 · 연구개발비는 같은 종류의 전년 동기와 견준다 — 회사가 기수 기준(연간 ↔ 누적)을 바꾸면 그 해는 크게 보일 수 있다",
+               "직원 수 · 등기임원 · 최대주주 지분 · 발행주식 · 계열회사 수 · 정관 · 제재 · 투자 계획은 시점순 직전 보고서(그 표가 있는 가장 가까운 것)와 견준다 — 분기가 표를 빼먹으면 반기 · 사업보고서끼리",
+               "금액의 크기(중요 · 보통 · 작음)는 변화 브리핑과 같은 잣대(영업이익 10% · 매출 2% 이상 중요) — 가속도 캐시가 없는 회사는 금액이 있어도 보통",
+               "문턱은 미리 정했다(보고서사실.TH · RULES_LOG) — 결과를 보고 바꾸지 않는다. 오른다 · 내린다 · 좋다 · 나쁘다는 적지 않는다"]
+
+
+def _fact_reps(c):
+    """정정 빼고 분기 · 반기 · 사업보고서를 시점순으로(같은 시점이면 나중 것) — 분기 변화의 사슬과 같은 규칙, 전부."""
+    by = {}
+    for r in c["reports"]:
+        if not r.get("tag") and r.get("label") in QTR_LABELS and r["stamp"][5:] in Q_OF_MONTH:
+            by[r["stamp"]] = r
+    return [by[k] for k in sorted(by)]
+
+
+def _fact_sig(reps):
+    h = hashlib.sha1("|".join(r["rcept"] for r in reps).encode("utf-8")).hexdigest()[:12]
+    return "v%d:%s:%d:%s" % (FACT.VERSION if FACT else 0, FACT.rules_hash() if FACT else "", len(reps), h)
+
+
+def _fact_basis(code):
+    """가속도 캐시의 분기 점 → 접수일 기준 그때까지의 TTM 매출 · 영업이익(원). 캐시가 없으면 늘 None(크기 등급은 보통)."""
+    d, _old = _fund_druck(code)
+    pts = sorted([p for p in ((d or {}).get("points") or []) if p.get("기준일")], key=lambda p: str(p["기준일"]))
+
+    def basis_of(rcept):
+        day, last = str(rcept)[:8], None
+        for p in pts:
+            if str(p["기준일"])[:8] <= day:
+                last = p
+            else:
+                break
+        if not last:
+            return None
+        rev, op = last.get("매출_TTM"), last.get("영업이익_TTM")
+        return {"rev": rev if isinstance(rev, (int, float)) and rev > 0 else None, "op": op if isinstance(op, (int, float)) and op > 0 else None}
+    return basis_of
+
+
+def _fact_build(c, reps, sig, old):
+    """보고서마다 사실을 읽고(판이 같은 옛 결과는 재사용) 시점순으로 맞댄다. 결과 dict(캐시 그대로 — reports[].facts 포함)."""
+    code = c["code"]
+    have = {}
+    if old and old.get("fv") == FACT.VERSION:
+        have = {r["rcept"]: r.get("facts") for r in (old.get("reports") or []) if isinstance(r.get("facts"), dict)}
+    rows, errs = [], []
+    for r in reps:
+        facts = have.get(r["rcept"])
+        if facts is None:
+            try:
+                facts = FACT.extract({n: _sec_text(c, r, n) for n in FACT.SECS})
+            except Exception as e:
+                facts, _ = {}, errs.append("%s: %s" % (r["rcept"], str(e)[:120]))
+        rows.append({"rcept": r["rcept"], "stamp": r["stamp"], "label": r["label"], "facts": facts})
+    changes = FACT.compare(rows, _fact_basis(code))
+    for r, row, ch in zip(reps, rows, changes):
+        files = {s["norm"]: s["file"] for s in reversed(r.get("sections") or [])}
+        for it in ch:
+            it["file"] = files.get(it.get("sec"))
+        row["changes"] = ch
+        row["n"] = {g: sum(1 for it in ch if it.get("grade") == g) for g in FACT.GRADES}
+        row["has"] = sorted(row["facts"].keys())
+    counts = {g: sum(row["n"].get(g, 0) for row in rows) for g in FACT.GRADES}
+    return {"code": code, "name": c["name"], "v": 1, "fv": FACT.VERSION, "sig": sig, "built": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "rules": {"hash": FACT.rules_hash(), "frozen": FACT.FROZEN, "log": FACT.RULES_LOG, "th": FACT.TH},
+            "reports": rows, "tracks": FACT.tracks(rows, 8), "counts": counts, "errs": errs, "limits": FACT_LIMITS,
+            "facts_meta": {k: {"name": v["name"], "cat": v["cat"], "mode": v["mode"]} for k, v in FACT.FACTS.items()}}
+
+
+def _fact_slim(out):
+    """화면으로 보내는 꼴 — 보고서마다 읽은 사실(facts)은 캐시에만 두고 변화 · 궤적 · 수만."""
+    d = dict(out)
+    d["reports"] = [{k: v for k, v in r.items() if k != "facts"} for r in out.get("reports") or []]
+    return d
+
+
+def facts_view(code, refresh=False):
+    """GET /api/facts?code= — 보고서마다 표에서 읽은 사실의 변화. 원문 · 캐시만(수 초, 그 뒤 캐시). 회사 없으면 None."""
+    c = company_by_code(code)
+    if not c:
+        return None
+    if FACT is None:
+        return {"error": "보고서사실.py 를 읽지 못했다 — 서버 콘솔을 본다", "module": True}
+    reps = _fact_reps(c)
+    sig = _fact_sig(reps)
+    p = os.path.join(FACT_DIR, code + ".json")
+    old = None
+    try:
+        with open(p, "r", encoding="utf-8") as fh:
+            old = json.load(fh)
+    except (OSError, ValueError):
+        old = None
+    if old and old.get("sig") == sig and not refresh:
+        return _fact_slim(old)
+    with FACT_LOCK:
+        t0 = time.time()
+        try:
+            out = _fact_build(c, reps, sig, None if refresh else old)
+        except Exception as e:
+            return {"code": code, "name": c["name"], "error": "읽기 실패: %s" % e, "sig": sig}
+        out["secs"] = round(time.time() - t0, 1)
+        os.makedirs(FACT_DIR, exist_ok=True)
+        _atomic_json(p, out)
+        return _fact_slim(out)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "GiupChujeok/1.0"
 
@@ -16032,6 +16147,16 @@ class Handler(BaseHTTPRequestHandler):
                 if refresh and not self._same_origin_get():
                     return self._send(403, {"error": "이 PC 의 화면에서 온 요청만 받습니다"})
                 res = fundamental_view(q.get("code", ""), refresh=refresh)
+                if res is None:
+                    return self._send(404, {"error": "회사 없음"})
+                if res.get("module"):
+                    return self._send(500, res)
+                return self._send(200, res)
+            if path == "/api/facts":            # 보고서 사실 — 궤도 탭 아래 칸(표에서 읽은 변화, 원문 · 캐시만). ?refresh=1 은 다시 읽기(같은 출처)
+                refresh = q.get("refresh") == "1"
+                if refresh and not self._same_origin_get():
+                    return self._send(403, {"error": "이 PC 의 화면에서 온 요청만 받습니다"})
+                res = facts_view(q.get("code", ""), refresh=refresh)
                 if res is None:
                     return self._send(404, {"error": "회사 없음"})
                 if res.get("module"):
