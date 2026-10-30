@@ -1131,6 +1131,65 @@ def fear_map(F, us=None, h=MAP_H, gap=MAP_GAP):
             "vix_zones": [z[2] for z in MAP_VIX], "dd_zones": [z[2] for z in MAP_DD], "from": D[s0] if D else None}
 
 
+FEAR_GAP = 20                  # 화면 '공포 국면 30년' — VIX 30 이상인 날이 이 거래일 안에 다시 오면 한 기간(화면 묶음일 뿐 · 사건 · 판정과 무관)
+
+
+def fear_hist(F, gap=FEAR_GAP, us=None):
+    """화면 '공포 국면 30년'(2026-10-30 사용자 "VIX 가 공포 국면일 때를 KOSPI 차트에 겹쳐") — 매일 KOSPI · VIX(그날 아침 아는 뉴욕 종가),
+    공포 띠 [시작, 끝, 1 = VIX 30~40 공포 · 2 = 40 이상 극단 공포](같은 단계가 이어진 날들) · 공포 기간 표.
+    기간 = VIX 30 이상인 날을 gap 거래일 안이면 하나로 묶은 것. KOSPI 는 기간 첫날의 전 거래일 종가(공포가 들기 전)부터 잰다 —
+    그 전날 이미 빠진 몫은 '시작 때 1년 고점 대비'(dd0)로 따로 적는다. 지난 일을 적을 뿐 사건 연구 · 판정과 섞지 않는다.
+    us = 미국 VIX 날짜순 (날짜들, 값들) — 기간의 'VIX 최고'는 그 기간의 뉴욕 종가 전부에서(한국 휴일 전날 종가는 한국 날에 안 붙어 빠지던 것 —
+    2010-05-20 45.79, 검토), 날짜도 뉴욕 날. 마지막 공포 날 뒤 gap 거래일이 아직 안 지났으면 open — 기간이 더 이어질 수 있어 '진행 중',
+    KOSPI 는 마지막 날까지(now)."""
+    D, K, V = F["d"], F["kospi"], F["vix"]
+    VD = F.get("vix_d") or [None] * len(D)
+    lvl = [0 if v is None else 2 if v >= 40 else 1 if v >= 30 else 0 for v in V]
+    bands, i = [], 0
+    while i < len(D):
+        if lvl[i]:
+            j = i
+            while j + 1 < len(D) and lvl[j + 1] == lvl[i]:
+                j += 1
+            bands.append([D[i], D[j], lvl[i]])
+            i = j + 1
+        else:
+            i += 1
+    spans = []
+    for i, l in enumerate(lvl):
+        if l and spans and i - spans[-1][1] - 1 <= gap:
+            spans[-1][1] = i
+        elif l:
+            spans.append([i, i])
+    ud, uv = us if us else ([], [])
+    last = len(D) - 1
+    rows = []
+    for a, b in spans:
+        p = a - 1 if a > 0 else a                                        # 공포가 들기 전 날
+        op = last - b <= gap                                             # 다음 공포 날이 오면 이 기간에 붙는다 — 아직 끝났다고 못 한다
+        z = last if op else b                                            # 최저 · 등락은 진행 중이면 오늘까지
+        pk = max(range(a, b + 1), key=lambda k: V[k] if V[k] is not None else -1)
+        peak, peak_d = V[pk], VD[pk] or D[pk]
+        if ud and VD[a]:                                                 # 뉴욕 종가 전부 — 첫 공포 종가부터 기간 다음 한국 날에 붙은 종가 앞까지
+            hi_d = VD[b + 1] if (b + 1 < len(D) and VD[b + 1]) else "99999999"
+            js = [j for j in range(bisect.bisect_left(ud, VD[a]), len(ud)) if ud[j] < hi_d and uv[j] is not None]
+            if js:
+                jm = max(js, key=lambda j: uv[j])
+                if uv[jm] > (peak or -1):
+                    peak, peak_d = uv[jm], ud[jm]
+        ks = [k for k in range(a, z + 1) if K[k] is not None]
+        lo = min(ks, key=lambda k: K[k]) if ks else None
+        k0 = K[p]
+        rows.append({"s": D[a], "e": D[b], "n": b - a + 1, "days": sum(1 for k in range(a, b + 1) if lvl[k]),
+                     "ext": sum(1 for k in range(a, b + 1) if lvl[k] == 2), "peak": _r(peak, 2), "peak_d": peak_d,
+                     "k0": _r(k0, 2), "k0_d": D[p], "k1": _r(K[z], 2), "k1_d": D[z],
+                     "ret": _r(K[z] / k0 - 1, 4) if (k0 and K[z]) else None,
+                     "lo": _r(K[lo], 2) if lo is not None else None, "lo_d": D[lo] if lo is not None else None,
+                     "lo_ret": _r(K[lo] / k0 - 1, 4) if (k0 and lo is not None) else None,
+                     "dd0": _r((F.get("dd252") or [None] * len(D))[p], 4), "open": op})
+    return {"d": D, "k": [_r(x, 2) for x in K], "v": [_r(x, 2) for x in V], "lvl": lvl, "bands": bands, "episodes": rows, "gap": gap}
+
+
 def live_signals(F, ev_dates, lag_of, within=260):
     """이번 국면 성적표 — 지난 within 거래일 안에 켜진 사건마다 산 날부터 오늘까지 수익 · 그동안 가장 깊었던 하락(KOSPI)."""
     D, C = F["d"], F["kospi"]
@@ -1207,5 +1266,5 @@ def run_index(data, meta, kospi_extra=None, kosdaq_extra=None, breadth=None, nbo
             "rules": {"hash": rules_hash(), "frozen": FROZEN, "oos_primary": oos, "family": len(fam), "min_neff": MIN_NEFF, "log": RULES_LOG},
             "grid": grid(F) if with_grid else None,
             "params": {"win": WIN, "min_n": MIN_N, "cool": COOL, "cluster": CLUSTER, "horizons": list(HORIZONS), "nboot": nboot, "nplacebo": nplacebo},
-            "chart": chart, "meta": meta, "cleaned": {"vix_holiday": cleaned.get("vix_holiday", []), "saturday": cleaned.get("saturday", 0)},
+            "chart": chart, "fear_hist": fear_hist(F, us=sorted_series(data.get("vix") or {})), "meta": meta, "cleaned": {"vix_holiday": cleaned.get("vix_holiday", []), "saturday": cleaned.get("saturday", 0)},
             "spliced": F.get("spliced") or {}, "kr_last": F["d"][-1] if F["d"] else None}, F

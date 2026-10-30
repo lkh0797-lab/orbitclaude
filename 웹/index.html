@@ -1296,6 +1296,30 @@ button.vbCo small{font:500 var(--fs-1) var(--mono);color:var(--faint)}button.vbC
 .frKosLine{fill:none;stroke:#7fa7d9;stroke-width:1.1;opacity:.55}
 .frEvDot{fill:var(--p-gold2);stroke:#0e1319;stroke-width:1}
 .frLab{font:600 11px var(--f-body)}.frLab.v{fill:var(--p-gold)}.frLab.k{fill:#7fa7d9}.frLab.m{fill:var(--p-gold2)}.frLab.b{fill:var(--p-dim)}.frLab.w{fill:var(--p-faint);font-size:10.5px;font-weight:500}
+/* 공포 국면 30년 — KOSPI 위 공포 띠 · 아래 VIX · 기간 표(2026-10-30) */
+.frFH .frFig{position:relative}
+.frFHTop{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:0 0 8px}
+.frFHSum{font-size:var(--fs-3);color:var(--p-dim)}.frFHSum b{font:600 var(--fs-4) var(--f-num);color:var(--p-ink)}
+.frFHSvg{width:100%;height:auto;display:block;overflow:visible}
+.frFB.l1{fill:var(--fr-z3);opacity:.24}.frFB.l2{fill:var(--fr-z4);opacity:.5}.frFB.vp.l1{opacity:.13}.frFB.vp.l2{opacity:.26}
+.frFBsel{fill:none;stroke:rgba(241,217,160,.8);stroke-width:1.2;stroke-dasharray:4 3}
+.frFHK{fill:none;stroke:#8fb6e8;stroke-width:1.35;stroke-linejoin:round}
+.frFHV{fill:none;stroke:var(--p-gold);stroke-width:1;stroke-linejoin:round}
+.frFHref{stroke:rgba(143,182,232,.55);stroke-width:1;stroke-dasharray:4 3}.frFHreft{font:500 10.5px var(--f-num);fill:#8fb6e8}
+.frFHlo{fill:var(--fr-dn);stroke:#0e1319;stroke-width:1}
+.frFHn{cursor:pointer}.frFHn circle{fill:#0e1319;stroke:var(--fr-z3);stroke-width:1.2}.frFHn.x circle{stroke:var(--fr-z4)}
+.frFHn text{font:600 9.5px var(--f-num);fill:var(--p-ink);pointer-events:none}.frFHn:hover circle{stroke:var(--p-hi)}
+.frFHn.on circle{fill:var(--fr-z4);stroke:var(--fr-z4)}.frFHn.on text{fill:#0e1319}
+.frFHnm{font:600 11px var(--f-body);fill:var(--p-hi)}
+.frFHgd{stroke:rgba(255,255,255,.45);stroke-width:1;pointer-events:none}
+.frFHleg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:var(--fs-2);color:var(--p-faint);margin-top:6px}
+.frFHleg i{display:inline-block;width:12px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.frFHleg i.l1{background:var(--fr-z3);opacity:.55}.frFHleg i.l2{background:var(--fr-z4);opacity:.85}
+.frFHleg i.k{background:#8fb6e8;height:2px;vertical-align:3px}.frFHleg i.v{background:var(--p-gold);height:2px;vertical-align:3px}
+.frFHTbl{max-height:440px;overflow:auto;margin-top:12px}
+.frFHTbl tr.r{cursor:pointer}.frFHTbl tr.r:hover td{background:rgba(255,255,255,.03)}.frFHTbl tr.on td{background:rgba(241,217,160,.09)}
+.frFHTbl td.nm{text-align:left;font-family:var(--f-body);color:var(--p-dim)}.frFHTbl td.no{color:var(--p-faint)}.frFHTbl td.hot{color:var(--fr-z4)}
+.frFHTbl th{position:sticky;top:0;background:#141a21}
 /* 지표 판 — 줄마다 같은 꼴, 자리(눈금)는 늘 맨 왼쪽 */
 .frBoard{margin-top:14px;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:4px 0 6px;background:rgba(255,255,255,.015)}
 .frBoardH{display:flex;align-items:baseline;gap:14px;padding:10px 16px 8px;flex-wrap:wrap}
@@ -7916,6 +7940,7 @@ function frPlate(plate, d, p){
     '숫자는 모두 그날 알 수 있던 값만 쓰고(뉴욕 종가는 다음 한국 거래일에 산다), 늘 같은 기간 "아무 날에나 샀을 때"와 비교한다. 사고팔라는 말은 없다.'));
   plate.appendChild(hl);
   plate.appendChild(frNow(R));
+  plate.appendChild(frFearHist(R));
   plate.appendChild(frStudy(R));
   if(B) plate.appendChild(frSectors(B));
   plate.appendChild(frScreen(R, B));
@@ -8051,6 +8076,164 @@ function frVixHist(R){
   const lk2=svgEl('text',{x:W-Rr+4,y:ykk+4-sep,class:'frLab k'}); lk2.textContent='KOSPI'; svg.appendChild(lk2);
   box.appendChild(svg);
   box.appendChild(el('p','frNote','KOSPI 는 로그 눈금(축 없음 — 모양만). VIX 30 을 처음 넘은 때는 30년에 '+evs.length+'번(앞 사건 뒤 60 거래일 안은 같은 사건).'));
+  return box;
+}
+
+// 공포 국면 30년 — KOSPI 위에 VIX 30 이상(공포) · 40 이상(극단 공포)인 날을 띠로 겹치고 아래 칸에 VIX, 밑에 기간 표(번호 · 표 줄을 누르면 그 기간을 넓혀 본다).
+// 자료 = result.json 의 fear_hist(공포.fear_hist — 매일 KOSPI · VIX · 띠 · 기간, 2026-10-30 사용자 "VIX 가 공포 국면일 때를 KOSPI 차트에 겹쳐").
+// 이름은 흔히 부르는 이름(기간 첫날로 맞춤) — 모르는 기간은 비운다
+const FR_EP_NAMES=[['19971001','19971231','아시아 외환위기'],['19980801','19981031','러시아 디폴트 · LTCM'],['19981201','19990228','브라질 위기'],
+  ['20000401','20000531','닷컴 거품 붕괴'],['20010901','20011130','9·11 테러'],['20020701','20021231','회계 부정 · 약세장'],['20030101','20030331','이라크 전쟁 앞'],
+  ['20070801','20070831','서브프라임 첫 충격'],['20080301','20080331','베어스턴스 매각'],['20080901','20090731','글로벌 금융위기'],['20100501','20100731','유럽 재정위기'],
+  ['20110801','20111231','미 신용등급 강등 · 유럽 위기'],['20150801','20150930','위안화 절하'],['20180201','20180228','변동성 쇼크'],['20181201','20181231','미 긴축 · 무역분쟁'],
+  ['20200201','20200731','코로나19'],['20200901','20200930','미 기술주 급락'],['20201001','20201130','미국 대선 앞'],['20210101','20210228','게임스톱 사태'],
+  ['20211101','20211231','오미크론'],['20220101','20220331','미 긴축 · 우크라이나 전쟁'],['20220401','20220630','미 긴축 · 인플레이션'],['20220901','20221031','미 긴축 약세장'],
+  ['20240801','20240831','엔 캐리 청산'],['20250401','20250430','미 관세 충격']];
+function frEpName(s){ const x=FR_EP_NAMES.find(r=>s>=r[0]&&s<=r[1]); return x?x[2]:''; }
+function frVixZone(v){ return v==null?'—':v<15?'평온':v<20?'보통':v<30?'불안':v<40?'공포':'극단 공포'; }
+function frFearHist(R){
+  const H0=R.fear_hist||{}, box=el('div','fdSec frSec frFH');
+  box.appendChild(fdH('공포 국면 30년 — KOSPI 위에 겹친 "VIX 30 이상"인 날','주황 띠 = VIX 30~40(공포) · 진한 띠 = 40 이상(극단 공포). 번호나 아래 표 줄을 누르면 그 기간을 넓혀 본다'));
+  const D=H0.d||[], K=H0.k||[], V=H0.v||[], LV=H0.lvl||null, n=D.length;
+  if(n<30){ box.appendChild(el('p','frNote','매일 자료가 아직 결과에 없다 — 위 "최신 다시"로 한 번 다시 세면 나온다(1~2분).')); return box; }
+  const pos={}; D.forEach((d,i)=>{ pos[d]=i; });
+  const EP=(H0.episodes||[]).map((e,k)=>Object.assign({no:k+1,nm:frEpName(e.s),a:pos[e.s],b:pos[e.e]},e)).filter(e=>e.a!=null&&e.b!=null);
+  const BD=(H0.bands||[]).map(x=>[pos[x[0]],pos[x[1]],x[2]]).filter(x=>x[0]!=null&&x[1]!=null);
+  const fmtK=v=>v==null?'—':Math.round(v).toLocaleString('ko-KR');
+  const st={a:0,b:n-1,sel:null}, last=D[n-1];
+  const cut=y=>y?Math.max(0,D.findIndex(d=>d>=String(+last.slice(0,4)-y)+last.slice(4))):0;
+  // 머리 줄 — 30년 요약 · 보기 범위
+  const top=el('div','frFHTop'), sum=el('div','frFHSum');
+  const fd=EP.reduce((s,e)=>s+(e.days||0),0), xd=EP.reduce((s,e)=>s+(e.ext||0),0);
+  sum.append(D[0].slice(0,4)+'년부터 공포 기간 ', el('b',null,EP.length+'번'), ' · VIX 30 이상인 날 ', el('b',null,fd.toLocaleString('ko-KR')+'일'),
+    '(한국 거래일의 '+(fd/n*100).toFixed(1)+'%) · 그중 40 이상 ', el('b',null,xd.toLocaleString('ko-KR')+'일'));
+  top.appendChild(sum);
+  const seg=el('div','frSeg'); seg.appendChild(el('small',null,'보기'));
+  const btns=[['전체',0],['20년',20],['10년',10],['3년',3]].map(([t,y])=>{ const bt=el('button',null,t); bt.onclick=()=>{ st.sel=null; st.prev=null; st.a=cut(y); st.b=n-1; draw(); }; seg.appendChild(bt); return [bt,y]; });
+  top.appendChild(seg); box.appendChild(top);
+  const fig=el('div','frFig'); box.appendChild(fig);
+  const leg=el('div','frFHleg');
+  [['l1','VIX 30~40 공포'],['l2','VIX 40 이상 극단 공포'],['k','KOSPI(로그 눈금)'],['v','VIX(아래 칸)']].forEach(([c,t])=>{ const s=el('span'); s.appendChild(el('i',c)); s.append(t); leg.appendChild(s); });
+  box.appendChild(leg);
+  // 기간 표 — 최근 것 위로(번호는 오래된 것부터 · 차트 번호와 같다)
+  const tw=el('div','frTblWrap frFHTbl'), tb=el('table','frTbl'), trs={};
+  const hr=el('tr'); ['#','흔히 부르는 이름','시작 ~ 끝(거래일)','VIX 30↑ · 40↑ 날','VIX 최고(뉴욕 날)','시작 때 1년 고점 대비','KOSPI 공포 전 → 끝','그 사이 최저(공포 전 대비)'].forEach(h=>hr.appendChild(el('th',null,h))); tb.appendChild(hr);
+  EP.slice().reverse().forEach(e=>{ const tr=el('tr','r'); tr.tabIndex=0;
+    tr.appendChild(el('td','no',String(e.no)));
+    tr.appendChild(el('td','nm',e.nm||'—'));
+    // 진행 중 — 마지막 공포 날 뒤 묶음 빈틈(20 거래일)이 아직 안 지났다: 기간이 더 이어질 수 있어 끝 대신 '진행 중', KOSPI 는 지금까지
+    tr.appendChild(el('td',e.open?'hot':null,frDot(e.s)+' ~ '+(e.open?'진행 중':frDot(e.e))+' ('+e.n+')'));
+    tr.appendChild(el('td',null,e.days+'일'+(e.ext?' · '+e.ext+'일':'')));
+    tr.appendChild(el('td',e.peak>=40?'hot':null,(e.peak!=null?e.peak.toFixed(2):'—')+' · '+frDot(e.peak_d)));
+    tr.appendChild(el('td',frSgn(e.dd0),frPct(e.dd0,1)));
+    tr.appendChild(el('td',frSgn(e.ret),fmtK(e.k0)+' → '+fmtK(e.k1)+(e.open?' 지금':'')+' ('+frPct(e.ret,1)+')'));
+    tr.appendChild(el('td',frSgn(e.lo_ret),fmtK(e.lo)+' ('+frPct(e.lo_ret,1)+' · '+frDot(e.lo_d)+')'));
+    tr.onclick=()=>pick(e.no); tr.onkeydown=ev=>{ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); pick(e.no); } };
+    trs[e.no]=tr; tb.appendChild(tr); });
+  tw.appendChild(tb); box.appendChild(tw);
+  box.appendChild(el('p','frNote','기간 = VIX 30 이상인 날이 '+(H0.gap||20)+' 거래일 안에 다시 오면 한 기간으로 묶었다. VIX 는 한국 날짜마다 그날 아침 아는 뉴욕 종가(전 미국 거래일)를 붙였다 — '+
+    '그래서 한국이 먼저 빠지고 미국 공포가 뒤따른 때(2024-08-05)는 "공포 전" KOSPI 에 그 하락이 이미 들어 있다. 그 몫은 "시작 때 1년 고점 대비"로 본다. '+
+    '"VIX 최고"는 그 기간 뉴욕 종가 가운데 가장 높은 값과 그 뉴욕 날(한국 휴일 전날 종가도 넣는다). 마지막 공포 날 뒤 '+(H0.gap||20)+' 거래일이 안 지난 기간은 더 이어질 수 있어 "진행 중", KOSPI 는 지금까지. '+
+    'KOSPI 는 가격지수(배당 빠짐). 이름은 흔히 부르는 이름일 뿐 — 모르는 기간은 비웠다. 지난 일을 적은 것이고 사고팔라는 말은 아니다.'));
+  // 기간 고르기 — 앞뒤로 넓혀 본다. 같은 기간을 다시 고르면(번호 · 표 줄) 고르기 전 범위로 돌아간다. 키보드로 골랐으면 그 번호에 초점을 돌려 둔다
+  function pick(no, key){
+    const e=EP.find(x=>x.no===no); if(!e) return;
+    if(st.sel===no){ st.sel=null; const p=st.prev||{a:0,b:n-1}; st.a=p.a; st.b=p.b; st.prev=null; }
+    else { if(!st.sel) st.prev={a:st.a,b:st.b}; const z=e.open?n-1:e.b, pad=Math.max(120,Math.round((z-e.a)*0.6));
+      st.sel=no; st.a=Math.max(0,e.a-pad); st.b=Math.min(n-1,z+pad); }
+    draw();
+    if(key){ const g=fig.querySelector('.frFHn[data-no="'+no+'"]'); if(g) g.focus(); }
+    else fig.scrollIntoView({block:'nearest',behavior:'smooth'});
+  }
+  const W=1100, T=50, H1=280, G=16, H2=96, Bt=26, L=58, Rr=54, HH=T+H1+G+H2+Bt;
+  function draw(){
+    const a=st.a, b=st.b, m=Math.max(1,b-a);
+    btns.forEach(([bt,y])=>bt.classList.toggle('on',!st.sel&&b===n-1&&a===cut(y)));
+    Object.keys(trs).forEach(k=>trs[k].classList.toggle('on',+k===st.sel));
+    fig.innerHTML='';
+    const X=i=>L+(i-a)/m*(W-L-Rr), dw=(W-L-Rr)/m;
+    let kmin=Infinity, kmax=-Infinity, vmax=0;
+    for(let i=a;i<=b;i++){ const k=K[i], v=V[i]; if(k!=null){ if(k<kmin) kmin=k; if(k>kmax) kmax=k; } if(v!=null&&v>vmax) vmax=v; }
+    const lk=Math.log, pad=Math.max(.03,(lk(kmax)-lk(kmin))*.06), l0=lk(kmin)-pad, l1=lk(kmax)+pad;
+    const YK=k=>T+(1-(lk(k)-l0)/(l1-l0))*H1;
+    const vtop=Math.min(90,Math.max(45,Math.ceil(vmax/10)*10)), V0=T+H1+G, YV=v=>V0+(1-Math.min(v,vtop)/vtop)*H2;
+    const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+HH,class:'frFHSvg',role:'group','aria-label':'KOSPI 와 VIX 공포 국면 '+dDate(D[a])+' ~ '+dDate(D[b])});
+    // 띠 — 두 칸 모두(하루짜리도 보이게 1.2 이상)
+    BD.forEach(([s,e,l])=>{ if(e<a||s>b) return; const x0=X(Math.max(s,a))-dw/2, w=Math.max(1.2,X(Math.min(e,b))+dw/2-x0);
+      svg.appendChild(svgEl('rect',{x:x0,y:T,width:w,height:H1,class:'frFB l'+l}));
+      svg.appendChild(svgEl('rect',{x:x0,y:V0,width:w,height:H2,class:'frFB vp l'+l})); });
+    // 눈금 — KOSPI(로그) · VIX(30 · 40 점선)
+    const inK=t=>lk(t)>=l0&&lk(t)<=l1;
+    let kt=[100,200,300,500,1000,2000,3000,5000,10000,20000].filter(inK);        // 넓으면 1 · 2 · 3 · 5, 좁으면(확대) 그 범위에서 1 · 2 · 2.5 · 5 간격 다섯 안팎
+    if(kt.length<4){ const lo=Math.exp(l0), hi=Math.exp(l1), raw=(hi-lo)/5, p10=Math.pow(10,Math.floor(Math.log10(raw)));
+      const stp=[1,2,2.5,5,10].map(x=>x*p10).find(x=>x>=raw); kt=[];
+      for(let t=Math.ceil(lo/stp)*stp; t<=hi; t+=stp) kt.push(Math.round(t)); }
+    while(kt.length>7) kt=kt.filter((_,i)=>i%2===0);
+    const yTick=(y,t)=>{ const e=svgEl('text',{x:L-6,y:y+3.5,class:'frTick','text-anchor':'end'}); e.textContent=t; svg.appendChild(e); };
+    kt.forEach(t=>{ const y=YK(t); svg.appendChild(svgEl('line',{x1:L,x2:W-Rr,y1:y,y2:y,class:'frGl'})); yTick(y,t.toLocaleString('ko-KR')); });
+    [10,20,30,40,60,80].filter(t=>t<=vtop).forEach(t=>{ const y=YV(t); svg.appendChild(svgEl('line',{x1:L,x2:W-Rr,y1:y,y2:y,class:'frGl'+(t===30||t===40?' k':'')})); yTick(y,t); });
+    // 선
+    let pk='', pv='';
+    for(let i=a;i<=b;i++){ const x=X(i).toFixed(1); if(K[i]!=null) pk+=(pk?'L':'M')+x+' '+YK(K[i]).toFixed(1); if(V[i]!=null) pv+=(pv?'L':'M')+x+' '+YV(V[i]).toFixed(1); }
+    svg.appendChild(svgEl('path',{d:pv,class:'frFHV'}));
+    svg.appendChild(svgEl('path',{d:pk,class:'frFHK'}));
+    const lab=(y,cls,t)=>{ const e=svgEl('text',{x:W-Rr+5,y:y+4,class:'frLab '+cls}); e.textContent=t; svg.appendChild(e); };
+    lab(YK(K[b]!=null?K[b]:kmax),'k','KOSPI'); if(V[b]!=null) lab(YV(V[b]),'v','VIX');
+    // 고른 기간 — 테두리 · 공포 전 KOSPI 선 · 그 사이 최저
+    const se=st.sel?EP.find(x=>x.no===st.sel):null;
+    if(se){ const x0=X(Math.max(se.a,a))-dw/2, z=se.open?n-1:se.b;                 // 진행 중이면 테두리를 오늘까지 열어 둔다
+      svg.appendChild(svgEl('rect',{x:x0,y:T,width:Math.max(1.2,X(Math.min(z,b))+dw/2-x0),height:H1+G+H2,class:'frFBsel'}));
+      if(se.k0){ const y=YK(se.k0); svg.appendChild(svgEl('line',{x1:L,x2:W-Rr,y1:y,y2:y,class:'frFHref'}));
+        const t=svgEl('text',{x:L+4,y:y-4,class:'frFHreft'}); t.textContent='공포 전 '+fmtK(se.k0)+' ('+frDot(se.k0_d)+')'; svg.appendChild(t); }
+      const li=pos[se.lo_d];
+      if(li!=null&&li>=a&&li<=b&&se.lo!=null){ svg.appendChild(svgEl('circle',{cx:X(li),cy:YK(se.lo),r:3.6,class:'frFHlo'}));
+        const t=svgEl('text',{x:X(li),y:Math.min(T+H1-4,YK(se.lo)+16),class:'frFHreft','text-anchor':'middle'}); t.textContent='최저 '+fmtK(se.lo)+' ('+frPct(se.lo_ret,1)+' · '+frDot(se.lo_d)+')'; svg.appendChild(t); } }
+    // 기간 번호 — 띠 위, 겹치면 둘째 줄, 그래도 겹치면 작은 눈금만(표엔 다 있다)
+    const rowX=[-1e9,-1e9];
+    EP.forEach(e=>{ if(e.b<a||e.a>b) return; const x=(X(Math.max(e.a,a))+X(Math.min(e.b,b)))/2;
+      const r=x-rowX[0]>=19?0:(x-rowX[1]>=19?1:-1);
+      if(r<0){ svg.appendChild(svgEl('line',{x1:x,x2:x,y1:T-5,y2:T,class:'frGl k'})); return; }
+      rowX[r]=x; const y=T-13-r*18;
+      const g=svgEl('g',{class:'frFHn'+(e.ext?' x':'')+(e.no===st.sel?' on':''),tabindex:0,role:'button','data-no':e.no});
+      g.appendChild(svgEl('circle',{cx:x,cy:y,r:8}));
+      const t=svgEl('text',{x:x,y:y+3.3,'text-anchor':'middle'}); t.textContent=e.no; g.appendChild(t);
+      tip(g,'#'+e.no+(e.nm?' '+e.nm:'')+' — '+dDate(e.s)+' ~ '+(e.open?'진행 중':dDate(e.e))+' · VIX 최고 '+e.peak+' · KOSPI 공포 전 대비 최저 '+frPct(e.lo_ret,1));
+      g.addEventListener('click',()=>pick(e.no)); g.addEventListener('keydown',ev=>{ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); pick(e.no,true); } });
+      svg.appendChild(g);
+      if(e.nm&&(e.no===st.sel||m<800)){ const tn=svgEl('text',{x:x+12,y:y+4,class:'frFHnm'}); tn.textContent=e.nm; svg.appendChild(tn); } });
+    // 아래 날짜 — 길면 해(5 · 2 · 1년마다), 짧으면 달(YY.MM)
+    const ya=+D[a].slice(0,4), yb=+D[b].slice(0,4), span=yb-ya;
+    const firstAt=s=>{ let lo=a, hi=b; while(lo<hi){ const md=(lo+hi)>>1; if(D[md]<s) lo=md+1; else hi=md; } return D[lo]>=s?lo:-1; };
+    const xTick=(i,t)=>{ const e=svgEl('text',{x:X(i),y:HH-8,class:'frTick','text-anchor':'middle'}); e.textContent=t; svg.appendChild(e); };
+    if(m>500){ const step=span>20?5:span>8?2:1;
+      for(let y=Math.ceil(ya/step)*step; y<=yb; y+=step){ const s=y+'0101'; if(s<D[a]) continue; const i=firstAt(s); if(i>=0) xTick(i,y); } }
+    else { const step=m>250?3:m>120?2:1; let yy=ya, mm=+D[a].slice(4,6);
+      for(;;){ mm+=1; if(mm>12){ mm=1; yy+=1; } if(yy>yb||(yy===yb&&mm>+D[b].slice(4,6))) break; if((mm-1)%step) continue;
+        const i=firstAt(String(yy)+String(mm).padStart(2,'0')+'01'); if(i>=0) xTick(i,String(yy).slice(2)+'.'+String(mm).padStart(2,'0')); } }
+    // 안내선 · 말풍선 · 누르면 그 기간
+    const guide=svgEl('line',{y1:T,y2:V0+H2,class:'frFHgd'}); guide.style.display='none'; svg.appendChild(guide);
+    const hit=svgEl('rect',{x:L,y:T,width:W-L-Rr,height:H1+G+H2,fill:'transparent'}); svg.appendChild(hit);
+    const tp=el('div','spTip v2Tip'); tp.hidden=true;
+    const bx0=()=>svg.getBoundingClientRect();
+    const at=ev=>{ const bx=bx0(), sc=bx.width/W||1, xs=(ev.clientX-bx.left)/sc; return [Math.max(a,Math.min(b,Math.round(a+(xs-L)/(W-L-Rr)*m))),sc]; };
+    hit.addEventListener('pointermove',ev=>{ const [i,sc]=at(ev), x=X(i);
+      guide.style.display=''; guide.setAttribute('x1',x); guide.setAttribute('x2',x);
+      const ep=EP.find(e=>i>=e.a&&i<=(e.open?n-1:e.b));
+      tp.innerHTML=''; tp.appendChild(el('b',null,dDate(D[i])));
+      // 단계 말은 띠와 같은 값(lvl, 반올림 전 VIX)으로 — 29.98 이 '30.0 · 공포'로 띠와 어긋나던 것(검토)
+      const zn=LV?(LV[i]===2?'극단 공포':LV[i]===1?'공포':frVixZone(Math.min(V[i],29.99))):frVixZone(V[i]);
+      const rows=[['KOSPI',K[i]!=null?K[i].toLocaleString('ko-KR',{maximumFractionDigits:2}):'—'],['VIX',V[i]!=null?V[i].toFixed(2)+' · '+zn:'—']];
+      if(ep){ rows.push(['공포 기간','#'+ep.no+(ep.nm?' '+ep.nm:'')+(ep.open?' · 진행 중':'')]); if(ep.k0&&K[i]!=null) rows.push(['공포 전 대비',frPct(K[i]/ep.k0-1,1)]); }
+      rows.forEach(([p,q])=>{ const r=el('div'); r.appendChild(el('span',null,p)); r.appendChild(el('em',null,q)); tp.appendChild(r); });
+      tp.hidden=false;
+      const fb=fig.getBoundingClientRect(), off=bx0().left-fb.left-fig.clientLeft;      // 그림이 칸 안쪽 여백만큼 들어가 있다
+      let lx=off+x*sc+14; if(lx+tp.offsetWidth>fig.clientWidth-4) lx=off+x*sc-tp.offsetWidth-14;
+      tp.style.left=Math.max(4,lx)+'px'; tp.style.top='8px'; });
+    hit.addEventListener('pointerleave',()=>{ guide.style.display='none'; tp.hidden=true; });
+    hit.addEventListener('click',ev=>{ const [i]=at(ev), ep=EP.find(e=>i>=e.a&&i<=(e.open?n-1:e.b)); if(ep&&ep.no!==st.sel) pick(ep.no); });   // 띠를 누르면 그 기간(푸는 건 번호 · 표 줄로)
+    fig.appendChild(svg); fig.appendChild(tp);
+  }
+  draw();
   return box;
 }
 

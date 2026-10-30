@@ -239,3 +239,34 @@ def test_event_conditions_keys_cover_events():
     conds = G.event_conditions(F)
     assert set(conds) == set(G.EVENT_KEYS) and set(G.NEED) == set(G.EVENT_KEYS)
     assert conds["vix30"][1] is True and conds["vix30"][0] is False         # 첫날엔 붙일 앞선 미국 값이 없다
+
+
+def test_fear_hist_bands_episodes_and_kospi_before_fear():
+    # 화면 '공포 국면 30년' — 띠는 같은 단계(30~40 · 40↑)가 이어진 날, 기간은 gap 거래일 안의 공포 날을 묶음, KOSPI 는 공포 첫날의 전날부터
+    D = weekdays("20200101", 60)
+    vix = [20.0] * 60
+    for j, v in ((10, 31.0), (11, 42.0), (12, 44.0), (13, 33.0), (30, 35.0), (55, 30.0)):
+        vix[j] = v
+    K = [100.0] * 60
+    K[9], K[10], K[12], K[13], K[30] = 95.0, 90.0, 80.0, 85.0, 99.0
+    H = G.fear_hist({"d": D, "kospi": K, "vix": vix, "dd252": [-0.05] * 60}, gap=20)
+    assert H["bands"] == [[D[10], D[10], 1], [D[11], D[12], 2], [D[13], D[13], 1], [D[30], D[30], 1], [D[55], D[55], 1]]
+    e1, e2 = H["episodes"]                                                   # 10~13 과 30 은 16 거래일 사이 → 하나, 55 는 24 사이 → 따로
+    assert (e1["s"], e1["e"], e1["n"], e1["days"], e1["ext"]) == (D[10], D[30], 21, 5, 2)
+    assert e1["peak"] == 44.0 and e1["peak_d"] == D[12]
+    assert e1["k0"] == 95.0 and e1["k0_d"] == D[9] and e1["lo"] == 80.0 and e1["lo_d"] == D[12]
+    assert e1["lo_ret"] == pytest.approx(80 / 95 - 1, abs=1e-4) and e1["ret"] == pytest.approx(99 / 95 - 1, abs=1e-4) and e1["dd0"] == -0.05
+    assert (e2["s"], e2["e"], e2["days"], e2["ext"]) == (D[55], D[55], 1, 0)
+    assert e1["open"] is False and e2["open"] is True and e2["k1_d"] == D[59]  # 마지막 공포 날 뒤 20 거래일이 안 지났다 — 진행 중, KOSPI 는 오늘까지
+    assert len(H["d"]) == len(H["k"]) == len(H["v"]) == len(H["lvl"]) == 60 and H["gap"] == 20 and H["lvl"][11] == 2
+    assert len(G.fear_hist({"d": D, "kospi": K, "vix": vix}, gap=15)["episodes"]) == 3   # 묶는 빈틈을 줄이면 갈린다
+
+
+def test_fear_hist_peak_uses_every_new_york_close():
+    # 한국 휴일 전날 뉴욕 종가(2010-05-20 45.79)는 한국 날에 안 붙는다 — 'VIX 최고'는 기간의 뉴욕 종가 전부에서, 날짜도 뉴욕 날(검토)
+    F = {"d": ["20100519", "20100524", "20100525"], "kospi": [100.0, 95.0, 97.0], "vix": [35.0, 40.1, 32.0],
+         "vix_d": ["20100518", "20100521", "20100524"]}
+    us = (["20100518", "20100519", "20100520", "20100521", "20100524"], [35.0, 38.0, 45.79, 40.1, 32.0])
+    e = G.fear_hist(F, us=us)["episodes"][0]
+    assert (e["peak"], e["peak_d"], e["ext"]) == (45.79, "20100520", 1)
+    assert G.fear_hist(F)["episodes"][0]["peak"] == 40.1                     # 뉴욕 자료 없이는 한국 날에 붙은 값만
