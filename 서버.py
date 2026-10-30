@@ -15755,7 +15755,8 @@ def _fact_build(c, reps, sig, old):
         facts = have.get(r["rcept"])
         if facts is None:
             try:
-                facts = FACT.extract(_fact_texts(c, r), r["stamp"])     # 시점 = '1월' 처럼 해 없이 적힌 계약시기 · 보고서 말일 기준일 가리기
+                facts = FACT.extract(_fact_texts(c, r), r["stamp"], corp=c["name"])   # 시점 = '1월' 처럼 해 없이 적힌 계약시기 · 보고서 말일 기준일 가리기.
+                #                                                                      corp = 담당업무 '㈜LG유플러스 대표이사' 가 이 회사 대표인지(2026-10-30 5차 검토)
             except Exception as e:                  # 읽기 실패는 None 으로 둔다 — 캐시에 남아도 다음 빌드에서 다시 읽는다
                 facts = None
                 errs.append("%s %s: %s" % (r["stamp"], r["label"], str(e)[:120]))

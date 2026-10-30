@@ -81,9 +81,9 @@ def test_new_report_reuses_old_facts_and_reads_only_the_new_one(monkeypatch, tmp
                          "sections": [{"file": "09_임원 및 직원 등에 관한 사항.txt", "title": "x", "norm": "임원 및 직원 등에 관한 사항", "bytes": 1}]})
     seen = []
     real = SRV.FACT.extract
-    def spy(texts, stamp=None):
+    def spy(texts, stamp=None, **kw):                  # kw = corp(회사 이름, 대표이사 판정)
         seen.append(sorted(texts))
-        return real(texts, stamp)
+        return real(texts, stamp, **kw)
     monkeypatch.setattr(SRV.FACT, "extract", spy)
     monkeypatch.setattr(SRV, "_sec_text", lambda c_, r, norm: FX.viii(ceo="김새대표", inside=(), emp=1400) if r["rcept"] == "20260515000001" and norm == "임원 및 직원 등에 관한 사항" else "")
     v = SRV.facts_view("000001")

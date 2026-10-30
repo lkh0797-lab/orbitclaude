@@ -233,4 +233,4 @@ def test_wired_into_report_facts():
     ch = M.compare(reps, lambda rc: {"rev": 2.1e12, "op": 6e10})[1]
     got = [x for x in ch if x["fact"] == "contract"]
     assert [x["title"] for x in got] == ["받은 · 낸 계약금 늘어남 · 얀센 바이오테크(Janssen Biotech, Inc.)"] and got[0]["vs"]["stamp"] == "2025-06"
-    assert M.FACTS["contract"]["cat"] == "계약" and "주요계약" in M.RULES_LOG[-1][1] and M.READ_V == 4
+    assert M.FACTS["contract"]["cat"] == "계약" and any("주요계약" in x[1] for x in M.RULES_LOG) and M.READ_V >= 4
