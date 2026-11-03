@@ -670,6 +670,20 @@ def test_kfin_view_trims_prices_to_a_year_before_first_quarter_and_reports_pendi
     assert v["px"] is None and v["pending"] is True
 
 
+def test_kfin_view_reports_income_range_end_and_api_shutdown(monkeypatch):
+    # 2026-11-11 16:00 KIS 손익 API 종료 뒤 Tech fin 파일 — 받아 둔 분기만(is_q.off), 주가는 새로
+    rows = [{"ym": "201903", "rev": 1, "op": 1}, {"ym": "202606", "rev": 1, "op": 1}]
+    d = {"v": SRV.KFIN_V, "at": "x", "is_q": {"rows": rows, "why": "증권사 손익 API 종료(2026-11-11 16:00)", "off": True},
+         "px": {"t": ["20261109"], "c": [4], "at": "a", "mkt": "UN"}}
+    monkeypatch.setattr(SRV, "_kfin_read", lambda code: d)
+    monkeypatch.setattr(SRV, "_kfin_kick", lambda code, stale=False: False)
+    v = SRV.kfin_view("005930", [])
+    assert (v["is_from"], v["is_to"], v["is_off"]) == ("201903", "202606", True) and v["px"]["t"] == ["20261109"]
+    d["is_q"] = {"rows": None, "why": "결산월이 12월이 아님"}           # 손익 행 없음 · 종료 표시 없는 옛 파일
+    v = SRV.kfin_view("005930", [])
+    assert (v["is_from"], v["is_to"], v["is_off"]) == (None, None, False)
+
+
 def test_kfin_kick_respects_ttl_retry_and_readonly(monkeypatch, tmp_path):
     started = []
     monkeypatch.setattr(SRV, "_kfin_ok", lambda: True)

@@ -10411,7 +10411,9 @@ def _kis_tags(st):
 # Tech 하위 프로세스(64비트 · KIS 토큰 하나)가 cache/kis/fin/<code>.json 에 받아 두면 읽는다(이 서버는 KIS 를 직접 부르지 않는다).
 # 사용자 선택: 주가 선 = 증권사 주간 수정주가(통합 시세), 매출 · 영업이익 선 = DART 그대로 + 증권사 값과 다르면 그 분기에 표시만.
 # 국면 · 변곡 · 기저율 계산에는 넣지 않는다. 증권사 시세 · 재무는 본인 용도 — 유료 배포물에 넣지 않는다.
-KFIN_V = 2                   # Tech kis_fin.V — v1 은 누적 기준이 바뀐 해의 가짜 분기 · 끊긴 주봉을 둘 수 있어 다시 받는다
+# 2026-11-11 16:00 KIS 가 손익 API(재무분석 7종)를 막는다 — Tech fin 은 그 뒤로 손익을 부르지 않고 받아 둔 분기(is_q.off)만 둔 채
+# 주가는 계속 받는다(종료 코드 0이라 30분 쉼에 걸리지 않음). 화면 출처 줄은 견준 범위 끝(is_to)과 종료(is_off)를 적는다.
+KFIN_V = 2                  # Tech kis_fin.V — v1 은 누적 기준이 바뀐 해의 가짜 분기 · 끊긴 주봉을 둘 수 있어 다시 받는다
 KFIN = {"running": False, "code": None, "queue": {}, "tried": {}, "sup": (0.0, False)}   # queue = {code: 마지막으로 물은 때}
 KFIN_LOCK = threading.Lock()
 KFIN_TTL = 6 * 3600          # 파일이 이보다 묵으면 다시 받는다(두 번째부터는 손익 1회 + 주봉 최신 1쪽)
@@ -10538,7 +10540,8 @@ def kfin_check(pts, rows, tol=KFIN_TOL):
 
 
 def kfin_view(code, pts):
-    """/api/druck/kis — {px:{t,c,at,mkt}|None, chk, ncmp, at, pending, why}. 파일이 없거나 묵었으면 뒤에서 받기를 띄운다."""
+    """/api/druck/kis — {px:{t,c,at,mkt}|None, chk, ncmp, at, pending, why, is_from, is_to, is_off}. 파일이 없거나 묵었으면
+    뒤에서 받기를 띄운다. is_from~is_to = 증권사 분기 손익 범위(ym), is_off = 손익 API 가 닫혀 받아 둔 분기까지만(2026-11-11~)."""
     # 받기 상태를 먼저 보고 파일을 읽는다 — 거꾸로면 그 사이 끝난 받기의 새 파일을 놓치고 pending 없이 옛 값을 준다
     pending = _kfin_kick(code, stale=_kfin_read(code) is None)
     d = _kfin_read(code)
@@ -10555,9 +10558,11 @@ def kfin_view(code, pts):
         i = next((k for k, x in enumerate(t) if x >= y0), len(t))
         px = {"t": t[i:], "c": c[i:], "at": px.get("at"), "mkt": px.get("mkt")}
     isq = d.get("is_q") or {}
+    rows = isq.get("rows") or [{}]
     chk, ncmp = kfin_check(pts, isq.get("rows"))
     return {"px": px, "chk": chk, "ncmp": ncmp, "at": d.get("at"), "pending": pending,
-            "why": why or (isq.get("why") or ""), "is_from": ((isq.get("rows") or [{}])[0] or {}).get("ym")}
+            "why": why or (isq.get("why") or ""), "is_from": (rows[0] or {}).get("ym"), "is_to": (rows[-1] or {}).get("ym"),
+            "is_off": bool(isq.get("off"))}
 
 
 # 실적 발표 표시 · 주가 반응 + 업종 중앙값 — 가속도 '한눈에' 판(2026-10-20, 사용자가 고른 1 · 3번).
