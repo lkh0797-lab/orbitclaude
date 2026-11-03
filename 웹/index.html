@@ -1007,6 +1007,7 @@ button.vbCo small{font:500 var(--fs-1) var(--mono);color:var(--faint)}button.vbC
 .drkSwRing{fill:none;stroke-width:1.8}
 .drkOChk.asf,.drkSwRing.asf{stroke-dasharray:3 2.5}
 .drkONote{font:400 11px var(--f-body);fill:var(--p-dim)}
+.drkONote.kwBad{fill:var(--del);font-weight:600}
 .drkOPeer{fill:none;stroke-width:1.8;stroke-dasharray:5 4;stroke-linecap:round;opacity:.55}
 .drkOPeer.g{stroke:#c98500}.drkOPeer.m{stroke:#3987e5}
 .drkPeerL{fill:none;stroke:rgba(200,205,212,.6);stroke-width:1.6;stroke-dasharray:5 4}
@@ -14542,7 +14543,9 @@ function drkStack(R, K){
   const N=R.length, W=1000, L=56, Rr=112, T=24;
   const RIB=16, YRH=22, HA=160, HB=100, HC=104, HD=150, GAP=46, HO=300;
   let oT=null, aT=null, bT=null, dT=null, cT=null, y=T;
-  if(has('o')){ oT=y+34; y=oT+HO+106; } else y=T+24;
+  // 키움 연간 대조 한 줄(drkKwTxt) — 있으면 한눈에 판 아래 메모 여백을 한 줄(13) 늘린다: 메모가 다섯 줄(+83)이어도 판 구분선(ribY−24) 위
+  const kwT=has('o')?drkKwTxt((K.kis||{}).kw):null; let kwEl=null;
+  if(has('o')){ oT=y+34; y=oT+HO+106+(kwT?13:0); } else y=T+24;
   const ribY=y, yTop=ribY+RIB+YRH-4; y=ribY+RIB+YRH-10;
   if(has('a')){ aT=y+GAP; y=aT+HA; }
   if(has('b')){ bT=y+GAP; y=bT+HB; }
@@ -14705,10 +14708,13 @@ function drkStack(R, K){
     const pv=K.peer||{}, rx=(K.react||{});
     const more=[pv.sector&&Object.keys(pv.med||{}).length ? '점선 = 업종('+pv.sector+') 다른 '+pv.firms+'곳 중앙' : '',
       evs.length ? '세로 점선 = 실적 발표일(잠정실적 → 없으면 정기보고서) · 아래 숫자 = 그 뒤 5거래일 '+(rx.mkt||'시장')+' 대비' : ''].filter(Boolean).join(' · ');
-    put('text',{x:L,y:oT+HO+31,class:'drkONote'}).textContent=src;
-    if(more) put('text',{x:L,y:oT+HO+44,class:'drkONote'}).textContent=more;
-    if(gu||gd){ put('text',{x:L,y:oT+HO+57,class:'drkONote optGap'}).textContent='칠한 칸 = 영업이익률(1년 새 ±0.5%p 넘게)과 주가(1년 ±5% 넘게)가 반대로 간 분기 — 파랑 이익률↑ · 주가↓ '+gu+'칸 · 자홍 이익률↓ · 주가↑ '+gd+'칸';
-      const gt=drkGapBtTxt(K); if(gt) put('text',{x:L,y:oT+HO+70,class:'drkONote optGap'}).textContent=gt; } }
+    let ny=oT+HO+31;                       // 메모 줄은 있는 것만 13px 씩 — 키움 줄이 있으면 위에서 여백도 13 늘렸다(kwT)
+    put('text',{x:L,y:ny,class:'drkONote'}).textContent=src;
+    if(kwT){ ny+=13; kwEl=put('text',{x:L,y:ny,class:'drkONote'+(kwT.bad?' kwBad':'')}); kwEl.textContent=kwT.text;   // 키움 연간 대조 — 한투 분기 손익 API 종료(2026-11-11)의 대신
+      if(kwT.title) kwEl.appendChild(svgEl('title',{})).textContent=kwT.title; }
+    if(more){ ny+=13; put('text',{x:L,y:ny,class:'drkONote'}).textContent=more; }
+    if(gu||gd){ ny+=13; put('text',{x:L,y:ny,class:'drkONote optGap'}).textContent='칠한 칸 = 영업이익률(1년 새 ±0.5%p 넘게)과 주가(1년 ±5% 넘게)가 반대로 간 분기 — 파랑 이익률↑ · 주가↓ '+gu+'칸 · 자홍 이익률↓ · 주가↑ '+gd+'칸';
+      const gt=drkGapBtTxt(K); if(gt){ ny+=13; put('text',{x:L,y:ny,class:'drkONote optGap'}).textContent=gt; } } }
 
   // 흐름 띠 — 세 가지만(2026-10-18): 반년 전보다 빨라짐 · 비슷 · 느려짐(±3%p). 늘었나 줄었나는 아래 노란 선이 0 위인지 아래인지로 본다.
   // 7국면 이름은 마우스를 올리면 쉬운 말로(DRK_PLAIN) — 나침반 · 기저율은 그대로 7국면
@@ -14875,6 +14881,8 @@ function drkStack(R, K){
     h.addEventListener('pointerenter',show); h.addEventListener('pointermove',show);
     h.addEventListener('pointerleave',()=>{ cur=''; col.style.display='none'; hov.innerHTML=''; tp.hidden=true; });
   });
+  // 키움 줄은 마우스 칸(.drkHit — 메모 띠까지 덮는다) 위로 다시 붙인다 — 그래야 풍선(억원 값 · 받은 때 · 실패 사유)이 뜬다
+  if(kwEl){ kwEl.style.pointerEvents='bounding-box'; svg.appendChild(kwEl); }
   // 두 시점 비교 — 한눈에 판에서 누른 채 가로로 끌면 구간을 칠하고, 놓으면 위 막대에 변화 한 줄
   const selR=put('rect',{y:oT||0,height:HO,class:'drkSel'}); selR.style.display='none';
   const slotAt=e=>{ const sb=svg.getBoundingClientRect(), x=(e.clientX-sb.left)*W/(sb.width||1); return Math.max(0,Math.min(N-1,Math.floor((x-L)/step))); };
@@ -14964,6 +14972,23 @@ function drkGapOf(r, K){
   const a=drkPxAt(K, r.n), b=drkPxAt(K, r.n-4); if(!dNum(a)||!dNum(b)||b<=0) return null;
   const dy=(a/b-1)*100;
   return r.mD4>=.5&&dy<=-5 ? 'u' : r.mD4<=-.5&&dy>=5 ? 'd' : null;
+}
+// 키움 연간 대조 한 줄(/api/druck/kis 의 kw — 서버 kw_check). 한투 분기 손익 API 가 2026-11-11 에 닫혀(재무분석 7종) 그 대신으로
+// 키움 ka10001 의 직전 사업연도 연간 매출 · 영업이익 · 순이익을 DART 같은 해 분기 값 넷의 합과 맞댄다 — 키움엔 분기 손익 API 가 없다.
+// '4분기'는 Q4 로 읽혀 '네 분기'로 쓴다. 맞음 문턱은 서버와 같은 '2% 넘게 그리고 1억 원 넘게 다르면 다름'(키움 값은 억원 반올림)
+function drkKwTxt(kw){
+  if(!kw) return null;
+  if(kw.why) return {text:'키움 연간 대조 없음 — '+kw.why};
+  const NM={rev:'매출',op:'영업이익',ni:'순이익'}, ks=Object.keys(kw.m||{});
+  if(!ks.length) return null;
+  const eok=v=>dNum(v)?Math.round(v/1e8).toLocaleString('ko-KR')+'억':'—', pc=p=>dNum(p)?(p<0?'−':'+')+Math.abs(p).toFixed(1)+'%':'';
+  const bad=ks.filter(k=>kw.m[k].bad), good=ks.filter(k=>!kw.m[k].bad);
+  const title=ks.map(k=>NM[k]+' — 키움 '+eok(kw.m[k].kw)+' · DART '+eok(kw.m[k].dart)+(dNum(kw.m[k].pct)?' ('+pc(kw.m[k].pct)+')':'')).join('\n')
+    +'\n키움 = ka10001 직전 사업연도 연간(외부 업체 값 · 억원 반올림 · 몇 년 값인지는 안 알려 줌) · DART = '+kw.year+'년 분기 보고서 값 넷의 합'
+    +'\n다름 = 2% 넘게 그리고 1억 원 넘게 차이'+(kw.at?'\n키움 받은 때 '+String(kw.at).slice(0,10):'')+(kw.err?'\n최근 키움 받기 실패: '+kw.err:'');
+  return {bad:bad.length>0, title, text: bad.length
+    ? '키움 '+kw.year+'년 연간과 DART 네 분기 합이 다름 — '+bad.map(k=>NM[k]+' '+pc(kw.m[k].pct)+'(키움 '+eok(kw.m[k].kw)+' · DART '+eok(kw.m[k].dart)+')').join(' · ')+(good.length?' · '+good.map(k=>NM[k]).join(' · ')+'은 맞음':'')
+    : '키움 '+kw.year+'년 연간 '+ks.map(k=>NM[k]).join(' · ')+' = DART 네 분기 합(차이 2% 또는 1억 원 안)'};
 }
 // 엇갈림 칠하기의 과거 성적 한 줄(도구/엇갈림_백테스트.py) — 수치만, 처방 없음
 function drkGapBtTxt(K){

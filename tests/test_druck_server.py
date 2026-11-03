@@ -684,6 +684,104 @@ def test_kfin_view_reports_income_range_end_and_api_shutdown(monkeypatch):
     assert (v["is_from"], v["is_to"], v["is_off"]) == (None, None, False)
 
 
+# ---- 키움 연간 대조(kw_check) — KIS 분기 손익 API 종료의 대신(2026-11-03). 키움 ka10001 = 직전 사업연도 연간(원 단위로 받아 둠)
+def _yq(y, q, rev=None, op=None, ni=None):
+    p = {"n": y * 4 + q - 1, "year": y, "q": q}
+    for k, v in (("매출액", rev), ("영업이익", op), ("당기순이익", ni)):
+        if v is not None:
+            p[k] = v
+    return p
+
+
+def _years(**by_year):
+    """_years(y2024=(rev, op, ni), …) → 그해 4분기(분기마다 1/4씩)."""
+    pts = []
+    for key, (rev, op, ni) in by_year.items():
+        y = int(key[1:])
+        pts += [_yq(y, q, *(None if v is None else v / 4 for v in (rev, op, ni))) for q in (1, 2, 3, 4)]
+    return pts
+
+
+def test_kw_check_matches_latest_full_year_and_flags_gaps_over_2pct_and_1eok():
+    pts = _years(y2024=(80e10, 8e10, 6e10), y2025=(100e10, 10e10, 7e10)) + [_yq(2026, 1, 30e10, 3e10, 2e10)]
+    kw = {"at": "2026-11-03T21:00:00+09:00", "setl_mm": "12", "rev": 100e10, "op": 6e10, "ni": 7.1e10}
+    r = SRV.kw_check(pts, kw)
+    assert r["year"] == 2025 and r["ok"] is False and r["err"] == ""   # 2026 은 분기가 다 있지 않아 후보가 아니다
+    assert r["m"]["rev"] == {"dart": 100e10, "kw": 100e10, "pct": 0.0, "bad": False}
+    assert r["m"]["op"]["bad"] and r["m"]["op"]["pct"] == -40.0
+    assert r["m"]["ni"]["bad"] is False                                # 1.4% — 2% 안
+    kw2 = dict(kw, op=10e10)
+    assert SRV.kw_check(pts, kw2)["ok"] is True
+
+
+NOV, APR = "2026-11-03T21:00:00+09:00", "2026-04-10T09:00:00+09:00"   # 받은 날 — 5월~ 은 지난해만, 1~4월은 지난해 · 그 전해
+
+
+def test_kw_check_picks_older_year_when_kiwoom_lags_a_new_annual_report():
+    pts = _years(y2024=(80e10, 8e10, 6e10), y2025=(100e10, 10e10, 7e10))
+    r = SRV.kw_check(pts, {"at": APR, "setl_mm": "12", "rev": 80e10, "op": 8e10, "ni": 6e10})
+    assert r["year"] == 2024 and r["ok"] is True
+    r = SRV.kw_check(pts, {"at": NOV, "setl_mm": "12", "rev": 80e10, "op": 8e10, "ni": 6e10})
+    assert r["year"] == 2025 and r["ok"] is False                     # 11월에 아직 2024 값이면 늦은 것 — 다르다고 보인다
+
+
+def test_kw_check_year_choice_counts_matching_cells_not_the_worst_one():
+    # 실측 꼴: 매출 · 순이익은 억원 반올림까지 같고 영업이익만 크게 다름(SK −39.5%) → 그해(2025)와 맞대 영업이익을 표시해야 한다
+    pts = _years(y2024=(102e10, 22e10, 1e9), y2025=(100e10, 20e10, 7e10))
+    r = SRV.kw_check(pts, {"at": APR, "setl_mm": "12", "rev": 100e10, "op": 12.1e10, "ni": 7e10})
+    assert r["year"] == 2025 and r["m"]["op"]["bad"] and not r["m"]["rev"]["bad"] and not r["m"]["ni"]["bad"]
+    # 매출이 두 해 거의 같은 회사(실측 오리엔탈정공) — 영업이익 · 순이익이 맞는 해
+    pts = _years(y2024=(50e10, 2.05e10, 1.3e10), y2025=(50.01e10, 2e10, 1e10))
+    assert SRV.kw_check(pts, {"at": APR, "setl_mm": "12", "rev": 50e10, "op": 2e10, "ni": 1e10})["year"] == 2025
+
+
+def test_kw_check_does_not_fall_back_to_an_older_year_when_last_year_is_incomplete():
+    # 실측 삼성바이오로직스 꼴 — 키움은 2025 값인데 DART 캐시에 2025 분기가 덜 참. 2024 와 맞대면 가짜 '다름'
+    pts = _years(y2024=(45e11, 13e11, 9e11)) + [_yq(2025, q, 15e11, 5e11, 4e11) for q in (1, 2, 3)]
+    kw = {"at": NOV, "setl_mm": "12", "rev": 60e11, "op": 20e11, "ni": 15e11}
+    r = SRV.kw_check(pts, kw)
+    assert "m" not in r and r["why"] == "DART 에 2025년 분기 넷이 다 있지 않음 (2025Q4 없음)"
+    r = SRV.kw_check(pts, dict(kw, at=APR))                            # 1~4월도 — 그 전해와 잘 맞지 않으면 넘어가지 않는다
+    assert "m" not in r and "2025년 분기 넷이 다 있지 않음" in r["why"]
+    r = SRV.kw_check(pts, dict(kw, at=APR, rev=45e11, op=13e11, ni=9e11))   # 키움이 아직 2024 값(사업보고서 반영 전)이면 그해와
+    assert r["year"] == 2024 and r["ok"] is True
+
+
+def test_kw_check_does_not_fall_back_when_last_year_has_no_comparable_cells():
+    # 1~4월 — 2025 분기 넷은 다 있는데 값이 비어 맞댈 칸이 없음(4분기 기준 · 범위 어긋남 등). 2024 로 넘어가지 않는다
+    pts = _years(y2024=(45e11, 13e11, 9e11)) + [_yq(2025, q) for q in (1, 2, 3, 4)]
+    r = SRV.kw_check(pts, {"at": APR, "setl_mm": "12", "rev": 60e11, "op": 20e11, "ni": 15e11})
+    assert "m" not in r and r["why"] == "DART 와 맞댈 칸이 없음"
+
+
+def test_kw_check_financials_without_revenue_compare_op_and_ni_only():
+    pts = _years(y2025=(None, 50e10, 40e10))                         # 금융사 — DART 쪽 매출액 없음
+    r = SRV.kw_check(pts, {"at": NOV, "setl_mm": "12", "rev": 900e10, "op": 50e10, "ni": 40e10})
+    assert set(r["m"]) == {"op", "ni"} and r["ok"] is True and r["year"] == 2025
+
+
+def test_kw_check_reasons_and_q_from_n_fallback():
+    assert SRV.kw_check([], None) is None
+    assert SRV.kw_check([], {"at": NOV, "setl_mm": "12", "rev": 1e10}) is None      # DART 점이 아직 없음 — 사유 없이 비움
+    assert SRV.kw_check([_yq(2025, 1, 1e9)], {"at": NOV, "err": "kiwoomcli 없음", "err_at": NOV})["why"] == "kiwoomcli 없음"
+    assert "결산월 3월" in SRV.kw_check(_years(y2025=(1e10, 1e9, 1e9)), {"at": NOV, "setl_mm": "03", "rev": 1e10})["why"]
+    assert "분기 넷이 다 있지 않음" in SRV.kw_check([_yq(2026, 1, 1e10, 1e9, 1e9)], {"at": NOV, "setl_mm": "12", "rev": 1e10})["why"]
+    pts = [{"n": 2025 * 4 + q, "year": 2025, "매출액": 25e9, "영업이익": 2e9} for q in range(4)]   # q 칸 없는 점
+    r = SRV.kw_check(pts, {"at": NOV, "setl_mm": "12", "rev": 100e9, "op": 8e9, "err": "키움 조회 실패: 8005"})
+    assert r["year"] == 2025 and r["ok"] is True and r["err"] == "키움 조회 실패: 8005"   # 받아 둔 한 장 + 이번 실패 사유
+
+
+def test_kfin_view_carries_kiwoom_check(monkeypatch):
+    d = {"v": SRV.KFIN_V, "at": "x", "is_q": {"rows": None, "why": ""}, "px": None,
+         "kw": {"at": "2026-11-03T21:00:00+09:00", "setl_mm": "12", "rev": 100e10, "op": 10e10, "ni": 7e10}}
+    monkeypatch.setattr(SRV, "_kfin_read", lambda code: d)
+    monkeypatch.setattr(SRV, "_kfin_kick", lambda code, stale=False: False)
+    v = SRV.kfin_view("005930", _years(y2025=(100e10, 10e10, 7e10)))
+    assert v["kw"]["year"] == 2025 and v["kw"]["ok"] is True
+    d.pop("kw")
+    assert SRV.kfin_view("005930", [])["kw"] is None                 # 키움을 켜기 전 파일
+
+
 def test_kfin_kick_respects_ttl_retry_and_readonly(monkeypatch, tmp_path):
     started = []
     monkeypatch.setattr(SRV, "_kfin_ok", lambda: True)

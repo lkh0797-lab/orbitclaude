@@ -10413,7 +10413,9 @@ def _kis_tags(st):
 # 국면 · 변곡 · 기저율 계산에는 넣지 않는다. 증권사 시세 · 재무는 본인 용도 — 유료 배포물에 넣지 않는다.
 # 2026-11-11 16:00 KIS 가 손익 API(재무분석 7종)를 막는다 — Tech fin 은 그 뒤로 손익을 부르지 않고 받아 둔 분기(is_q.off)만 둔 채
 # 주가는 계속 받는다(종료 코드 0이라 30분 쉼에 걸리지 않음). 화면 출처 줄은 견준 범위 끝(is_to)과 종료(is_off)를 적는다.
-KFIN_V = 2                  # Tech kis_fin.V — v1 은 누적 기준이 바뀐 해의 가짜 분기 · 끊긴 주봉을 둘 수 있어 다시 받는다
+# 그 대신(2026-11-03 사용자: "키움 api 로 대체") Tech fin 이 키움 ka10001 한 장(kw)도 받는다 — 키움에는 분기 손익 API 가 없어
+# 직전 사업연도 연간 매출 · 영업이익 · 순이익뿐이라 kw_check 가 DART 같은 해 분기 값 넷의 합과 맞대 출처 줄 아래 한 줄에 적는다.
+KFIN_V = 2                 # Tech kis_fin.V — v1 은 누적 기준이 바뀐 해의 가짜 분기 · 끊긴 주봉을 둘 수 있어 다시 받는다
 KFIN = {"running": False, "code": None, "queue": {}, "tried": {}, "sup": (0.0, False)}   # queue = {code: 마지막으로 물은 때}
 KFIN_LOCK = threading.Lock()
 KFIN_TTL = 6 * 3600          # 파일이 이보다 묵으면 다시 받는다(두 번째부터는 손익 1회 + 주봉 최신 1쪽)
@@ -10539,9 +10541,86 @@ def kfin_check(pts, rows, tol=KFIN_TOL):
     return out, ncmp
 
 
+KW_MATCH = 0.005             # 키움 연간 대조에서 해를 고를 때 '맞는 칸'으로 세는 차이(0.5%) — 표시 기준은 KFIN_TOL(2%) · 1억 원 그대로
+
+
+def _kw_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def kw_check(pts, kw, tol=KFIN_TOL):
+    """키움 ka10001 한 장(Tech kis_fin 'kw' — 2026-11-03~, KIS 분기 손익 API 종료의 대신) vs DART 같은 해 분기 값 넷의 합.
+    키움 매출 · 영업이익 · 순이익은 직전 사업연도 연간(억원 반올림)이고 몇 년 값인지 알려 주지 않는다 — 2026-11-03 표본 70곳 실측:
+    맞댈 수 있는 66곳 중 있는 칸 모두 0.5% 안 57(금융사 6 포함) · 2% 또는 1억 원 안 5 · 다름 4(SK · 한미사이언스 영업이익,
+    현대비앤지스틸 · 아이쓰리시스템 순이익). 받은 날로 맞댈 해를 정한다: 5월~ 은 지난해뿐(사업보고서 마감 3월 말 뒤), 1~4월은
+    지난해가 기본이고 그 전해는 키움이 아직 그해 값일 때(0.5% 안 맞는 칸 둘 이상 · 지난해보다 잘 맞음)만. 지난해 분기 넷이 덜 찼거나
+    맞댈 칸이 없으면 그 전해로 넘어가지 않고 맞대지 않는다 — 넘어가면 키움(지난해 값)을 엉뚱한 해와 견줘 가짜 '다름'이 난다
+    (실측 삼성바이오로직스). DART 쪽 = 가속도 분기 점 넷의 합 — 4분기 점은 사업보고서 연간 − 3분기 누적이라, 해 중간에 앞 분기가
+    고쳐지지 않았으면 사업보고서 연간과 같다(고쳐졌으면 어긋날 수 있다). 결산월이 12월이 아니면 맞대지 않는다(분기 = 달력 분기라서).
+    반환: None(키움 한 장 · DART 점 없음) | {at, err, why}(맞대지 않음) | {at, err, year, m: {rev|op|ni: {dart, kw, pct, bad}}, ok}."""
+    if not isinstance(kw, dict) or not pts:          # DART 점이 아직 없음(가속도를 쌓는 중 · 재시작 직후) — 틀린 사유를 내지 않는다
+        return None
+    base = {"at": kw.get("at"), "err": kw.get("err") or ""}
+    if not any(_kw_num(kw.get(k)) for k in ("rev", "op", "ni")):
+        return {**base, "why": kw.get("err") or "키움 재무 값 없음"}
+    sm = str(kw.get("setl_mm") or "12").lstrip("0")
+    if sm != "12":
+        return {**base, "why": "결산월 %s월 — DART 분기 합과 맞대지 않음" % sm}
+    by = {}
+    for p in pts or []:
+        y, q, n = p.get("year"), p.get("q"), p.get("n")
+        if q not in (1, 2, 3, 4) and isinstance(n, int):     # q 칸이 없는 점 — n = 연도 × 4 + (분기 − 1)
+            y, q = n // 4, n % 4 + 1
+        if isinstance(y, int) and q in (1, 2, 3, 4):
+            by.setdefault(y, {})[q] = p
+    sums = {}
+    for y, qs in by.items():
+        if len(qs) == 4:
+            vals = {k: [qs[q].get(f) for q in (1, 2, 3, 4)] for k, f in (("rev", "매출액"), ("op", "영업이익"), ("ni", "당기순이익"))}
+            sums[y] = {k: (float(sum(vs)) if all(_kw_num(v) for v in vs) else None) for k, vs in vals.items()}
+    at = str(kw.get("at") or "")
+    try:
+        ty, tm = int(at[:4]), int(at[5:7])
+    except ValueError:
+        now = dt.datetime.now()
+        ty, tm = now.year, now.month
+    last = ty - 1                                     # 키움이 보일 해 — 받은 날의 지난해(1~4월은 그 전해일 수도)
+
+    def gap(k, y):
+        kv, dv = kw.get(k), sums[y][k]
+        return min(abs(kv - dv) / abs(dv), 10.0) if dv else (0.0 if kv == 0 else 10.0)
+
+    def score(y):
+        # (−[0.5% 안에서 맞는 칸 수], 차이 합) — 작을수록 잘 맞음. '가장 먼 칸'으로 견주면 영업이익만 크게 다른 회사(실측 SK −39.5% ·
+        # 한미사이언스 −58.9%, 매출 · 순이익은 0.0%)가 한 해 앞을 고른다. 맞는 회사는 억원 반올림까지 같아(57/66곳 0.5% 안) 0.5% 로 센다.
+        ks = [k for k in ("rev", "op", "ni") if _kw_num(kw.get(k)) and _kw_num(sums[y][k])]
+        if not ks:
+            return None
+        g = [gap(k, y) for k in ks]
+        return (-sum(1 for x in g if x <= KW_MATCH), sum(g))
+
+    if last in sums and score(last) is None:
+        return {**base, "why": "DART 와 맞댈 칸이 없음"}
+    y = last if last in sums else None
+    old = score(ty - 2) if tm < 5 and (ty - 2) in sums else None
+    if old is not None and -old[0] >= 2 and (y is None or old < score(y)):
+        y = ty - 2                                    # 1~4월 — 키움이 아직 그 전해 값(새 사업보고서 반영 전)
+    if y is None:
+        miss = [f"{last}Q{q}" for q in (1, 2, 3, 4) if q not in by.get(last, {})]
+        return {**base, "why": "DART 에 %d년 분기 넷이 다 있지 않음" % last + (" (%s 없음)" % " · ".join(miss) if miss else "")}
+    m = {}
+    for k in ("rev", "op", "ni"):
+        kv, dv = kw.get(k), sums[y][k]
+        if _kw_num(kv) and _kw_num(dv):
+            m[k] = {"dart": dv, "kw": kv, "pct": round((kv - dv) / abs(dv) * 100, 1) if dv else None,
+                    "bad": abs(kv - dv) > max(tol * abs(dv), 1e8)}
+    return {**base, "year": y, "m": m, "ok": not any(v["bad"] for v in m.values())}
+
+
 def kfin_view(code, pts):
-    """/api/druck/kis — {px:{t,c,at,mkt}|None, chk, ncmp, at, pending, why, is_from, is_to, is_off}. 파일이 없거나 묵었으면
-    뒤에서 받기를 띄운다. is_from~is_to = 증권사 분기 손익 범위(ym), is_off = 손익 API 가 닫혀 받아 둔 분기까지만(2026-11-11~)."""
+    """/api/druck/kis — {px:{t,c,at,mkt}|None, chk, ncmp, at, pending, why, is_from, is_to, is_off, kw}. 파일이 없거나 묵었으면
+    뒤에서 받기를 띄운다. is_from~is_to = 증권사 분기 손익 범위(ym), is_off = 손익 API 가 닫혀 받아 둔 분기까지만(2026-11-11~),
+    kw = 키움 연간 대조(kw_check — 그 대신 2026-11-03~)."""
     # 받기 상태를 먼저 보고 파일을 읽는다 — 거꾸로면 그 사이 끝난 받기의 새 파일을 놓치고 pending 없이 옛 값을 준다
     pending = _kfin_kick(code, stale=_kfin_read(code) is None)
     d = _kfin_read(code)
@@ -10562,7 +10641,7 @@ def kfin_view(code, pts):
     chk, ncmp = kfin_check(pts, isq.get("rows"))
     return {"px": px, "chk": chk, "ncmp": ncmp, "at": d.get("at"), "pending": pending,
             "why": why or (isq.get("why") or ""), "is_from": (rows[0] or {}).get("ym"), "is_to": (rows[-1] or {}).get("ym"),
-            "is_off": bool(isq.get("off"))}
+            "is_off": bool(isq.get("off")), "kw": kw_check(pts, d.get("kw"))}
 
 
 # 실적 발표 표시 · 주가 반응 + 업종 중앙값 — 가속도 '한눈에' 판(2026-10-20, 사용자가 고른 1 · 3번).
