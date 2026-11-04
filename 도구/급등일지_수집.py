@@ -601,8 +601,16 @@ def stage_build(date, out=OUT, tech_py=None, no_news=False, no_dart=False):
     if not raw:
         raise SystemExit("raw 없음 — %s" % date)
     errs, prev = list(raw.get("errors") or []), raw.get("prev_date") or date
-    hits = raw.get("hits") or []
     info_of = lambda c: (raw.get("info") or {}).get(c) or {}                     # noqa: E731
+    # 고르기 · 빼기를 build 에서 다시 건다 — 규칙이 바뀌어도(2026-11-04 스팩 제외) 저장된 단면으로 그날 기록을 다시 만들 수 있게
+    excluded, hits = list(raw.get("excluded") or []), []
+    for c in raw.get("hits") or []:
+        d0 = G.day_row((raw.get("daily") or {}).get(c), date)
+        ok, bad = G.picked(d0, dict(info_of(c), code=c))
+        if ok:
+            hits.append(c)
+        elif bad and d0 and not any(x.get("code") == c for x in excluded):
+            excluded.append({"code": c, "name": info_of(c).get("name"), "why": bad, "hi_chg": d0["hi_chg"], "chg": d0["chg"], "tv": d0["tv"]})
     dart, dart_got = {}, {}
     if hits and not no_dart:
         import 설정
@@ -671,8 +679,8 @@ def stage_build(date, out=OUT, tech_py=None, no_news=False, no_dart=False):
                      "price": "네이버 통합 시세(KRX+NXT)" if raw.get("source") == "naver" else "키움 통합 시세(KRX+NXT)",
                      "base": "기준가 = 종가 ÷ (1 + 등락률)"},
            "market": mk, "counts": {"cands": len(raw.get("cands") or []), "stocks": len(raw.get("daily") or {}), "hits": len(items),
-                                    "excluded": len(raw.get("excluded") or [])},
-           "headline": G.headline(date, items, raw.get("excluded") or []), "excluded": raw.get("excluded") or [],
+                                    "excluded": len(excluded)},
+           "headline": G.headline(date, items, excluded), "excluded": excluded,
            "items": items, "errors": errs}
     write_json(rec_path(date, out), rec)
     log("build %s — %d곳 · 공시 %d건 · 뉴스 %d건 · 오류 %d" % (date, len(items), sum(len(i["dart"]) for i in items),

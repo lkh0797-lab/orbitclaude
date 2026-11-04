@@ -53,6 +53,8 @@ def test_picked_thresholds_and_bad():
     assert G.picked(d, {"auditInfo": "투자주의환기종목"}) == (False, "투자주의환기종목")
     assert G.picked(d, {"orderWarning": "2"}) == (False, "정리매매")
     assert G.picked(d, {"auditInfo": "투자경고"}) == (True, "")           # 시장경보는 빼지 않는다
+    assert G.picked(d, {"name": "아이엠스팩1호"}) == (False, "스팩")          # 스팩은 뺀다(2026-11-04 사용자)
+    assert G.picked(d, {"name": "하나금융29호스팩"}) == (False, "스팩") and G.picked(d, {"companyClassName": "스팩"}) == (False, "스팩")
     lo = G.day_row(_daily(amt_mn="29000"), "20261104")
     assert G.picked(lo, {}) == (False, "")                                # 거래대금 300억 미만
     small = G.day_row(_daily(high_pric="+11900"), "20261104")
@@ -571,4 +573,18 @@ def test_merge_news_attaches_article_links_and_adds_naver_only():
     m = TOOL.merge_news(kis, nvr)
     assert m[0]["url"].endswith("/421/0009270270") and "url" not in m[1] and m[2]["title"] == "한화솔루션, 태양광 수주 기대" and len(m) == 3
     assert TOOL._norm_title("A &quot;B&quot; 급등...") == TOOL._norm_title('A "B" 급등')
+
+
+def test_build_refilters_spac_from_saved_raw(tmp_path):
+    out = str(tmp_path)
+    raw = _raw()
+    raw["hits"].append("0222E0")
+    raw["info"]["0222E0"] = {"code": "0222E0", "name": "아이엠스팩1호", "marketName": "코스닥", "regDay": "20261104", "auditInfo": "정상"}
+    raw["daily"]["0222E0"] = _daily(high_pric="+3685", close_pric="+1861", flu_rt="-6.95", amt_mn="184377", prev="x")
+    TOOL.write_json(TOOL.raw_path("20261104", out), raw)
+    rec = TOOL.stage_build("20261104", out, None, no_news=True, no_dart=True)
+    assert "0222E0" not in [it["code"] for it in rec["items"]]
+    ex = {x["code"]: x for x in rec["excluded"]}
+    assert ex["0222E0"]["why"] == "스팩" and ex["140410"]["why"] == "투자주의환기종목" and rec["counts"]["excluded"] == 2
+    assert "뺀 곳 2(부실 · 스팩)" in rec["headline"]
 

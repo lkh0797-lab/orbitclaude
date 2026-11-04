@@ -20,8 +20,9 @@ from __future__ import annotations
 import re
 import statistics
 
-VERSION = 3                   # 2: 신규 상장 · 테마 동반을 그 종목 뺀 다른 종목으로 · 뉴스는 까닭 꼬리표 먼저
+VERSION = 4                   # 2: 신규 상장 · 테마 동반을 그 종목 뺀 다른 종목으로 · 뉴스는 까닭 꼬리표 먼저
 #                               3: 수급 = 개인 순매도 · 거래소 공시 뉴스 제외 · 주말 뉴스 · 근거는 그 시간 뉴스 전부로(저장은 12건 + 고른 것)
+#                               4: 스팩 제외(build 가 raw 의 상태로 다시 거른다)
 HI_MIN = 20.0                 # 장중 고가 ÷ 기준가 − 1 (%) 이 이 이상
 TV_MIN = 300e8                # 거래대금(통합, 원) 이 이 이상
 HORIZONS = (1, 5, 20)         # 그 뒤 거래일
@@ -113,9 +114,18 @@ def is_company(info):
     return bool(market_of(info))
 
 
-def bad_reason(info):
-    """부실 제외 사유 — 관리종목 · 거래정지 · 정리매매 · 투자주의환기종목. 없으면 ''."""
+def is_spac(info):
+    """스팩(기업인수목적회사)인가 — 키움 companyClassName 또는 이름에 '스팩'(아이엠스팩1호 · 하나금융29호스팩 …)."""
     info = info or {}
+    return "스팩" in str(info.get("companyClassName") or "") or "스팩" in str(info.get("name") or "")
+
+
+def bad_reason(info):
+    """빼는 사유 — 부실(관리종목 · 거래정지 · 정리매매 · 투자주의환기종목)과 스팩(2026-11-04 사용자: "스팩1호 이딴거는 제외해라" —
+    사업이 없는 합병용 껍데기라 '왜 올랐나'를 볼 것이 없다). 없으면 ''."""
+    info = info or {}
+    if is_spac(info):
+        return "스팩"
     st = str(info.get("state") or "")
     for w in BAD_STATE:
         if w in st:
@@ -408,4 +418,4 @@ def headline(date, items, excluded):
     keep = sum(1 for r in items if group_of(r) == "지킴")
     return ("%s-%s 장중 +%d%% 넘게 오른 거래대금 %d억 원 이상 %d곳 — 종가까지 +%d%% 지킨 곳 %d · 밀린 곳 %d%s"
             % (date[4:6], date[6:8], HI_MIN, TV_MIN / 1e8, len(items), HOLD_MIN, keep, len(items) - keep,
-               (" · 부실 제외 %d" % len(excluded)) if excluded else ""))
+               (" · 뺀 곳 %d(부실 · 스팩)" % len(excluded)) if excluded else ""))
