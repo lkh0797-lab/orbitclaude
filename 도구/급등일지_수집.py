@@ -1,0 +1,762 @@
+"""급등 일지 수집 — 키움 REST(통합 시세) · DART 공시 · 한투 뉴스 제목 → 개인/급등일지/YYYY/YYYYMMDD.json (조회 전용, EXHIBIT 12).
+
+    <kwcli 파이썬> 도구/급등일지_수집.py [--date YYYYMMDD] [--stage all|raw|build|after|index] [--tech-py PATH] [--no-news] [--no-dart]
+
+- raw   : 키움 종목 목록(상태) · 거래대금 순위(300억 원까지) · 그 종목들의 일별주가(고가 · 수급) · 선정 종목의 테마 · 기본정보 · 지수
+          → raw/YYYYMMDD.json. 순위 API 는 '오늘' 단면만 준다 — 오늘(KST) 날짜만 된다. NXT 애프터마켓(20:00)이 끝나야 통합 고가 ·
+          거래대금이 정해져 서버는 20:20 에 부른다.
+- build : raw + DART 공시(전날 · 그날) + 한투 뉴스 제목(Tech news, 전날 15:30 ~ 그날 · 그 사이 주말) → YYYY/YYYYMMDD.json (근거 · 주된 근거).
+          이미 있는 기록의 '그 뒤'는 지킨다.
+- after : 최근 기록(45일)의 그 뒤 1 · 5 · 20 거래일 수익률(키움 일봉 수정주가)과 시장 대비(업종 일봉 001 · 101 — 15:45 전엔 오늘 봉 뺌),
+          그 뒤 닷새 공시(닷새가 다 지난 뒤 한 번).
+- index : 모든 날 요약 + 쌓인 통계 → index.json.
+규칙 · 문턱 · 분류는 급등일지.py(순수). 실행 파이썬은 kwcli 도구 venv(키움 라이브러리 kiwoom — 서버가 고른다).
+키움 키 · 토큰은 kiwoom 라이브러리(kiwoomcli setup 계좌), DART 키는 설정.py(.env) — 출력 · 로그 · 파일에 남기지 않는다.
+뉴스 제목은 언론사 저작물이라 개인/ 아래(깃 제외)에만 둔다.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import glob
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, BASE)
+
+_u, _dom = os.environ.get("USERNAME", ""), os.environ.get("USERDOMAIN") or os.environ.get("COMPUTERNAME") or ""
+if _u and _dom and "\\" not in _u:
+    # kwcli 는 설정 폴더를 icacls /grant:r %USERNAME%:F 로 잠근다 — 사용자 이름 = 컴퓨터 이름인 PC 에서는 컴퓨터 계정으로 풀려
+    # 사용자가 잠긴다(2026-11-03 실측). 키움 라이브러리를 부르기 전에 '도메인\사용자'로
+    os.environ["USERNAME"] = "%s\\%s" % (_dom, _u)
+
+
+def _load(name):
+    sp = importlib.util.spec_from_file_location(name, os.path.join(BASE, name + ".py"))
+    m = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(m)
+    return m
+
+
+G = _load("급등일지")
+OUT = os.path.join(BASE, "개인", "급등일지")
+TECH_DIR = os.environ.get("CHART_SCREENER_DIR") or os.path.normpath(os.path.join(BASE, "..", "..", "Tech"))
+DART = "https://opendart.fss.or.kr/api/list.json"
+KST = dt.timezone(dt.timedelta(hours=9))
+AFTER_DAYS = 45
+
+
+def now():
+    return dt.datetime.now(KST)
+
+
+def log(*a):
+    print(" ".join(str(x) for x in a), flush=True)
+
+
+def write_json(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), suffix=".tmp")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(obj, fh, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
+def read_json(path):
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
+
+def rec_path(date, out=OUT):
+    return os.path.join(out, date[:4], date + ".json")
+
+
+def raw_path(date, out=OUT):
+    return os.path.join(out, "raw", date + ".json")
+
+
+def closed_path(date, out=OUT):
+    """거래일이 아닌 평일(휴장) 표시 — 서버가 그날 저녁 다시 띄우지 않게."""
+    return os.path.join(out, "closed", date + ".json")
+
+
+class KW:
+    """키움 REST — 공식 예제와 같은 get_client().fetch_page(api_id, path, body, cont_yn, next_key). 호출 사이 delay 초,
+    호출 한도(1700 · 1701 · 1702)면 쉬었다가 세 번까지 다시."""
+
+    def __init__(self, delay=0.25, client=None):
+        import requests
+        from kiwoom import KiwoomError, get_client
+        self.c = client or get_client()
+        self.err, self.net, self.delay, self.last, self.calls = KiwoomError, requests.RequestException, delay, 0.0, 0
+
+    def page(self, api_id, path, body, ck=None, nk=None):
+        """한 쪽. 호출 한도(1700 · 1701 · 1702)와 연결 · 시간 초과(키움 라이브러리가 감싸지 않는 requests 예외)는 세 번까지 다시."""
+        for attempt in range(4):
+            w = self.delay - (time.monotonic() - self.last)
+            if w > 0:
+                time.sleep(w)
+            try:
+                r = self.c.fetch_page(api_id=api_id, path=path, body=body, cont_yn=ck, next_key=nk)
+                self.last, self.calls = time.monotonic(), self.calls + 1
+                return r
+            except self.err as e:
+                self.last = time.monotonic()
+                if re.search(r"170[012]", str(e)) and attempt < 3:
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                raise
+            except self.net:
+                self.last = time.monotonic()
+                if attempt < 3:
+                    time.sleep(2.0 * (attempt + 1))
+                    continue
+                raise
+
+    def pages(self, api_id, path, body, key, max_pages=10, stop=None):
+        out, ck, nk = [], None, None
+        for _ in range(max_pages):
+            r = self.page(api_id, path, body, ck, nk)
+            rows = r.body.get(key) or []
+            out += [x for x in rows if isinstance(x, dict)]
+            if stop and stop(rows):
+                break
+            ck, nk = r.continuation.cont_yn, r.continuation.next_key
+            if ck != "Y":
+                break
+        return out
+
+
+def top_themes(th, k=3):
+    """그날 많이 오른 테마 k 개(구성 종목을 받을 것) — 등락률 0.00 은 0 이다(없는 값만 맨 뒤)."""
+    fr = lambda t: G.num(t.get("flu_rt"))                                             # noqa: E731
+    return sorted(th or [], key=lambda t: -(fr(t) if fr(t) is not None else -999))[:k]
+
+
+INFO_KEYS = ("code", "name", "state", "auditInfo", "orderWarning", "marketName", "upName", "upSizeName", "companyClassName", "listCount", "regDay")
+BASIC_KEYS = ("mac", "per", "pbr", "roe", "eps", "bps", "sale_amt", "bus_pro", "cup_nga", "setl_mm", "250hgst", "250lwst", "dstr_rt", "flo_stk")
+
+
+def stage_raw(kw, date, out=OUT):
+    if date != now().strftime("%Y%m%d"):
+        raise SystemExit("순위 API 는 오늘 단면만 준다 — %s 는 만들 수 없다(오늘 %s)" % (date, now().strftime("%Y%m%d")))
+    r = kw.page("ka10086", "/api/dostk/mrkcond", {"stk_cd": "005930_AL", "qry_dt": date, "indc_tp": "1"})
+    probe = r.body.get("daly_stkpc") or []
+    if not probe or str(probe[0].get("date")) != date:
+        last = probe[0].get("date") if probe else None
+        log("거래일 아님 — %s (삼성전자 마지막 일별 %s)" % (date, last))
+        if (probe and (now().hour, now().minute) >= (16, 0)  # 장이 끝난 뒤 응답은 왔는데 그날 행이 없다 = 휴장(응답이 비거나 이른 시각이면 다음에 다시)
+                and re.fullmatch(r"\d{8}", str(last or "")) and str(last) < date):
+            write_json(closed_path(date, out), {"date": date, "at": now().isoformat(timespec="seconds"), "last": last})
+        return None
+    prev_date = next((str(x.get("date")) for x in probe if str(x.get("date")) < date), None)
+    master = {}
+    for mk in ("0", "10"):                                   # 코스피 · 코스닥 목록(ETF · ETN 이 섞여 와서 is_company 로 거른다)
+        for x in kw.pages("ka10099", "/api/dostk/stkinfo", {"mrkt_tp": mk}, "list", max_pages=20):
+            if x.get("code"):
+                master[str(x["code"])] = {k: x.get(k) for k in INFO_KEYS}
+    if not master:
+        raise SystemExit("키움 종목 목록(ka10099)이 비었다 — 오늘 단면을 다시 받아야 한다")
+    tv_of = lambda x: (G.num(x.get("trde_prica")) or 0) * 1e6
+    ranks = kw.pages("ka10032", "/api/dostk/rkinfo", {"mrkt_tp": "000", "mang_stk_incls": "1", "stex_tp": "3"}, "trde_prica_upper",
+                     max_pages=30, stop=lambda rows: bool(rows) and tv_of(rows[-1]) < G.TV_MIN)
+    cands, seen = [], set()
+    for x in ranks:
+        code = str(x.get("stk_cd") or "").split("_")[0]
+        if code in seen or tv_of(x) < G.TV_MIN:
+            continue
+        seen.add(code)
+        cands.append({"code": code, "name": x.get("stk_nm"), "tv": tv_of(x), "flu_rt": G.num(x.get("flu_rt")),
+                      "stock": G.is_company(master.get(code))})           # ETF · ETN 은 키움 코스피 목록에도 섞여 와서 시장 이름으로 거른다
+    if not cands or not any(c["stock"] for c in cands):      # 거래일이면 큰 회사는 늘 300억을 넘는다 — 비면 응답이 잘못된 것
+        raise SystemExit("거래대금 순위(ka10032)가 비었거나 회사 주식이 없다(%d곳) — 오늘 단면을 다시 받아야 한다" % len(cands))
+    daily, hits, excluded, errs, run = {}, [], [], [], [0]
+
+    def safe(what, fn):
+        """한 종목 조회가 실패해도 그날을 멈추지 않는다 — 사유를 모으고, 연달아 5번이면(인증 · 점검) 멈춘다."""
+        try:
+            v = fn()
+            run[0] = 0
+            return v
+        except Exception as e:
+            errs.append("%s: %s" % (what, str(e)[:120]))
+            run[0] += 1
+            if run[0] >= 5:
+                raise SystemExit("키움 조회가 연달아 실패 — " + errs[-1])
+            return None
+
+    for c in cands:
+        if not c["stock"]:
+            continue
+        rr = safe("일별주가 " + c["code"], lambda: kw.page("ka10086", "/api/dostk/mrkcond",
+                                                         {"stk_cd": c["code"] + "_AL", "qry_dt": date, "indc_tp": "1"}))
+        if rr is None:
+            continue
+        daily[c["code"]] = (rr.body.get("daly_stkpc") or [])[:3]
+        d = G.day_row(daily[c["code"]], date)
+        ok, bad = G.picked(d, master.get(c["code"]))
+        if ok:
+            hits.append(c["code"])
+        elif bad:
+            excluded.append({"code": c["code"], "name": c["name"], "why": bad, "hi_chg": d["hi_chg"], "chg": d["chg"], "tv": d["tv"]})
+    themes, members, basic = {}, {}, {}
+    for code in hits:
+        th = safe("테마 " + code, lambda: kw.pages("ka90001", "/api/dostk/thme", {"qry_tp": "2", "stk_cd": code, "date_tp": "1",
+                                                                              "flu_pl_amt_tp": "3", "stex_tp": "3"}, "thema_grp", max_pages=2)) or []
+        themes[code] = th
+        for t in top_themes(th):
+            cd = t.get("thema_grp_cd")
+            if cd and cd not in members:
+                members[cd] = safe("테마 종목 " + cd, lambda: kw.pages("ka90002", "/api/dostk/thme", {"date_tp": "1", "thema_grp_cd": cd,
+                                                                                                 "stex_tp": "3"}, "thema_comp_stk", max_pages=3)) or []
+        b = safe("기본정보 " + code, lambda: kw.page("ka10001", "/api/dostk/stkinfo", {"stk_cd": code}).body) or {}
+        basic[code] = {k: b.get(k) for k in BASIC_KEYS}
+    market = {}
+    for nm, mk, cd in (("코스피", "0", "001"), ("코스닥", "1", "101")):
+        b = safe("업종 " + cd, lambda: kw.page("ka20001", "/api/dostk/sect", {"mrkt_tp": mk, "inds_cd": cd}).body)
+        if b:
+            market[nm] = {k: b.get(k) for k in ("cur_prc", "flu_rt", "rising", "fall", "upl", "lst", "stdns", "trde_prica")}
+    raw = {"v": G.VERSION, "date": date, "prev_date": prev_date, "at": now().isoformat(timespec="seconds"), "calls": kw.calls,
+           "n_master": len(master), "cands": cands, "daily": daily, "hits": hits, "excluded": excluded,
+           "info": {c: master[c] for c in list(daily)}, "names": sorted({str(v.get("name") or "") for v in master.values() if v.get("name")}),
+           "themes": themes, "members": members, "basic": basic, "market": market,
+           "errors": errs}
+    write_json(raw_path(date, out), raw)
+    log("raw %s — 거래대금 300억↑ %d곳(주식 %d) · 선정 %d · 부실 제외 %d · 키움 %d번" %
+        (date, len(cands), len(daily), len(hits), len(excluded), kw.calls))
+    return raw
+
+
+# ---------------------------------------------------------------- 네이버 길 — 키움 없이 같은 날 단면(2026-11-04 사용자: "키움꺼에 의존하지 않고 만들 수도 있나")
+# 네이버 모바일 증권도 통합(KRX+NXT) 시세다(같은 날 한화솔루션 고가 29,100 · 한진칼우 +30% · 이에스티 고가 20,700 이 키움과 같았다).
+# 전 종목 목록(marketValue: 거래대금 · 종류 · 거래정지) → 300억↑ 주식만 실시간 조회(polling: 고가 · 저가 · 시가 · 종가 · 전일비) →
+# 키움 일별 행 꼴로 바꿔 day_row · picked · build 를 그대로 쓴다. 네이버에 없는 것: 관리종목 · 투자주의환기 표시 · 투자자 수급 금액 ·
+# 키움 테마 — 부실 상태는 가장 최근 키움 단면(raw)의 상태 칸을 빌리고, 없으면 '부실 확인 못 함'을 오류 칸에 남긴다.
+NV_LIST = "https://m.stock.naver.com/api/stocks/marketValue/%s?page=%d&pageSize=100"
+NV_POLL = "https://polling.finance.naver.com/api/realtime/domestic/stock/%s"
+NV_BASIC = "https://m.stock.naver.com/api/stock/%s/basic"
+NV_INDEX = "https://m.stock.naver.com/api/index/%s/basic"
+NV_DAY = "https://fchart.stock.naver.com/sise.nhn?symbol=%s&timeframe=day&count=%d&requestType=0"
+NV_MARKET = {"KOSPI": "거래소", "KOSDAQ": "코스닥"}          # 키움 marketName 꼴로(G.market_of 가 그대로 읽게)
+
+
+class NV:
+    """네이버 — 요청 사이 delay 초, 실패하면 두 번까지 다시. 키나 계정이 필요 없다."""
+
+    def __init__(self, delay=0.15, opener=None):
+        import urllib.request
+        self.req, self.delay, self.last, self.calls = urllib.request, delay, 0.0, 0
+        self.open = opener or (lambda url: self.req.urlopen(self.req.Request(url, headers={"User-Agent": "Mozilla/5.0",
+                                                                                         "Referer": "https://m.stock.naver.com/"}), timeout=15).read())
+
+    def raw(self, url):
+        for attempt in range(3):
+            w = self.delay - (time.monotonic() - self.last)
+            if w > 0:
+                time.sleep(w)
+            try:
+                b = self.open(url)
+                self.last, self.calls = time.monotonic(), self.calls + 1
+                return b
+            except Exception:
+                self.last = time.monotonic()
+                if attempt == 2:
+                    raise
+                time.sleep(1.0 * (attempt + 1))
+
+    def json(self, url):
+        return json.loads(self.raw(url).decode("utf-8"))
+
+
+def _nv_num(x):
+    try:
+        return float(str(x).replace(",", ""))
+    except (TypeError, ValueError):
+        return None
+
+
+def last_kiwoom_info(out=OUT, upto=None):
+    """가장 최근 키움 단면(raw, source 가 naver 가 아닌 것)의 종목 상태 — 네이버에 없는 관리 · 환기 · 경고 칸을 빌린다. (날짜, {code: info})."""
+    for f in sorted(glob.glob(os.path.join(out, "raw", "2*.json")), reverse=True):
+        d = os.path.basename(f)[:8]
+        if upto and d > upto:
+            continue
+        r = read_json(f) or {}
+        if r.get("source", "kiwoom") != "naver" and r.get("info"):
+            return d, r["info"]
+    return None, {}
+
+
+def nv_day_rows(nv, code, date, n=3):
+    """네이버 일봉(fchart) — [(YYYYMMDD, 시, 고, 저, 종, 거래량)] 오래된 것 먼저."""
+    txt = nv.raw(NV_DAY % (code, n)).decode("euc-kr", "replace")
+    out = []
+    for m in re.finditer(r'<item data="([^"]+)"', txt):
+        p = m.group(1).split("|")
+        if len(p) >= 6 and re.fullmatch(r"\d{8}", p[0]):
+            out.append((p[0],) + tuple(_nv_num(x) for x in p[1:6]))
+    return out
+
+
+def stage_raw_naver(nv, date, out=OUT, status_from=None):
+    """네이버로 그날 단면 → raw/YYYYMMDD.json(source 'naver'). 키움 raw 와 같은 꼴이라 build 를 그대로 쓴다."""
+    if date != now().strftime("%Y%m%d"):
+        raise SystemExit("네이버 목록도 오늘 단면만 준다 — %s 는 만들 수 없다(오늘 %s)" % (date, now().strftime("%Y%m%d")))
+    errs = []
+    old = read_json(raw_path(date, out)) or {}
+    if old.get("source", "kiwoom") != "naver" and str(old.get("at") or "")[11:16] >= "20:10":
+        raise SystemExit("키움 확정 단면이 이미 있다(%s) — 네이버로 덮지 않는다" % old.get("at"))
+    idx = {nm: nv.json(NV_INDEX % nm) for nm in ("KOSPI", "KOSDAQ")}
+    if str((idx["KOSPI"] or {}).get("localTradedAt") or "")[:10].replace("-", "") != date:
+        log("거래일 아님(네이버 KOSPI 마지막 %s)" % (idx["KOSPI"] or {}).get("localTradedAt"))
+        return None
+    bars = nv_day_rows(nv, "005930", date, 5)
+    prev_date = next((b[0] for b in reversed(bars) if b[0] < date), None)
+    rows = []
+    for mk in ("KOSPI", "KOSDAQ"):
+        page = 1
+        while page <= 40:
+            js = nv.json(NV_LIST % (mk, page))
+            st = js.get("stocks") or []
+            for s in st:
+                rows.append((mk, s))
+            if not st or page * 100 >= int(js.get("totalCount") or 0):
+                break
+            page += 1
+    if not rows:
+        raise SystemExit("네이버 종목 목록이 비었다 — 다시 받아야 한다")
+    if status_from:
+        sdate, kinfo = os.path.basename(status_from)[:8], (read_json(status_from) or {}).get("info") or {}
+    else:
+        sdate, kinfo = last_kiwoom_info(out, date)
+    if kinfo:
+        errs.append("부실 상태(관리 · 환기 · 경고)는 키움 %s 단면 것 — 네이버엔 그 표시가 없다" % sdate)
+    else:
+        errs.append("부실 상태 확인 못 함 — 네이버엔 관리 · 환기 표시가 없고 빌릴 키움 단면도 없다(키움 기록 때 다시 거른다)")
+    master, cands, names = {}, [], set()
+    stocks = [(mk, s) for mk, s in rows if s.get("stockEndType") == "stock"]
+    for mk, s in rows:
+        code, nm = str(s.get("itemCode") or ""), str(s.get("stockName") or "")
+        if not code:
+            continue
+        names.add(nm)
+        k = kinfo.get(code) or {}
+        stop = ((s.get("tradeStopType") or {}).get("name") or "TRADING") != "TRADING"
+        master[code] = {"code": code, "name": nm, "marketName": NV_MARKET[mk] if s.get("stockEndType") == "stock" else "ETF",
+                        "state": "거래정지" if stop else str(k.get("state") or ""), "auditInfo": k.get("auditInfo"), "orderWarning": k.get("orderWarning"),
+                        "upName": k.get("upName"), "upSizeName": k.get("upSizeName"), "companyClassName": k.get("companyClassName"),
+                        "regDay": k.get("regDay"), "status_from": sdate if k else None}
+        tv = _nv_num(s.get("accumulatedTradingValueRaw")) or 0
+        if tv >= G.TV_MIN:
+            cands.append({"code": code, "name": nm, "tv": tv, "flu_rt": _nv_num(s.get("fluctuationsRatio")), "stock": s.get("stockEndType") == "stock",
+                          "mcap": _nv_num(s.get("marketValueRaw"))})
+    cands.sort(key=lambda c: -c["tv"])
+    if not any(c["stock"] for c in cands):
+        raise SystemExit("네이버 목록에 거래대금 300억↑ 주식이 없다(%d곳) — 응답이 잘못된 것" % len(cands))
+    daily, hits, excluded = {}, [], []
+    codes = [c["code"] for c in cands if c["stock"]]
+    for i in range(0, len(codes), 20):
+        try:
+            js = nv.json(NV_POLL % ",".join(codes[i:i + 20]))
+        except Exception as e:
+            errs.append("네이버 실시간 %d~: %s" % (i, type(e).__name__))
+            continue
+        for d in js.get("datas") or []:
+            code = str(d.get("itemCode") or "")
+            c, h, lo, o = (_nv_num(d.get(k)) for k in ("closePriceRaw", "highPriceRaw", "lowPriceRaw", "openPriceRaw"))
+            ch, fr, tv = _nv_num(d.get("compareToPreviousClosePriceRaw")), _nv_num(d.get("fluctuationsRatioRaw")), _nv_num(d.get("accumulatedTradingValueRaw"))
+            if not code or not c or fr is None or ch is None:
+                continue
+            daily[code] = [{"date": date, "open_pric": "%d" % (o or 0), "high_pric": "%d" % (h or 0), "low_pric": "%d" % (lo or 0), "close_pric": "%d" % c,
+                            "flu_rt": "%+.2f" % fr, "pred_rt": "%+d" % ch, "amt_mn": "%.0f" % ((tv or 0) / 1e6)}]
+    basic = {}
+    for code in codes:
+        dd = G.day_row(daily.get(code), date)
+        ok, bad = G.picked(dd, master.get(code))
+        if ok:
+            hits.append(code)
+        elif bad:
+            excluded.append({"code": code, "name": master[code]["name"], "why": bad, "hi_chg": dd["hi_chg"], "chg": dd["chg"], "tv": dd["tv"]})
+    for code in hits:
+        try:
+            b = nv.json(NV_BASIC % code)
+            if b.get("newlyListed") is True or (b.get("newlyListed") not in (False, None) and str(b.get("newlyListed")).lower() == "true"):
+                master[code]["regDay"] = date
+            elif not master[code].get("regDay"):
+                hist = nv_day_rows(nv, code, date, 3)               # 일봉이 그날 하나뿐이면 새내기
+                if hist and hist[0][0] == date:
+                    master[code]["regDay"] = date
+        except Exception as e:
+            errs.append("네이버 기본 %s: %s" % (code, type(e).__name__))
+        mc = next((c.get("mcap") for c in cands if c["code"] == code), None)
+        basic[code] = {"mac": "%.0f" % (mc / 1e8) if mc else None}
+    up = sum(1 for _, s in stocks if (_nv_num(s.get("fluctuationsRatio")) or 0) > 0)
+    dn = sum(1 for _, s in stocks if (_nv_num(s.get("fluctuationsRatio")) or 0) < 0)
+    market = {}
+    for nm, mk in (("코스피", "KOSPI"), ("코스닥", "KOSDAQ")):
+        sub = [s for m2, s in stocks if m2 == mk]
+        market[nm] = {"flu_rt": (idx[mk] or {}).get("fluctuationsRatio"), "rising": str(sum(1 for s in sub if (_nv_num(s.get("fluctuationsRatio")) or 0) > 0)),
+                      "fall": str(sum(1 for s in sub if (_nv_num(s.get("fluctuationsRatio")) or 0) < 0))}
+    raw = {"v": G.VERSION, "source": "naver", "date": date, "prev_date": prev_date, "at": now().isoformat(timespec="seconds"), "calls": nv.calls,
+           "n_master": len(master), "cands": [{k: c[k] for k in ("code", "name", "tv", "flu_rt", "stock")} for c in cands], "daily": daily, "hits": hits,
+           "excluded": excluded, "info": {c: master[c] for c in daily}, "names": sorted(n for n in names if n), "themes": {}, "members": {},
+           "basic": basic, "market": market, "errors": errs}
+    write_json(raw_path(date, out), raw)
+    log("raw(네이버) %s — 거래대금 300억↑ %d곳(주식 %d) · 선정 %d · 부실 제외 %d · 네이버 %d번 · 오름 %d 내림 %d" %
+        (date, len(cands), len(daily), len(hits), len(excluded), nv.calls, up, dn))
+    return raw
+
+
+def corp_map():
+    """종목코드 → DART 고유번호(.cache/CORPCODE.xml — 수집기가 받아 둔 것)."""
+    p = os.path.join(BASE, ".cache", "CORPCODE.xml")
+    try:
+        text = open(p, "rb").read().decode("utf-8", "replace")
+    except OSError:
+        return {}
+    out = {}
+    for m in re.finditer(r"<list>(.*?)</list>", text, re.S):
+        s = re.search(r"<stock_code>(.*?)</stock_code>", m.group(1), re.S)
+        c = re.search(r"<corp_code>(.*?)</corp_code>", m.group(1), re.S)
+        if s and c and s.group(1).strip():
+            out[s.group(1).strip()] = c.group(1).strip()
+    return out
+
+
+def corp_of(cm, code):
+    """종목코드 → DART 고유번호. CORPCODE.xml 에는 보통주 코드만 있다 — 우선주(끝자리 ≠ 0)는 보통주(끝자리 0)로 찾는다."""
+    code = str(code or "")
+    return cm.get(code) or (cm.get(code[:-1] + "0") if code and code[-1] != "0" else None)
+
+
+def dart_list(corp, bgn, end, key, errs):
+    """그 기간 공시 목록 — 없으면 [](013), 받지 못하면 None(사유는 errs 에, 키가 든 주소는 남기지 않는다)."""
+    import requests
+    try:
+        r = requests.get(DART, params={"crtfc_key": key, "corp_code": corp, "bgn_de": bgn, "end_de": end, "page_count": 100}, timeout=30)
+        js = r.json()
+    except Exception as e:                                   # 키가 든 주소를 남기지 않는다 — 종류만
+        errs.append("DART %s: %s" % (corp, type(e).__name__))
+        return None
+    if js.get("status") == "013":
+        return []
+    if js.get("status") != "000":
+        errs.append("DART %s: %s" % (corp, js.get("status")))
+        return None
+    return [{"date": str(x.get("rcept_dt") or ""), "title": str(x.get("report_nm") or "").strip(), "rcept_no": x.get("rcept_no"),
+             "flr": x.get("flr_nm"), "kind": G.dart_kind(x.get("report_nm"))} for x in js.get("list") or []]
+
+
+def _clean(s):
+    """하위 프로세스 출력 한 줄을 오류 칸에 — 긴 토큰 꼴(키 · 토큰일 수 있는 것)은 지운다."""
+    return re.sub(r"[A-Za-z0-9+/=_\-]{24,}", "…", str(s or "")).strip()[:160]
+
+
+def tech_news(codes, tech_py, errs, days=5):
+    """한투 뉴스 제목 — Tech `news` 를 하위 프로세스로(조회 전용) → Tech/cache/kis/news/<code>.json 을 읽는다.
+    ({code: rows | None}, {code: 이번에 새로 받았나}). Tech 는 일부 종목만 실패해도 코드 0 으로 끝나서, 종목마다 캐시의 at 이
+    이번 실행 뒤인지로 가른다. 캐시가 없으면 None(받지 못함), 이번에 못 받았어도 받아 둔 캐시는 쓴다."""
+    if not codes or not tech_py or not os.path.exists(tech_py):
+        if codes:
+            errs.append("뉴스: Tech 파이썬 없음")
+        return {c: None for c in codes}, {c: False for c in codes}
+    start = now().replace(microsecond=0).isoformat()
+    try:
+        pr = subprocess.run([tech_py, "-m", "chart_screener", "news", "--codes", ",".join(codes), "--days", str(max(5, int(days))), "--pages", "3",
+                             "--budget", "240", "--per-sec", "1"], cwd=TECH_DIR, stdin=subprocess.DEVNULL, capture_output=True,
+                            timeout=330, env=dict(os.environ, PYTHONIOENCODING="utf-8"), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if pr.returncode != 0:
+            txt = (pr.stdout or b"").decode("utf-8", "replace") + "\n" + (pr.stderr or b"").decode("utf-8", "replace")
+            tail = [x for x in txt.splitlines() if x.strip()][-1:]
+            errs.append("뉴스: Tech news 코드 %s%s" % (pr.returncode, (" — " + _clean(tail[0])) if tail else ""))
+    except subprocess.TimeoutExpired:
+        errs.append("뉴스: Tech news 시간 초과(330초)")
+    except Exception as e:
+        errs.append("뉴스: %s" % type(e).__name__)
+    out, got = {}, {}
+    for c in codes:
+        d = read_json(os.path.join(TECH_DIR, "cache", "kis", "news", c + ".json"))
+        out[c] = (d.get("rows") or []) if isinstance(d, dict) else None
+        got[c] = isinstance(d, dict) and str(d.get("at") or "") >= start
+        if not got[c]:
+            errs.append("뉴스: %s 이번에 못 받음%s" % (c, "(받아 둔 제목만)" if out[c] else ""))
+    return out, got
+
+
+def theme_rows(raw, code):
+    out = []
+    for t in raw.get("themes", {}).get(code) or []:
+        cd = t.get("thema_grp_cd")
+        mem = [{"code": str(m.get("stk_cd") or "").split("_")[0], "name": m.get("stk_nm"), "flu_rt": G.num(m.get("flu_rt"))}
+               for m in raw.get("members", {}).get(cd) or []]
+        out.append({"cd": cd, "nm": t.get("thema_nm"), "flu_rt": G.num(t.get("flu_rt")), "rising": G.num(t.get("rising_stk_num")),
+                    "fall": G.num(t.get("fall_stk_num")), "n": G.num(t.get("stk_num")), "members": mem})
+    return sorted(out, key=lambda t: -(t["flu_rt"] if t["flu_rt"] is not None else -999))
+
+
+def news_rows(rows, date, prev, name, longer=(), pref=False):
+    """그 시간 뉴스 — 그날 · 전날(직전 거래일) 15:30 뒤 · 그 사이 주말 · 휴일(월요일 기록이면 토 · 일 기사도). 최신 먼저.
+    거래소 · 코스닥 공시 · 파생 시장조치(제공사 F · G · I)는 근거로 안 센다(disc — 급등 뒤 알림)."""
+    out = []
+    for n in rows or []:
+        dd, tt = str(n.get("d") or ""), str(n.get("t") or "")
+        if dd == date or prev < dd < date or (dd == prev and tt >= "153000"):
+            disc = G.is_disc(n)
+            out.append({"d": dd, "t": tt, "src": n.get("src"), "pc": n.get("pc"), "title": n.get("title"), "disc": disc,
+                        "ok": (not disc) and G.news_ok(n.get("title"), name, longer, pref), "tags": [] if disc else G.news_tags(n.get("title"))})
+    out.sort(key=lambda r: (r["d"], r["t"]), reverse=True)
+    return out
+
+
+NEWS_KEEP = 12                # 기록에 남기는 제목 수(근거로 고른 제목은 늘 남긴다)
+
+
+def stage_build(date, out=OUT, tech_py=None, no_news=False, no_dart=False):
+    raw = read_json(raw_path(date, out))
+    if not raw:
+        raise SystemExit("raw 없음 — %s" % date)
+    errs, prev = list(raw.get("errors") or []), raw.get("prev_date") or date
+    hits = raw.get("hits") or []
+    info_of = lambda c: (raw.get("info") or {}).get(c) or {}                     # noqa: E731
+    dart, dart_got = {}, {}
+    if hits and not no_dart:
+        import 설정
+        key, cm = 설정.dart_api_key(), corp_map()
+        if not key:
+            errs.append("DART 키 없음 — 공시를 받지 못함")
+        elif not cm:
+            errs.append("DART 고유번호 목록(.cache/CORPCODE.xml)이 비었다 — 공시를 받지 못함")
+        for c in hits if key and cm else []:
+            corp = corp_of(cm, c)
+            if not corp:
+                new = str(info_of(c).get("regDay") or "") == date
+                errs.append("DART 고유번호 없음 — %s %s%s" % (c, info_of(c).get("name") or "", "(새내기 — 목록이 아직 안 바뀐 것)" if new else ""))
+                continue
+            got = dart_list(corp, prev, date, key, errs)
+            if got is not None:
+                dart[c], dart_got[c] = got, True
+            time.sleep(0.15)
+    gap = (dt.datetime.strptime(date, "%Y%m%d") - dt.datetime.strptime(prev, "%Y%m%d")).days if prev < date else 1
+    news, news_got = ({}, {}) if no_news else tech_news(hits, tech_py, errs, days=gap + 3)     # 긴 연휴 뒤에도 전날 15:30 까지 닿게
+    names = raw.get("names") or [str(v.get("name") or "") for v in (raw.get("info") or {}).values()]
+    old = read_json(rec_path(date, out)) or {}
+    old_after = {it.get("code"): (it.get("after"), it.get("dart_after")) for it in old.get("items") or []}
+    items = []
+    for c in hits:
+        info = info_of(c)
+        d = G.day_row((raw.get("daily") or {}).get(c), date)
+        b = (raw.get("basic") or {}).get(c) or {}
+        th = theme_rows(raw, c)
+        pref = c[-1:] != "0"
+        nm = G.base_name(info.get("name"), pref)
+        longer = [n for n in names if nm and nm in n and n != nm and n != info.get("name")]      # SK ⊂ SK하이닉스
+        rows = news_rows(news.get(c), date, prev, info.get("name"), longer, pref)
+        listed = str(info.get("regDay") or "") == date
+        fresh = listed and (d or {}).get("prev") is None          # 앞선 시세가 있으면 이전 · 재상장(기준가가 공모가가 아니다)
+        item = {"code": c, "name": info.get("name"), "market": G.market_of(info), "sector": info.get("upName"), "size": info.get("upSizeName"),
+                "tags": G.tags_of(info) + (["이전·재상장"] if listed and not fresh else []), "new_listing": fresh, **(d or {}),
+                "mcap": (G.num(b.get("mac")) or 0) * 1e8 or None,
+                "fund": {"per": G.num(b.get("per")), "pbr": G.num(b.get("pbr")), "roe": G.num(b.get("roe")),
+                         "rev": (G.num(b.get("sale_amt")) * 1e8 if G.num(b.get("sale_amt")) is not None else None),
+                         "op": (G.num(b.get("bus_pro")) * 1e8 if G.num(b.get("bus_pro")) is not None else None),
+                         "ni": (G.num(b.get("cup_nga")) * 1e8 if G.num(b.get("cup_nga")) is not None else None),
+                         "hi250": G.price(b.get("250hgst")), "lo250": G.price(b.get("250lwst"))},
+                "themes": [{k: t[k] for k in ("cd", "nm", "flu_rt", "rising", "fall", "n")} for t in th[:4]],
+                "theme": G.theme_strength(th, c), "dart": dart.get(c) or [],
+                "dart_got": None if no_dart else dart_got.get(c, False),
+                "news": rows, "news_got": None if no_news else bool(news_got.get(c))}
+        item["why"], item["group"] = G.why(item), G.group_of(item)            # 근거는 그 시간 제목 전부로 고른다
+        keep = rows[:NEWS_KEEP]
+        pick = next((r for r in rows[NEWS_KEEP:] if str(r.get("title") or "").strip() == item["why"]["line"]), None)
+        item["news"], item["news_n"] = keep + ([pick] if pick else []), len(rows)
+        a, da = old_after.get(c, (None, None))
+        if a:
+            item["after"] = a
+        if da is not None:
+            item["dart_after"] = da
+        items.append(item)
+    items.sort(key=lambda r: -(r.get("hi_chg") or 0))
+    mk = {nm: {"flu_rt": G.num(m.get("flu_rt")), "rising": G.num(m.get("rising")), "fall": G.num(m.get("fall")),
+               "upl": G.num(m.get("upl")), "lst": G.num(m.get("lst"))} for nm, m in (raw.get("market") or {}).items()}
+    rec = {"v": G.VERSION, "date": date, "prev_date": prev, "made": now().isoformat(timespec="seconds"), "raw_at": raw.get("at"),
+           "source": raw.get("source", "kiwoom"),
+           "basis": {"hi_min": G.HI_MIN, "tv_min": G.TV_MIN, "hold_min": G.HOLD_MIN,
+                     "price": "네이버 통합 시세(KRX+NXT)" if raw.get("source") == "naver" else "키움 통합 시세(KRX+NXT)",
+                     "base": "기준가 = 종가 ÷ (1 + 등락률)"},
+           "market": mk, "counts": {"cands": len(raw.get("cands") or []), "stocks": len(raw.get("daily") or {}), "hits": len(items),
+                                    "excluded": len(raw.get("excluded") or [])},
+           "headline": G.headline(date, items, raw.get("excluded") or []), "excluded": raw.get("excluded") or [],
+           "items": items, "errors": errs}
+    write_json(rec_path(date, out), rec)
+    log("build %s — %d곳 · 공시 %d건 · 뉴스 %d건 · 오류 %d" % (date, len(items), sum(len(i["dart"]) for i in items),
+                                                       sum(i["news_n"] for i in items), len(errs)))
+    for e in errs[:8]:
+        log("  오류: " + e)
+    return rec
+
+
+def _bars(kw, code, today):
+    rows = kw.pages("ka10081", "/api/dostk/chart", {"stk_cd": code, "base_dt": today, "upd_stkpc_tp": "1"}, "stk_dt_pole_chart_qry", max_pages=1)
+    return [(str(r.get("dt")), G.price(r.get("cur_prc")), G.price(r.get("high_pric")), G.price(r.get("low_pric"))) for r in rows if r.get("dt")]
+
+
+AFTER_CUTOFF = (15, 45)       # 이 시각(KST) 전에는 오늘 일봉 · 지수 봉이 장중 값이다 — 그 뒤 칸을 장중 값으로 굳히지 않게 빼고 센다
+
+
+def _shift(date, days):
+    return (dt.datetime.strptime(date, "%Y%m%d") + dt.timedelta(days=days)).strftime("%Y%m%d")
+
+
+def stage_after(kw, today, out=OUT, no_dart=False, at=None):
+    """최근 기록(AFTER_DAYS)의 그 뒤 수익률 · 시장 대비 · 그 뒤 닷새 공시를 채운다(끝난 것은 건너뜀).
+    종목 하나 · 지수 하나가 실패해도 나머지는 채운다 — (갱신 건수, 오류 목록). at = 지금(KST, 시험용)."""
+    at = at or now()
+    lim = _shift(today, -AFTER_DAYS)
+    files = sorted(f for f in glob.glob(os.path.join(out, "2*", "*.json")) if lim <= os.path.basename(f)[:8] < today)
+    recs = [(f, read_json(f)) for f in files]
+    errs, n = [], 0
+    live = at.strftime("%Y%m%d") == today and (at.hour, at.minute) < AFTER_CUTOFF
+    need = {it["code"] for _, r in recs if r for it in r.get("items") or [] if not G.done(it)}
+    idx, bars = {}, {}
+    if need and kw is None:
+        errs.append("키움 연결 실패 — 그 뒤 수익률을 세지 못했다")
+    if need and kw is not None:
+        for nm, cd in (("코스피", "001"), ("코스닥", "101")):
+            try:
+                rows = kw.pages("ka20006", "/api/dostk/chart", {"inds_cd": cd, "base_dt": today}, "inds_dt_pole_qry", max_pages=1)
+                idx[nm] = {str(r.get("dt")): G.price(r.get("cur_prc")) for r in rows if r.get("dt") and not (live and str(r.get("dt")) == today)}
+            except Exception as e:
+                errs.append("업종 일봉 %s: %s" % (cd, _clean("%s %s" % (type(e).__name__, e))))
+        for c in sorted(need):
+            try:
+                bars[c] = [b for b in _bars(kw, c, today) if not (live and b[0] == today)]
+            except Exception as e:                           # 상장폐지 · 연결 끊김 — 그 종목만 건너뛴다
+                errs.append("일봉 %s: %s" % (c, _clean("%s %s" % (type(e).__name__, e))))
+    key, cm = None, {}
+    if not no_dart:
+        import 설정
+        key, cm = 설정.dart_api_key(), corp_map()
+    for f, r in recs:
+        if not r:
+            continue
+        ch = False
+        for it in r.get("items") or []:
+            c = it.get("code")
+            if not G.done(it) and c in bars and it.get("market") in idx:     # 지수를 못 받은 날은 건너뛴다(시장 대비 칸을 잃지 않게)
+                a = G.after(bars[c], r["date"], idx.get(it.get("market")) or None)
+                if a:
+                    a["upd"] = today
+                    it["after"], ch, n = a, True, n + 1
+            to = _shift(r["date"], 5)
+            corp = corp_of(cm, c) if key else None
+            if corp and "dart_after" not in it and today > to:      # 닷새가 다 지난 뒤 한 번 — 받지 못하면 다음에 다시
+                got = dart_list(corp, _shift(r["date"], 1), to, key, errs)
+                if got is not None:
+                    it["dart_after"] = [x for x in got if x.get("kind") != "noise"][:10]
+                    ch = True
+        if ch:
+            write_json(f, r)
+    if not need:
+        log("after — 채울 그 뒤 수익률 없음%s" % (" · 오류 %d" % len(errs) if errs else ""))
+    else:
+        log("after — %d종목 · %d건 갱신%s · 키움 %d번%s" % (len(bars), n, " · 오늘 봉 뺌(장중)" if live else "", kw.calls if kw else 0,
+                                                    (" · 오류 %d" % len(errs)) if errs else ""))
+    for e in errs[:8]:
+        log("  오류: " + e)
+    return n, errs
+
+
+ITEM_KEYS = ("code", "name", "market", "sector", "group", "chg", "hi_chg", "fade", "tv", "mcap", "tags", "new_listing")
+
+
+def stage_index(out=OUT, after_errs=None):
+    """모든 날 요약 + 쌓인 통계 → index.json. after_errs 가 None 이면(이번에 그 뒤를 안 셌으면) 지난 오류를 그대로 둔다."""
+    days, items = [], []
+    for f in sorted(glob.glob(os.path.join(out, "2*", "*.json"))):
+        r = read_json(f)
+        if not r or not r.get("date"):
+            continue
+        its = r.get("items") or []
+        days.append({"date": r["date"], "n": len(its), "keep": sum(1 for i in its if i.get("group") == "지킴"),
+                     "excluded": len(r.get("excluded") or []), "headline": r.get("headline"), "made": r.get("made"),
+                     "market": r.get("market"), "errors": len(r.get("errors") or [])})
+        for it in its:
+            row = {k: it.get(k) for k in ITEM_KEYS}
+            row.update(date=r["date"], why=it.get("why"), after=it.get("after"),
+                       theme={k: (it.get("theme") or {}).get(k) for k in ("nm", "flu_rt", "others", "strong")})
+            items.append(row)
+    old = read_json(os.path.join(out, "index.json")) or {}
+    ae = {"at": now().isoformat(timespec="seconds"), "errors": list(after_errs)[:20]} if after_errs is not None else old.get("after")
+    idx = {"v": G.VERSION, "made": now().isoformat(timespec="seconds"), "days": days[::-1], "items": items[::-1], "stats": G.stats(items),
+           "after": ae}
+    write_json(os.path.join(out, "index.json"), idx)
+    log("index — %d일 · %d건" % (len(days), len(items)))
+    return idx
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="급등 일지 수집(조회 전용)")
+    ap.add_argument("tag", nargs="*", help="서버가 붙이는 이름표(무시)")
+    ap.add_argument("--date", default="")
+    ap.add_argument("--stage", default="all", choices=("all", "raw", "build", "after", "index"))
+    ap.add_argument("--out", default=OUT)
+    ap.add_argument("--tech-py", default="")
+    ap.add_argument("--no-news", action="store_true")
+    ap.add_argument("--no-dart", action="store_true")
+    ap.add_argument("--source", default="kiwoom", choices=("kiwoom", "naver", "auto"),
+                    help="그날 단면 — kiwoom(기본) · naver(키움 없이) · auto(키움이 실패하면 네이버)")
+    ap.add_argument("--status-from", default="", help="네이버 길에서 부실 상태를 빌릴 키움 raw 파일(기본 = 가장 최근 키움 raw)")
+    a = ap.parse_args(argv)
+    today = now().strftime("%Y%m%d")
+    date = a.date or today
+    t0, fails, state = time.time(), [], {"raw": None, "after_errs": None}
+
+    def step(name, fn):
+        """한 단계가 실패해도 다음 단계(특히 index)는 돈다 — 실패는 모아 끝에 코드 1."""
+        try:
+            return fn()
+        except SystemExit as e:
+            fails.append("%s: %s" % (name, e))
+        except Exception as e:
+            fails.append("%s: %s" % (name, _clean("%s %s" % (type(e).__name__, e))))
+        log("실패 — " + fails[-1])
+        return None
+
+    kw = None
+    if a.stage in ("all", "raw", "after") and not (a.source == "naver" and a.stage != "after"):
+        kw = step("키움 연결", KW)
+    if a.stage in ("all", "raw"):
+        n0 = len(fails)
+        if a.source in ("kiwoom", "auto") and kw is not None:
+            state["raw"] = step("raw", lambda: stage_raw(kw, date, a.out))
+        kfail = fails[n0:] or (["키움 연결 실패"] if a.source == "auto" and kw is None else [])
+        if a.source == "naver" or (a.source == "auto" and state["raw"] is None and kfail and not os.path.exists(closed_path(date, a.out))):
+            res = step("raw(네이버)", lambda: stage_raw_naver(NV(), date, a.out, a.status_from or None))
+            if res is not None and kfail:                     # 키움이 실패했지만 네이버로 그날 단면을 남겼다 — 실패로 치지 않고 기록에 적는다
+                res.setdefault("errors", []).insert(0, "키움 단면 실패 — 네이버로 만들었다: " + "; ".join(kfail)[:200])
+                write_json(raw_path(date, a.out), res)
+                del fails[n0:n0 + len(kfail)]
+            state["raw"] = res
+    if a.stage == "build" or (a.stage == "all" and state["raw"] is not None):
+        step("build", lambda: stage_build(date, a.out, a.tech_py or None, a.no_news, a.no_dart))
+    if a.stage == "after" or (a.stage == "all" and a.source != "naver"):     # 그 뒤 수익률은 키움 일봉 — 네이버 길(키움 없이)에선 건너뛴다
+        res = step("after", lambda: stage_after(kw, today, a.out, a.no_dart))
+        state["after_errs"] = res[1] if res else None
+    if a.stage in ("all", "build", "after", "index"):
+        step("index", lambda: stage_index(a.out, state["after_errs"]))
+    log("끝 %.0f초%s" % (time.time() - t0, (" · 실패 %d" % len(fails)) if fails else ""))
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

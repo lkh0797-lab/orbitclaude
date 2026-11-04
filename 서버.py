@@ -14340,20 +14340,21 @@ def _qualdip_path(name):
     return os.path.join(QUALDIP_DIR, name)
 
 
-def _tool_run(state, lock, script, log, args):
-    """도구를 자식 프로세스로(BT_PY, 곧바로 실패하면 서버 파이썬). state 에 running · rc · py · secs · error. 이미 돌면 False."""
+def _tool_run(state, lock, script, log, args, pys=None):
+    """도구를 자식 프로세스로(BT_PY, 곧바로 실패하면 서버 파이썬 — pys 를 주면 그 실행기들을 차례로). state 에 running · rc · py · secs · error.
+    이미 돌면 False."""
     with lock:
         if state["running"]:
             return False
         state.update(running=args[1] if len(args) > 1 else "run", error=None)
-    os.makedirs(os.path.dirname(log), exist_ok=True)
     env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
-    t0, res = time.time(), {"py": None, "rc": None}
+    t0, res = time.time(), {"py": None, "rc": None, "error": "실행기를 하나도 띄우지 못했다"}
     try:
+        os.makedirs(os.path.dirname(log), exist_ok=True)           # 드라이브가 잠깐 빠져도 running 이 남지 않게 try 안에서(검토 2026-11-04)
         with open(log, "w", encoding="utf-8") as fh:
             fh.write("== %s %s\n" % (dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), " ".join(args)))
             fh.flush()
-            cmds = [_bt_cmd(), [sys.executable]]
+            cmds = pys or [_bt_cmd(), [sys.executable]]
             for i, cmd in enumerate(cmds):
                 try:
                     fh.write("실행: %s\n" % " ".join(cmd))
@@ -14373,6 +14374,8 @@ def _tool_run(state, lock, script, log, args):
                 except Exception as e:
                     res = {"py": " ".join(cmd), "rc": None, "error": _no_secret("%s: %s" % (type(e).__name__, e))}
                     break
+    except Exception as e:                                          # 로그 폴더 · 파일을 못 열었다 — 실패로 남긴다(전엔 rc · error 가 비어 성공처럼 보였다)
+        res = {"py": None, "rc": None, "error": _no_secret("%s: %s" % (type(e).__name__, e))}
     finally:
         state.update(running=None, at=dt.datetime.now().isoformat(timespec="seconds"), rc=res.get("rc"), py=res.get("py"),
                      secs=round(time.time() - t0), error=res.get("error"))
@@ -14571,6 +14574,154 @@ def swept_view():
         swept_kick("full" if _swept_age("bt.json") is None else "latest")
     return {"result": _ind_file("swept_result", _swept_path("result.json")), "bt": _ind_file("swept_bt", _swept_path("bt.json")),
             "run": dict(SWEPT), "files": {"result": mt("result.json"), "bt": mt("bt.json")}}
+
+
+# ---------------------------------------------------------------- 급등 일지 — 장중 +20% · 거래대금 300억 원 이상을 날마다 한 장씩, 왜 올랐나 근거와 함께 (2026-11-04, EXHIBIT 12)
+# 규칙 · 문턱 · 근거 분류는 급등일지.py(순수), 수집은 도구/급등일지_수집.py — 키움 REST 라이브러리(kiwoom)가 든 kwcli 도구 파이썬(KIWOOM_PY)으로 띄운다.
+# 키움 순위 API 는 '오늘' 단면만 줘서 지난날은 다시 못 만든다 — 평일 SURGE_AT(20:20 = NXT 애프터마켓 20:00 이 끝나 통합 고가 · 거래대금이
+# 정해진 뒤, 21:40 = 못 만들었을 때 다시)에 오늘 기록이 없으면 만든다. 기록은 개인/급등일지/(뉴스 제목 = 언론사 저작물이라 깃 제외).
+# 서버는 파일을 읽어 주고 띄우기만 한다(키움 키 · 토큰은 kiwoom 라이브러리, DART 키는 설정.py — 서버는 만지지 않는다).
+SURGE_DIR = os.environ.get("ORBIT_SURGE_DIR") or os.path.join(BASE, "개인", "급등일지")     # 시험 포트는 다른 폴더로
+SURGE = {"running": None, "mode": None, "at": None, "rc": None, "py": None, "secs": None, "error": None, "pending": None}
+SURGE_LOCK = threading.Lock()
+SURGE_AT = ((20, 20), (21, 40))
+SURGE_READY = (20, 10)         # 이 시각 전 기록은 '임시'(통합 고가 · 거래대금이 아직 움직인다) — 그날 다시 만든다
+SURGE_RETRY = 15 * 60          # 오늘 기록이 아직이면 이만큼 뒤 다시(실행기가 바빴거나 실패했을 때 — 빠진 날은 다시 못 만든다)
+SURGE_LAST = (23, 30)          # 오늘 자동 기록을 그만 두는 때
+
+
+def _surge_py():
+    return os.environ.get("KIWOOM_PY") or os.path.join(os.environ.get("APPDATA") or "", "uv", "tools", "kwcli", "Scripts", "python.exe")
+
+
+def _surge_rec(date):
+    return os.path.join(SURGE_DIR, date[:4], date + ".json")
+
+
+def _surge_final(date):
+    """그날 기록이 있고 SURGE_READY 뒤에 받은 raw 로 만든 것인가."""
+    try:
+        with open(_surge_rec(date), "r", encoding="utf-8") as fh:
+            r = json.load(fh)
+    except (OSError, ValueError):
+        return False
+    at = str(r.get("raw_at") or "")
+    return at[:10] == "%s-%s-%s" % (date[:4], date[4:6], date[6:8]) and at[11:16] >= "%02d:%02d" % SURGE_READY
+
+
+def _surge_closed(date):
+    """수집기가 그날을 휴장(거래일 아님)으로 적어 두었나 — closed/YYYYMMDD.json."""
+    return os.path.exists(os.path.join(SURGE_DIR, "closed", date + ".json"))
+
+
+def _surge_due(n=None):
+    """오늘 기록을 만들 때인가 — 평일 · SURGE_READY 뒤 · 휴장 표시 없음 · 오늘 기록이 없거나 임시."""
+    n = n or dt.datetime.now()
+    d = n.strftime("%Y%m%d")
+    return n.weekday() < 5 and (n.hour, n.minute) >= SURGE_READY and not _surge_closed(d) and not _surge_final(d)
+
+
+def _surge_next(n, due):
+    """다음에 깰 때 — 다음 SURGE_AT 칸, 오늘 기록이 아직이고 SURGE_LAST 전이면 SURGE_RETRY 뒤(둘 중 이른 것)."""
+    cands = [n.replace(hour=h, minute=m, second=0, microsecond=0) for h, m in SURGE_AT]
+    cands = [c if c > n else c + dt.timedelta(days=1) for c in cands]
+    nxt = min(cands)
+    if due and (n.hour, n.minute) < SURGE_LAST:
+        nxt = min(nxt, n + dt.timedelta(seconds=SURGE_RETRY))
+    return nxt
+
+
+def _surge_auto_left(n=None):
+    """오늘 저절로 한 번 더 해 볼 때가 남았나 — 평일이고 SURGE_LAST 전(그 전까지는 SURGE_RETRY 마다 다시 본다)."""
+    n = n or dt.datetime.now()
+    return n.weekday() < 5 and (n.hour, n.minute) < SURGE_LAST and not READONLY
+
+
+def _surge_run(mode="all"):
+    """mode 'all' = 오늘 raw(키움) → build(공시 · 뉴스) → after(그 뒤 수익률) → index(1~6분) · 'after' = 그 뒤만 · 'index' = 요약만.
+    실행기가 이미 돌면 False."""
+    py = _surge_py()
+    if not os.path.exists(py):
+        SURGE.update(error="키움 파이썬 없음 — %s (kwcli 설치 · 환경변수 KIWOOM_PY)" % py, at=dt.datetime.now().isoformat(timespec="seconds"), rc=None)
+        return False
+    if SURGE["running"]:
+        return False
+    SURGE["mode"] = mode
+    return _tool_run(SURGE, SURGE_LOCK, os.path.join(BASE, "도구", "급등일지_수집.py"), os.path.join(SURGE_DIR, "run.log"),
+                     ["surge", mode, "--stage", mode, "--source", "auto", "--out", SURGE_DIR, "--tech-py", TECH_PY], pys=[[py]])     # 키움이 실패하면 네이버로
+
+
+def _surge_kicked(mode):
+    try:
+        _surge_run(mode)
+    finally:
+        SURGE["pending"] = None
+
+
+def surge_kick(mode="all"):
+    """화면 단추 — 실행기를 띄우고 곧바로 '도는 중'으로 보이게 pending 을 단다(스레드가 running 을 달기 전에 화면이 읽어도)."""
+    if READONLY:
+        return False
+    with SURGE_LOCK:
+        if SURGE["running"] or SURGE.get("pending"):
+            return False
+        if mode == "all" and (dt.datetime.now().hour, dt.datetime.now().minute) < SURGE_READY:
+            mode = "after"         # 20:10 전에는 오늘 기록을 만들지 않는다 — 그 뒤 수익률 · 요약만
+        SURGE["pending"] = mode
+    threading.Thread(target=_surge_kicked, args=(mode,), daemon=True).start()
+    return True
+
+
+def _surge_auto_loop():
+    """뷰어를 켜고 3분 뒤 오늘 기록이 빠졌으면(평일 20:10 뒤) 한 번, 그 뒤 SURGE_AT 마다 — 아직 빠졌으면 SURGE_LAST 까지 SURGE_RETRY 마다 다시."""
+    time.sleep(180)
+    while True:
+        try:
+            if _surge_due():
+                _surge_run("all")
+        except Exception as e:
+            print("급등 일지 자동 기록: %s" % e, flush=True)
+        n = dt.datetime.now()
+        time.sleep(max(60, (_surge_next(n, _surge_due(n)) - n).total_seconds()))
+
+
+def _surge_log_tail(k=8):
+    try:
+        with open(os.path.join(SURGE_DIR, "run.log"), "r", encoding="utf-8", errors="replace") as fh:
+            lines = [x.rstrip() for x in fh.readlines() if x.strip()]
+    except OSError:
+        return []
+    fails = [x for x in lines if "실패" in x or "오류" in x][-4:]          # 실패한 단계 줄이 꼬리 밖으로 밀려도 보이게
+    tail = lines[-k:]
+    return [_no_secret(x)[:300] for x in (fails + [x for x in tail if x not in fails])][-k:]
+
+
+def surge_view(date="", lite=False):
+    """탭이 읽는 것 — index.json 요약(모든 날 · 쌓인 통계 — 행 전부는 보내지 않는다) · 고른 날 기록(없으면 마지막 날) ·
+    그날 종목들의 다른 날 기록(past) · 실행 상태 · 그날 기록이 확정인가 · 오늘 자동 기록이 남았나. lite = 실행 상태만(화면 폴링)."""
+    run = dict(SURGE)
+    if run.get("pending") and not run.get("running"):
+        run["running"] = run["pending"]                      # 단추를 누른 직후 — 스레드가 running 을 달기 전
+    failed = bool(run.get("at")) and ((run.get("rc") not in (None, 0)) or bool(run.get("error")))
+    if lite:
+        return {"lite": True, "run": run}
+    idx = _ind_file("surge_index", os.path.join(SURGE_DIR, "index.json"))
+    days = [d.get("date") for d in (idx or {}).get("days") or []]
+    if not (isinstance(date, str) and re.fullmatch(r"\d{8}", date) and date in days):
+        date = days[0] if days else ""
+    rec = _ind_file("surge_day_" + date, _surge_rec(date)) if date else None
+    codes = {it.get("code") for it in (rec or {}).get("items") or []}
+    past = {}
+    for r in (idx or {}).get("items") or []:
+        if r.get("code") in codes and r.get("date") != date:
+            past.setdefault(r["code"], []).append(r)
+    now_ = dt.datetime.now()
+    today = now_.strftime("%Y%m%d")
+    return {"index": {k: v for k, v in (idx or {}).items() if k != "items"} if idx else None, "date": date, "day": rec, "past": past,
+            "final": _surge_final(date) if date else None, "run": run, "py_ok": os.path.exists(_surge_py()), "readonly": READONLY,
+            "due": _surge_due(now_), "today_rec": os.path.exists(_surge_rec(today)), "auto_left": _surge_auto_left(now_),
+            "closed": _surge_closed(today), "ready": "%02d:%02d" % SURGE_READY, "at": ["%02d:%02d" % x for x in SURGE_AT],
+            "last": "%02d:%02d" % SURGE_LAST, "today": today, "log": _surge_log_tail() if failed else []}
 
 
 # ---------------------------------------------------------------- 신호판 — 흩어진 탭의 신호를 회사마다 한 줄로 (2026-10-20, docs/superpowers/specs/2026-10-20-beads-design.md)
@@ -16287,6 +16438,12 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(403, {"error": "이 PC 의 화면에서 온 요청만 받습니다"})
                     swept_kick(q["run"])
                 return self._send(200, swept_view())
+            if path == "/api/surge":            # 급등 일지 — ?date=YYYYMMDD 고른 날 · ?run=all|after|index 는 이 PC 의 이 화면에서만(같은 출처)
+                if q.get("run") in ("all", "after", "index"):
+                    if not self._same_origin_get():
+                        return self._send(403, {"error": "이 PC 의 화면에서 온 요청만 받습니다"})
+                    surge_kick(q["run"])
+                return self._send(200, surge_view(q.get("date", ""), lite=q.get("lite") == "1"))
             if path == "/api/toppick":          # 탑픽 — ?run=latest|full 은 이 PC 의 이 화면에서만(같은 출처)
                 if q.get("run") in ("latest", "full"):
                     if not self._same_origin_get():
@@ -16546,6 +16703,7 @@ def main():
         threading.Thread(target=_prebuild_auto_loop, daemon=True).start()
         threading.Thread(target=_fear_auto_loop, daemon=True).start()
         threading.Thread(target=_swept_auto_loop, daemon=True).start()
+        threading.Thread(target=_surge_auto_loop, daemon=True).start()
     # 예전 보컬 탭은 '차트 발굴'(Tech)로 바뀌어 매일 07:00 전 시장 일봉 · 깔때기 계산을 껐다(2026-10-09, 사용자 결정).
     # /api/vocal 은 그대로 살아 있다(부르면 그때 센다). 다시 켜려면 아래 줄을 되살린다.
     # if VOC is not None:

@@ -1503,6 +1503,51 @@ button.frFr{cursor:pointer}button.frFr:hover{background:rgba(255,255,255,.035)}
 .swYear.up b{color:var(--fr-up)}.swYear.dn b{color:var(--fr-dn)}.swYear i{display:block;font:500 9.5px var(--f-num);font-style:normal;color:var(--p-faint)}
 @container (max-width:980px){.swGrid{grid-template-columns:92px repeat(3,minmax(0,1fr))}.swYears{grid-template-columns:repeat(7,minmax(0,1fr))}}
 @container (max-width:700px){.swBarRow,.swAx{grid-template-columns:minmax(100px,140px) minmax(0,1fr) 60px}.swCell{padding:7px 6px;min-height:54px}.swCell b{font-size:var(--fs-4)}.swCell.pri::after{display:none}}
+/* ---------- 급등 일지 (EXHIBIT 12) — 덩달아 하락 판(.frplate · .swplate)의 토큰 · 표 · 칩을 그대로 쓰고, 근거 칩 · 근거판만 더한다. 근거 색: 상장 보라 · 공시 금 · 뉴스 하늘 · 테마 청록 · 수급 연두 · 미상 회색 ---------- */
+.sgplate{--sg-ipo:#c9a0ff;--sg-dart:#f0b54a;--sg-news:#7fb8d8;--sg-theme:#5fb8a8;--sg-flow:#9ec27a;--sg-none:#8a8f98}
+.sgDays{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:12px 0 4px}
+.sgDays .frChip:disabled{opacity:.35;cursor:default}
+.sgSel{background:rgba(255,255,255,.04);color:var(--p-ink);border:1px solid rgba(255,255,255,.14);border-radius:6px;padding:4px 6px;font:500 var(--fs-2) var(--f-num)}
+.sgTbl td.nm{text-align:left;font-family:var(--f-body);min-width:170px;white-space:normal}
+.sgTbl td.nm b{color:var(--p-hi);font-weight:600}
+.sgTbl td.nm small{color:var(--p-faint);font-size:var(--fs-2)}
+.sgTbl .sgGo{color:var(--p-dim);font-weight:400;text-decoration:none}
+.sgTags{margin-top:3px;display:flex;flex-wrap:wrap;gap:3px}
+.sgTag{display:inline-block;padding:0 6px;border-radius:999px;font:600 var(--fs-1) var(--f-body);border:1px solid rgba(255,255,255,.14);color:var(--p-dim)}
+.sgTag.warn{color:#e0a35a;border-color:rgba(224,163,90,.45)}.sgTag.past{color:var(--p-gold2);border-color:rgba(214,180,106,.4)}
+.sgTbl td.why{text-align:left;font-family:var(--f-body);white-space:normal;min-width:260px;max-width:440px;line-height:1.45}
+.sgMain{display:inline-block;padding:1px 8px;border-radius:999px;font:700 var(--fs-2) var(--f-body);border:1px solid currentColor}
+.sgMain.ipo{color:var(--sg-ipo)}.sgMain.dart{color:var(--sg-dart)}.sgMain.news{color:var(--sg-news)}.sgMain.theme{color:var(--sg-theme)}.sgMain.flow{color:var(--sg-flow)}.sgMain.none{color:var(--sg-none)}
+.sgLine{margin-top:3px;font-size:var(--fs-2);color:var(--p-dim)}
+.sgTbl td.tg{text-align:left;white-space:normal;min-width:84px}
+.sgChip{display:inline-block;margin:1px 4px 1px 0;padding:0 6px;border-radius:4px;background:rgba(255,255,255,.07);font:600 var(--fs-1) var(--f-body);color:var(--p-dim)}
+.sgRow{cursor:pointer}.sgRow:hover td{background:rgba(255,255,255,.025)}.sgRow.open td{background:rgba(240,181,74,.06)}
+.sgRow.keep td.nm b{color:var(--p-gold2)}
+.sgTbl td.dim{color:var(--p-faint)}
+.sgEvRow>td{padding:0!important;background:rgba(0,0,0,.2)}
+.sgBoard{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 20px;padding:12px 14px 14px;text-align:left;font-family:var(--f-body);white-space:normal}
+.sgBlk{min-width:0}
+.sgBlk h5{margin:0 0 6px;font:700 var(--fs-2) var(--f-body);color:var(--p-faint)}
+.sgBlk ul{list-style:none;margin:0;padding:0}
+.sgBlk li{padding:3px 0;border-top:1px solid rgba(255,255,255,.05);font-size:var(--fs-2);color:var(--p-dim);line-height:1.45}
+.sgBlk li:first-child{border-top:0}.sgBlk li.off{opacity:.45}
+.sgBlk li time{font:500 var(--fs-1) var(--f-num);color:var(--p-faint);margin-right:6px}
+.sgBlk li small{color:var(--p-faint)}
+.sgBlk li a{color:var(--p-hi);text-decoration:none}.sgBlk li a:hover{text-decoration:underline}
+.sgBlk li b.up{color:var(--fr-up)}
+.sgBlk p{margin:4px 0 0;font-size:var(--fs-2);color:var(--p-faint);line-height:1.45}
+.sgBlk.wide{grid-column:span 2}
+.sgKV{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:var(--fs-2)}
+.sgKV span{color:var(--p-faint)}.sgKV b{font:600 var(--fs-2) var(--f-num);color:var(--p-ink)}
+.sgKV b.up{color:var(--fr-up)}.sgKV b.dn{color:var(--fr-dn)}
+.sgStat td.lab{text-align:left;font-family:var(--f-body)}.sgStat td.lab.ind{padding-left:18px;color:var(--p-dim)}
+.sgStat td small{display:block;font:500 var(--fs-1) var(--f-num);color:var(--p-faint)}
+.sgStat td.few{opacity:.5}
+.sgMiss{color:#e0a35a!important}
+.sgErr summary{cursor:pointer}.sgErr ul{margin:6px 0 0}
+.sgLog{margin:6px 0 0;font:500 var(--fs-1) var(--f-num);white-space:pre-wrap;color:var(--p-dim)}
+@container (max-width:980px){.sgBoard{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:700px){.sgBoard{grid-template-columns:minmax(0,1fr)}.sgBlk.wide{grid-column:auto}.sgTbl td.why{min-width:200px}}
 .fdFacts{list-style:none;margin:0;padding:0}
 .fdFacts li{padding:7px 0;border-top:1px solid rgba(255,255,255,.06)}
 .fdFacts li:first-child{border-top:0}
@@ -4557,6 +4602,7 @@ p.sub,.qtrHead .sub,.expHead .sub,.finnote,.pipeNote,.pipeHead span,.pipeCalls .
         <span class="tabLab" title="전 종목을 보는 탭 · 내 기록">전체</span>
         <button data-t="fear" title="지금 얼마나 무서운가(VIX · VKOSPI 눈금 · 지표 8개 — 미국 2 · 한국 6 — 의 10년 자리) · 과거 공포 때 샀다면 평균과 최악(사건 13개, 평소와 비교) · 공포 때 싸진 회사">공포 국면</button>
         <button data-t="swept" title="20% 넘게 빠진 회사의 낙폭을 시장 몫(베타 × KOSPI) · 업종 몫 · 회사 몫으로 쪼갠다 — 시장 · 업종을 따라 덩달아 빠진 회사 가운데 사업이 올라가는 곳 · 과거 패널(2013~)에서 덩달아 하락이 회사 탓보다 나았나">덩달아 하락</button>
+        <button data-t="surge" title="그날 장중 +20% 를 찍고 거래대금(KRX+NXT 통합)이 300억 원을 넘은 회사를 날마다 한 장씩 — 왜 올랐나 근거(공시 · 뉴스 제목 · 테마 동반 · 수급)와 그 뒤 1 · 5 · 20 거래일. 관리종목 같은 부실은 뺀다. 평일 20:20 에 저절로 쌓인다">급등 일지</button>
         <button data-t="val">저평가</button>
         <button data-t="top">탑픽</button>
         <button data-t="beads">신호판</button>
@@ -4938,7 +4984,7 @@ function show(t){
   ({orbit:viewOrbit, fund:viewFund, orbit2:viewOrbit2, land:viewLand, story:viewStory, brief:viewBrief, qtr:viewQuarter, earn:viewBriefClassic, druck:viewDruck,
     tl:viewTimeline, rep:viewReports, read:viewRead,
     traj:viewTraj, diff:viewDiff, find:viewFind, trend:viewTrend,
-    cat:viewCatalyst, exp:viewExport, ovl:viewOverlay, fear:viewFear, swept:viewSwept, val:viewValue, top:viewTop, beads:viewBeads, qd:viewQd, vocal:viewVocal, tech:viewTech, grow:viewGrowth, score:viewScore, trd:viewTrades, watch:viewWatch}[t])(p);
+    cat:viewCatalyst, exp:viewExport, ovl:viewOverlay, fear:viewFear, swept:viewSwept, surge:viewSurge, val:viewValue, top:viewTop, beads:viewBeads, qd:viewQd, vocal:viewVocal, tech:viewTech, grow:viewGrowth, score:viewScore, trd:viewTrades, watch:viewWatch}[t])(p);
 }
 
 // ---------------------------------------------------------- 분기 변화 — 보고서가 나올 때마다 직전 공시(3개월 전)와 맞댄다
@@ -7860,6 +7906,261 @@ function swSources(R,B){
   det.appendChild(el('div','frGh','시점 규칙 · 계산')); det.appendChild(ul);
   if((ru.log||[]).length){ const ul3=el('ul','frList'); ru.log.forEach(([d,t])=>ul3.appendChild(el('li',null,frDot(d)+' — '+t))); det.appendChild(el('div','frGh','규칙이 바뀐 기록')); det.appendChild(ul3); }
   const ul2=el('ul','frList'); (R.limits||[]).concat(B&&B.limits?B.limits:[]).forEach(x=>ul2.appendChild(el('li',null,x)));
+  det.appendChild(el('div','frGh','한계')); det.appendChild(ul2);
+  return det;
+}
+
+// ---------------------------------------------------------- 급등 일지 (EXHIBIT 12, 2026-11-04) — 장중 +20% · 거래대금 300억 원 이상을 날마다 한 장씩, 왜 올랐나 근거와 함께
+// 수집 · 근거 분류는 모두 도구/급등일지_수집.py(규칙 · 문턱은 급등일지.py). 화면은 그리기만 — 숫자 · 근거를 새로 만들지 않는다.
+// 문구 규칙: '근거'는 그날 그 회사에 공시 · 뉴스 제목 · 테마 동반 · 수급이 있었다는 뜻이지 그 때문에 올랐다는 증명이 아니다. '매수 기회' · '기대 수익' 같은 말은 쓰지 않는다.
+const SG_MAIN_CLS={'신규 상장':'ipo','공시':'dart','뉴스':'news','테마 동반':'theme','수급':'flow','근거 미상':'none'};
+function sgMainCls(m){ return SG_MAIN_CLS[String(m||'').split(' · ')[0]]||'none'; }
+function sgWon(v){ if(v==null||isNaN(v)) return '—'; const e=v/1e8, a=Math.abs(e); return (v<0&&a>=0.05?'−':'')+(a>=10000?(a/10000).toFixed(a>=100000?0:1)+'조':a<10?a.toFixed(1)+'억':Math.round(a).toLocaleString('ko-KR')+'억'); }
+function sgP(v,d){ if(v==null||isNaN(v)) return '—'; return (v>0?'+':v<0?'−':'')+Math.abs(+v).toFixed(d==null?1:d)+'%'; }
+function sgPx(v){ return v==null||isNaN(v)?'—':Math.round(v).toLocaleString('ko-KR'); }
+function sgRunName(m){ return m==='all'?'오늘 기록 만드는':m==='after'?'그 뒤 수익률 채우는':'요약 다시 세는'; }
+function sgHM(s){ s=String(s||''); return s.length>=4?s.slice(0,2)+':'+s.slice(2,4):''; }
+
+async function viewSurge(p, run, date){
+  p.innerHTML='';
+  const plate=el('section','synplate orbplate fdplate frplate swplate sgplate'); p.appendChild(plate);
+  plate.appendChild(el('div','orbWait','급등 일지를 읽는 중…'));
+  const dd=date||S.sgDate||'';
+  let d;
+  try{ const qs=[]; if(run) qs.push('run='+run); if(dd) qs.push('date='+dd);
+    const r=await fetch('/api/surge'+(qs.length?'?'+qs.join('&'):'')); d=await r.json(); if(!r.ok&&!d.error) d={error:'HTTP '+r.status}; }
+  catch(e){ d={error:'불러오지 못했다'}; }
+  if(S.tab!=='surge'||!plate.isConnected) return;
+  plate.innerHTML='';
+  if(d.error){
+    const w=el('div','orbWait'); w.appendChild(el('b',null,d.error==='no route'?'서버가 아직 이 탭의 API(/api/surge)를 모른다':d.error));
+    if(d.error==='no route') w.appendChild(el('p',null,'서버 코드는 들어갔고 뷰어를 다시 시작해야 켜진다(재시작 절차로).'));
+    plate.appendChild(w); return; }
+  sgPlate(plate, d, p);
+}
+
+function sgPoll(p, plate, pr, k){
+  setTimeout(async()=>{
+    if(!plate.isConnected||S.tab!=='surge') return;
+    let d=null;
+    try{ d=await (await fetch('/api/surge?lite=1')).json(); }catch(e){}
+    if(!plate.isConnected||S.tab!=='surge') return;
+    const r=(d&&d.run)||{};
+    if(r.running&&k<200){ const b=pr.querySelector('b'); if(b) b.textContent=sgRunName(r.running)+' 중 · '+Math.round((k+1)*6/60*10)/10+'분째'; sgPoll(p, plate, pr, k+1); return; }
+    S.sgDate=''; viewSurge(p,false);
+  },6000);
+}
+
+function sgPlate(plate, d, p){
+  const I=d.index||{}, D=d.day, run=d.run||{}, days=I.days||[];
+  const top=el('div','spTop');
+  const eb=el('div','spEyebrow'); eb.innerHTML='<b>EXHIBIT 12</b><span>급등 일지</span><em></em>';
+  eb.querySelector('em').textContent=(days.length?'기록 '+days.length+'일 · 첫 기록 '+frDot(days[days.length-1].date)+' · 마지막 '+frDot(days[0].date):'아직 기록 없음')+' · 자동 기록 평일 '+(d.at||[]).join(' · ');
+  top.appendChild(eb);
+  const tools=el('div','spTools');
+  const now=new Date(), hm=('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2), early=hm<(d.ready||'20:10');
+  const b1=el('button','spFull drkAll','오늘 기록 만들기');
+  b1.title=early?'통합 시세(KRX+NXT)는 애프터마켓이 끝나는 20:00 뒤에 정해진다 — '+(d.ready||'20:10')+' 뒤에 누른다(지금 누르면 그 뒤 수익률만 채운다)'
+    :'키움 순위 · 일별주가 → 공시 · 뉴스 제목 → 그 뒤 수익률 → 요약(2~6분). 오늘 기록이 이미 있으면 다시 만든다';
+  b1.onclick=()=>viewSurge(p,'all');
+  const b2=el('button','spFull drkAll','그 뒤 수익률 채우기'); b2.title='지난 45일 기록의 그 뒤 1 · 5 · 20 거래일 수익률 · 시장 대비 · 그 뒤 공시(키움 일봉 · DART, 1~2분)'; b2.onclick=()=>viewSurge(p,'after');
+  if(d.readonly){ b1.disabled=b2.disabled=true; b1.title=b2.title='조회 전용 — 기록은 메인 PC 에서'; }
+  const fs=el('button','spFull','⛶ 발표 모드'); fs.title='전시판만 전체 화면으로 (Esc 로 나가기)';
+  fs.onclick=()=>{ if(document.fullscreenElement){ document.exitFullscreen(); return; } if(plate.requestFullscreen) plate.requestFullscreen().catch(()=>{}); };
+  plate.onfullscreenchange=()=>{ const on=document.fullscreenElement===plate; plate.classList.toggle('full',on); fs.textContent=on?'발표 모드 끝내기':'⛶ 발표 모드'; };
+  tools.append(b1,b2,fs); top.appendChild(tools); plate.appendChild(top);
+  if(run.running){
+    const pr=el('div','frRun'); pr.appendChild(el('b',null,sgRunName(run.running)+' 중')); pr.appendChild(el('span',null,' — 끝나면 저절로 바뀐다.'));
+    plate.appendChild(pr); sgPoll(p, plate, pr, 0);
+  } else if(run.at&&((run.rc!=null&&run.rc!==0)||run.error)){
+    const w=el('div','frRun bad','마지막 실행이 실패했다('+(run.rc!=null?'코드 '+run.rc:run.error)+', '+String(run.at).replace('T',' ')+') — 개인/급등일지/run.log. 화면은 받아 둔 기록.');
+    if((d.log||[]).length) w.appendChild(el('pre','sgLog',d.log.join('\n')));
+    plate.appendChild(w);
+  } else if(!d.py_ok&&!d.readonly){
+    plate.appendChild(el('div','frRun bad','키움 파이썬(kwcli 도구 venv)을 찾지 못해 기록을 만들 수 없다 — kwcli 설치 또는 환경변수 KIWOOM_PY.'));
+  }
+  if(d.due&&!run.running&&!d.readonly){
+    const what=d.today_rec?'확정 기록(20:10 뒤 시세)이 아직이다 — 지금 보이는 오늘 것은 임시':'기록이 아직 없다';
+    plate.appendChild(el('div','frRun'+(d.auto_left?'':' bad'),'오늘('+frDot(d.today)+') '+what+' — '+(d.auto_left?'저절로 다시 해 본다('+(d.last||'23:30')+' 까지 15분마다). 바로 만들려면 "오늘 기록 만들기".'
+      :'오늘 자동 기록 시간이 지났다. 지금 "오늘 기록 만들기"를 누르지 않으면 오늘 것은 남지 않는다(순위 API 는 그날 단면만 준다).'))); }
+  else if(d.closed&&!run.running) plate.appendChild(el('div','frRun','오늘('+frDot(d.today)+')은 장이 열리지 않았다(휴장) — 기록 없음.'));
+  if(!D){
+    plate.appendChild(el('div','orbWait','아직 기록 전 — 평일 '+((d.at||[])[0]||'20:20')+' 에 그날 것을 저절로 남긴다. 키움 순위 API 는 그날 단면만 줘서 지난날은 만들 수 없다.'));
+    plate.appendChild(sgSources()); return; }
+  const hl=el('div','spHead');
+  if(d.final===false) hl.appendChild(el('p','frRun bad','임시 기록('+(D.source==='naver'?'네이버':'키움')+') — '+String(D.raw_at||'').replace('T',' ').slice(5,16)+' 시세(20:10 전, NXT 애프터마켓이 아직 움직일 때)로 만들었다. 종가 · 지킴 수 · 거래대금이 확정과 다를 수 있다'+(D.date===d.today?' — 오늘 확정 기록으로 다시 만든다.':' — 그날 확정 기록을 만들지 못했다.')));
+  hl.appendChild(el('h3',null,D.headline||''));
+  hl.appendChild(el('p','frSub',sgSub(D)));
+  hl.appendChild(el('p','fdWhat','이 화면은 셋을 답한다 — ① 그날 장중 +20% 를 찍고 거래대금(KRX+NXT 통합)이 300억 원을 넘은 회사는 어디고, 종가까지 지켰나 ② 왜 올랐나 — 그날 · 전날의 회사 공시(DART), 회사 이름이 든 뉴스 제목, 같은 테마 다른 종목의 동반 상승, 개인 순매도(= 기관 · 외국인 · 기타법인이 산 몫)를 모아 정해진 순서로 가장 가까운 근거 하나를 고른다 ③ 쌓인 기록에서 어떤 근거의 급등이 그 뒤 1 · 5 · 20 거래일에도 이어졌나. '+
+    '근거는 "그날 그런 일이 있었다"는 뜻이지 그 때문에 올랐다는 증명이 아니다. 관리종목 · 거래정지 · 정리매매 · 투자주의환기종목은 뺀다. 사고팔라는 말은 없다.'));
+  plate.appendChild(hl);
+  plate.appendChild(sgDays(days, D.date, p));
+  if((D.errors||[]).length) plate.appendChild(sgErrors(D));
+  plate.appendChild(sgDay(D, d.past||{}, d.today));
+  plate.appendChild(sgExcluded(D));
+  plate.appendChild(sgStats(I));
+  plate.appendChild(sgSources());
+  const ft=el('div','spFoot'); ft.innerHTML='<span></span><b>ORBIT · 기업궤도추적</b>';
+  ft.querySelector('span').textContent='출처: '+(D.source==='naver'?'네이버 증권(통합 시세 KRX+NXT — 전 종목 목록 · 실시간 고가 · 전일비, 키움이 없을 때의 길 · 부실 상태는 마지막 키움 단면) · 키움증권 REST(그 뒤 일봉) · ':'키움증권 REST(통합 시세 KRX+NXT — 거래대금 순위 · 일별주가 · 종목 정보 · 테마 · 업종 지수 · 일봉) · ')+'DART 공시 목록 · 한국투자증권 뉴스 제목(Tech 뉴스 캐시). '+
+    '기록 파일 개인/급등일지/'+String(D.date).slice(0,4)+'/'+D.date+'.json (뉴스 제목은 언론사 저작물이라 이 PC 의 개인/ 폴더에만). 규칙판 v'+(D.v||'—')+'.';
+  plate.appendChild(ft);
+}
+
+function sgSub(D){
+  const m=D.market||{}, c=D.counts||{}, n=v=>v==null?'—':Math.round(v);
+  const mk=k=>{ const x=m[k]; if(!x) return ''; return k+' '+sgP(x.flu_rt,2)+(x.rising!=null?' (오름 '+n(x.rising)+(x.upl?' · 상한 '+n(x.upl):'')+' · 내림 '+n(x.fall)+(x.lst?' · 하한 '+n(x.lst):'')+')':''); };
+  return [mk('코스피'),mk('코스닥')].filter(Boolean).join(' · ')+'. 거래대금 300억 원 넘은 '+(c.cands||0)+'곳(주식 '+(c.stocks||0)+'곳) 가운데 장중 +20% '+((c.hits||0)+(c.excluded||0))+'곳'+
+    (c.excluded?', 부실 '+c.excluded+'곳 뺌':'')+'. 시세 '+(D.source==='naver'?'네이버':'키움')+' 통합 — 받은 때 '+String(D.raw_at||'').replace('T',' ').slice(5,16)+' · 기록 '+String(D.made||'').replace('T',' ').slice(5,16)+'.';
+}
+
+function sgDays(days, cur, p){
+  const w=el('div','sgDays'), i=days.findIndex(x=>x.date===cur);
+  const go=dd=>{ S.sgDate=dd; viewSurge(p,false,dd); };
+  const prev=el('button','frChip','◀ 앞날'); prev.type='button'; prev.disabled=i<0||i>=days.length-1; prev.onclick=()=>go(days[i+1].date);
+  const next=el('button','frChip','뒷날 ▶'); next.type='button'; next.disabled=i<=0; next.onclick=()=>go(days[i-1].date);
+  w.appendChild(prev);
+  days.slice(0,30).forEach(x=>{ const b=el('button','frChip'+(x.date===cur?' on':'')); b.type='button'; b.appendChild(document.createTextNode(frDot(x.date))); b.appendChild(el('em',null,String(x.n||0)));
+    b.title=(x.headline||'')+(x.keep!=null?' (지킴 '+x.keep+')':''); b.onclick=()=>go(x.date); w.appendChild(b); });
+  if(days.length>30){ const s=el('select','sgSel'); days.forEach(x=>{ const o=el('option',null,frDot(x.date)+' · '+(x.n||0)+'곳'); o.value=x.date; if(x.date===cur) o.selected=true; s.appendChild(o); }); s.onchange=()=>go(s.value); w.appendChild(s); }
+  w.appendChild(next);
+  return w;
+}
+
+function sgErrors(D){
+  const det=el('details','frRun bad sgErr'), es=D.errors||[];
+  const sm=el('summary'); sm.appendChild(el('b',null,'그날 알림 · 받지 못한 것 '+es.length+'건')); sm.appendChild(el('span',null,' — 자료 출처 안내와, 근거판의 "없음"이 "받지 못함"일 수 있는 곳(누르면 펼침)')); det.appendChild(sm);
+  const ul=el('ul','frList'); es.slice(0,20).forEach(x=>ul.appendChild(el('li',null,x))); det.appendChild(ul);
+  return det;
+}
+
+function sgAge(a,b){ const t=s=>Date.UTC(+String(s).slice(0,4),+String(s).slice(4,6)-1,+String(s).slice(6,8)); return a&&b?Math.round((t(b)-t(a))/864e5):0; }
+
+function sgDay(D, past, today){
+  const box=el('div','fdSec frSec'), its=D.items||[];
+  box.appendChild(fdH('① '+frDot(D.date)+' — 장중 +20% · 거래대금 300억↑ '+its.length+'곳','장중 최고 = 그날 고가 ÷ 기준가 − 1 (기준가 = 종가 ÷ (1 + 등락률), 상장 첫날은 공모가). 줄을 누르면 근거판(공시 · 뉴스 제목 · 테마 · 수급 · 기본 · 그 뒤)이 열린다'));
+  if(!its.length){ box.appendChild(el('p','frNote','그날 조건에 든 회사가 없다.')); return box; }
+  past=past||{};
+  const wrap=el('div','frTblWrap'), t=el('table','frTbl sgTbl');
+  const hr=el('tr'); ['회사','장중 최고','종가','고가 대비','거래대금','시총','주된 근거','근거','그 뒤 1일','5일','20일'].forEach(x=>hr.appendChild(el('th',null,x))); t.appendChild(hr);
+  its.forEach(it=>{
+    const tr=el('tr','sgRow '+(it.group==='지킴'?'keep':'fade'));
+    const td=el('td','nm');
+    td.appendChild(el('b',null,it.name||it.code)); td.appendChild(document.createTextNode(' '));
+    const go=grLink(it.code,'↗','fund'); go.className='sgGo'; go.title='기본적분석 (새 탭) — 기업추적에 없는 회사(새내기 · 스팩)는 비어 있다'; td.appendChild(go);
+    td.appendChild(el('small',null,' '+it.code+' · '+(it.market||'')+(it.sector?' · '+it.sector:'')));
+    const tg=(it.new_listing?['신규 상장']:[]).concat(it.tags||[]), pn=(past[it.code]||[]).length;
+    if(tg.length||pn){ const w=el('div','sgTags'); tg.forEach(x=>w.appendChild(el('span','sgTag'+(/투자|과열/.test(x)?' warn':''),x))); if(pn) w.appendChild(el('span','sgTag past','다른 날 '+pn+'번')); td.appendChild(w); }
+    tr.appendChild(td);
+    tr.appendChild(el('td','up',sgP(it.hi_chg,1)));
+    tr.appendChild(el('td',frSgn(it.chg),sgP(it.chg,1)));
+    tr.appendChild(el('td',it.fade<0?'dn':'',sgP(it.fade,1)));
+    tr.appendChild(el('td',null,sgWon(it.tv)));
+    tr.appendChild(el('td',null,sgWon(it.mcap)));
+    const w=it.why||{}, tw=el('td','why'); tw.appendChild(el('span','sgMain '+sgMainCls(w.main),w.main||'—')); tw.appendChild(el('div','sgLine',w.line||'')); tr.appendChild(tw);
+    const tt=el('td','tg'); (w.tags||[]).forEach(x=>tt.appendChild(el('span','sgChip',x))); tr.appendChild(tt);
+    const a=it.after||{};
+    const old=sgAge(D.date,today)>45;
+    [1,5,20].forEach(k=>{ const v=a['r'+k], x=a['x'+k]; const c=el('td',v==null?'dim':frSgn(v),v==null?(old?'못 채움':'—'):sgP(v,1)); c.title=v==null?(old?'45일 안에 못 채웠다(일봉을 받지 못함)':'아직 오지 않은 날'):'시장('+(it.market||'')+' 지수) 대비 '+(x==null?'못 셈':sgP(x,1)+'p'); tr.appendChild(c); });
+    t.appendChild(tr);
+    const ev=el('tr','sgEvRow'); ev.hidden=true; const ec=el('td'); ec.colSpan=11; ev.appendChild(ec); t.appendChild(ev);
+    tr.onclick=e=>{ if(e.target.closest('a')) return; ev.hidden=!ev.hidden; tr.classList.toggle('open',!ev.hidden); if(!ev.hidden&&!ec.firstChild) ec.appendChild(sgBoard(it, past[it.code]||[])); };
+  });
+  wrap.appendChild(t); box.appendChild(wrap);
+  box.appendChild(el('p','frNote','지킴(금색 이름) = 종가까지 +20% 이상 · 밀림 = 장중에만 찍고 내려옴. 고가 대비 = 종가 ÷ 장중 고가 − 1. 시세 · 거래대금은 키움 통합(KRX + NXT). 근거 칩 = 그날 붙은 근거 갈래 전부, 주된 근거 = 정해진 순서(신규 상장 → 공시 → 뉴스 → 테마 동반 → 수급)로 고른 하나. 그 뒤 = 다음 거래일부터 1 · 5 · 20 거래일 종가 수익률(키움 일봉 KRX 종가 · 수정주가 — 출발점이 표의 통합 종가와 다를 수 있다) — 칸에 손을 올리면 시장 대비.'));
+  return box;
+}
+
+function sgBoard(it, past){
+  const g=el('div','sgBoard');
+  const blk=(title,cls)=>{ const b=el('div','sgBlk'+(cls?' '+cls:'')); b.appendChild(el('h5',null,title)); g.appendChild(b); return b; };
+  const b1=blk('공시 — 전날 · 그날 (DART)'), ds=it.dart||[];
+  if(ds.length){ const ul=el('ul'); ds.slice(0,8).forEach(x=>{ const li=el('li',x.kind==='noise'?'off':null); li.appendChild(el('time',null,frDot(x.date))); li.appendChild(el('span','sgChip',x.kind==='noise'?'곁가지':(x.kind||'기타')));
+      const a=el('a',null,x.title||''); a.href='https://dart.fss.or.kr/dsaf001/main.do?rcpNo='+encodeURIComponent(x.rcept_no||''); a.target='_blank'; a.rel='noopener'; li.appendChild(a); ul.appendChild(li); }); b1.appendChild(ul);
+    if(ds.length>8) b1.appendChild(el('p',null,'그 밖 '+(ds.length-8)+'건(DART 에서)')); }
+  else if(it.dart_got===false) b1.appendChild(el('p','sgMiss','공시를 받지 못했다 — 위 "그날 받지 못한 것" 참고(없었다는 뜻이 아니다)'));
+  else if(it.dart_got==null) b1.appendChild(el('p',null,'이 기록은 공시를 받지 않고 만들었다'));
+  else b1.appendChild(el('p',null,'전날 · 그날 이 회사 공시 없음'+(it.new_listing?' (상장 첫날 — 상장 전 신고서는 근거로 세지 않는다)':'')));
+  const b2=blk('뉴스 제목 — 전날 15:30 ~ 그날 · 그 사이 주말 (한투)','wide'), ns=it.news||[], nn=it.news_n!=null?it.news_n:ns.length;
+  if(it.news_got===false) b2.appendChild(el('p','sgMiss','이번에 뉴스를 새로 받지 못했다 — '+(ns.length?'아래는 받아 둔 제목만':'제목이 없다는 뜻이 아니다')));
+  if(ns.length){ const ul=el('ul'); ns.slice(0,13).forEach(x=>{ const li=el('li',x.ok?null:'off'); li.appendChild(el('time',null,frDot(x.d)+' '+sgHM(x.t)));
+      if(x.disc) li.appendChild(el('span','sgChip','거래소 공시')); (x.tags||[]).forEach(t=>li.appendChild(el('span','sgChip',t)));
+      li.appendChild(document.createTextNode(x.title||'')); if(x.src) li.appendChild(el('small',null,' · '+x.src));
+      if(!x.ok) li.title=x.disc?'근거로 안 씀 — 거래소 · 코스닥 공시 · 파생 시장조치(급등 뒤 알림)':'근거로 안 씀 — 회사 이름이 제목에 없거나 목록형 자동 기사'; ul.appendChild(li); }); b2.appendChild(ul);
+    if(nn>ns.length) b2.appendChild(el('p',null,'그 시간 제목 '+nn+'건 가운데 최근 '+ns.length+'건(근거로 고른 제목은 늘 남긴다)')); }
+  else if(it.news_got!==false) b2.appendChild(el('p',null,'그 시간 회사 뉴스 제목 없음(한투 뉴스 — 최근 닷새 3쪽까지 받는다)'));
+  const b3=blk('테마 — 키움 테마 · 같이 오른 종목'), th=it.theme;
+  if(th){ b3.appendChild(el('p',null,(th.strong?'동반 — ':'약함 — ')+th.nm+' · 다른 '+(th.n_others||0)+'종목 평균 '+sgP(th.others,1)+(th.flu_rt!=null?' (테마 전체 '+sgP(th.flu_rt,1)+')':'')));
+    if((th.comove||[]).length){ const ul=el('ul'); th.comove.forEach(m=>{ const li=el('li'); li.appendChild(document.createTextNode((m.name||m.code)+' ')); li.appendChild(el('b','up',sgP(m.flu_rt,1))); ul.appendChild(li); }); b3.appendChild(ul); }
+    const rest=(it.themes||[]).filter(x=>x.nm!==th.nm); if(rest.length) b3.appendChild(el('p',null,'그 밖 테마: '+rest.map(x=>x.nm+' '+sgP(x.flu_rt,1)).join(' · '))); }
+  else b3.appendChild(el('p',null,'키움 테마에 없음 — 키움 테마는 140여 개 · 테마마다 4~14종목이라 많은 회사가 빠진다. 뉴스의 묶음 기사(동반 상승)를 같이 본다'));
+  const b4=blk('수급 — 그날 순매수 (키움 통합)'), fl=it.flows||{}, kv=el('div','sgKV');
+  ['개인','기관','외국계','프로그램'].forEach(k=>{ kv.appendChild(el('span',null,k==='외국계'?'외국계 창구':k)); kv.appendChild(el('b',frSgn(fl[k]),fl[k]==null?'—':sgWon(fl[k])+(it.tv&&fl[k]!=null?' ('+(fl[k]/it.tv*100).toFixed(0)+'%)':''))); });
+  if(it.credit!=null){ kv.appendChild(el('span',null,'신용잔고율')); kv.appendChild(el('b',null,(+it.credit).toFixed(2)+'%')); }
+  if(it.for_hold!=null){ kv.appendChild(el('span',null,'외국인 보유')); kv.appendChild(el('b',null,(+it.for_hold).toFixed(2)+'%')); }
+  b4.appendChild(kv); b4.appendChild(el('p',null,'괄호 = 거래대금 대비. 개인 순매도(= 기관 · 외국인 · 기타법인이 산 몫)가 10% 넘으면 근거 칩 "수급". 외국인 순매수는 거래소가 수량으로만, 그날 밤엔 비워 줘서 칸이 없다 · 외국계 창구는 외국계 증권사로 낸 주문(투자자 갈래와 겹친다)'));
+  const b5=blk('기본 — 키움 종목 정보'), f=it.fund||{}, kv2=el('div','sgKV');
+  [['시총',sgWon(it.mcap)],['PER',f.per!=null?f.per.toFixed(1):'—'],['PBR',f.pbr!=null?f.pbr.toFixed(2):'—'],['ROE',f.roe!=null?f.roe.toFixed(1)+'%':'—'],['매출',sgWon(f.rev)],['영업이익',sgWon(f.op)],['순이익',sgWon(f.ni)],
+   ['250일 최고 · 최저',sgPx(f.hi250)+' · '+sgPx(f.lo250)],['종가 · 기준가',sgPx(it.close)+' · '+sgPx(it.base)]].forEach(([k,v])=>{ kv2.appendChild(el('span',null,k)); kv2.appendChild(el('b',null,v)); });
+  b5.appendChild(kv2); b5.appendChild(el('p',null,'매출 · 이익 = 키움 기본정보(직전 사업연도 연간)'));
+  const b6=blk('그 뒤 · 다른 날 기록'), a=it.after||{};
+  if(a.n!=null){ const kv3=el('div','sgKV'); [1,5,20].forEach(k=>{ kv3.appendChild(el('span',null,k+'거래일')); kv3.appendChild(el('b',frSgn(a['r'+k]),a['r'+k]==null?'아직':sgP(a['r'+k],1)+(a['x'+k]!=null?' · 시장 대비 '+sgP(a['x'+k],1)+'p':''))); });
+    if(a.max5!=null){ kv3.appendChild(el('span',null,'5일 안 고 · 저')); kv3.appendChild(el('b',null,sgP(a.max5,1)+' · '+sgP(a.min5,1))); }
+    b6.appendChild(kv3); }
+  else b6.appendChild(el('p',null,'다음 거래일 장 마감 뒤부터 채운다(1 · 5 · 20 거래일).'));
+  if((it.dart_after||[]).length){ b6.appendChild(el('p',null,'그 뒤 닷새 공시')); const ul=el('ul'); it.dart_after.slice(0,5).forEach(x=>{ const li=el('li'); li.appendChild(el('time',null,frDot(x.date))); li.appendChild(el('span','sgChip',x.kind||'기타')); li.appendChild(document.createTextNode(x.title||'')); ul.appendChild(li); }); b6.appendChild(ul); }
+  if(past.length){ b6.appendChild(el('p',null,'이 종목의 다른 날 기록')); const ul=el('ul'); past.slice(0,8).forEach(r=>{ const li=el('li'); li.appendChild(el('time',null,frDot(r.date))); li.appendChild(document.createTextNode('장중 '+sgP(r.hi_chg,0)+' · 종가 '+sgP(r.chg,0)+' · '+((r.why||{}).main||''))); ul.appendChild(li); }); b6.appendChild(ul); }
+  return g;
+}
+
+function sgExcluded(D){
+  const box=el('div','fdSec frSec'), ex=D.excluded||[];
+  box.appendChild(fdH('② 뺀 곳 — 부실','장중 +20% · 거래대금 300억↑ 이었지만 관리종목 · 거래정지 · 정리매매 · 투자주의환기종목이라 기록에서 뺀 회사. ETF · ETN 은 처음부터 보지 않는다'));
+  if(!ex.length){ box.appendChild(el('p','frNote','그날 뺀 곳 없음.')); return box; }
+  const ul=el('ul','frList'); ex.forEach(x=>ul.appendChild(el('li',null,(x.name||x.code)+' '+x.code+' — '+x.why+' · 장중 '+sgP(x.hi_chg,1)+' · 종가 '+sgP(x.chg,1)+' · 거래대금 '+sgWon(x.tv))));
+  box.appendChild(ul); return box;
+}
+
+function sgStats(I){
+  const box=el('div','fdSec frSec'), st=I.stats||{}, all=st.all||{};
+  box.appendChild(fdH('③ 쌓인 기록 — 어떤 급등이 그 뒤에도 이어졌나','모든 날 기록의 그 뒤 1 · 5 · 20 거래일 종가 수익률 — 칸마다 평균, 아래 줄 중앙값 · 오른 비율 · 건수, 손을 올리면 시장 대비. 묶음이 20건보다 적으면 흐리게(표본 적음) — 판정하지 않는다'));
+  if(!all.n){ box.appendChild(el('p','frNote','아직 쌓인 기록이 없다 — 날마다 한 장씩 쌓인다.')); return box; }
+  const wrap=el('div','frTblWrap'), t=el('table','frTbl sgStat');
+  const hr=el('tr'); ['묶음','건수','그 뒤 1일','5일','20일'].forEach(x=>hr.appendChild(el('th',null,x))); t.appendChild(hr);
+  const row=(lab,b,ind)=>{ const tr=el('tr'); const td=el('td','lab'+(ind?' ind':''),lab); if(b.few) td.appendChild(el('small',null,'표본 적음')); tr.appendChild(td); tr.appendChild(el('td',null,String(b.n||0)));
+    [1,5,20].forEach(k=>{ const r=b['r'+k]||{}, x=b['x'+k]||{}; const c=el('td',r.n?frSgn(r.mean):'dim'); if(b['few'+k]!=null?b['few'+k]:b.few) c.classList.add('few');
+      if(!r.n){ c.textContent='—'; c.title='아직 그만큼 지난 기록이 없다'; }
+      else { c.appendChild(document.createTextNode(sgP(r.mean,1))); c.appendChild(el('small',null,'중앙 '+sgP(r.med,1)+' · 오름 '+Math.round(r.up)+'% · '+r.n+'건')); c.title='시장 대비 평균 '+sgP(x.mean,1)+'p · 중앙 '+sgP(x.med,1)+'p ('+(x.n||0)+'건)'; }
+      tr.appendChild(c); });
+    t.appendChild(tr); };
+  row('전체',all);
+  [['group','종가까지'],['main','주된 근거'],['market','시장']].forEach(([k,lab])=>{ const g=st[k]||{}; Object.keys(g).forEach(n=>row(lab+' · '+n,g[n],true)); });
+  wrap.appendChild(t); box.appendChild(wrap);
+  if((st.themes||[]).length) box.appendChild(el('p','frNote','테마 동반이 잦았던 테마: '+st.themes.map(([n,v])=>n+' '+v+'번').join(' · ')));
+  if((st.repeat||[]).length) box.appendChild(el('p','frNote','두 번 이상 기록된 종목: '+st.repeat.map(([c,n,v])=>(n||c)+' '+v+'번').join(' · ')));
+  box.appendChild(el('p','frNote','그 뒤 수익률 = 기록한 날 종가에서 다음 1 · 5 · 20 거래일 종가까지(키움 일봉 KRX 종가 · 수정주가 — 15:45 전에 채우면 오늘 봉은 빼고 센다). 시장 대비 = 같은 기간 코스피 · 코스닥 지수 수익률을 뺀 것. 아직 오지 않은 날은 세지 않는다. 흐린 칸 = 그 기간 표본 20건 아래. 지난 숫자가 앞날을 말해 주지 않는다.'));
+  const ae=I.after||{}; if((ae.errors||[]).length) box.appendChild(el('p','frNote sgMiss','마지막 그 뒤 계산('+String(ae.at||'').replace('T',' ').slice(5,16)+')에서 받지 못한 것 '+ae.errors.length+'건 — '+ae.errors.slice(0,3).join(' · ')+(ae.errors.length>3?' …':'')+'. 그 종목은 다음 계산 때 다시 채운다.'));
+  return box;
+}
+
+function sgSources(){
+  const det=el('details','frDet frSrc');
+  const sm=el('summary'); sm.appendChild(el('b',null,'④ 자료 · 고르는 규칙 · 한계')); sm.appendChild(el('span',null,'무엇으로 골랐고 근거를 어떤 순서로 붙였는지, 무엇을 못 하는지')); det.appendChild(sm);
+  const ul=el('ul','frList');
+  ['고르기 = 장중 고가 ÷ 기준가 − 1 ≥ 20% 그리고 거래대금(통합) ≥ 300억 원. 키움 거래대금 상위(통합)를 300억 원까지 받아 종목마다 그날 일별주가(통합)로 고가 · 기준가를 센다. 기준가 = 종가 ÷ (1 + 등락률) — 권리락 · 분할 날은 거래소가 조정한 값, 상장 첫날은 공모가. ETF · ETN 은 뺀다.',
+   '부실 제외 = 키움 종목 정보의 상태 · 감리구분 · 경고 — 관리종목 · 거래정지 · 정리매매 · 투자주의환기종목. 투자주의 · 투자경고 · 투자위험 · 단기과열은 급등에 따라붙는 시장경보라 빼지 않고 꼬리표만 단다. 스팩 · 우선주도 꼬리표.',
+   '주된 근거 순서 = 신규 상장(상장일 = 그날) → 공시(전날 · 그날 DART 가운데 실적 · 계약 · 임상·허가·기술 · 인수·합병 · 주주환원만 — 지분 보고 · IR · 자금 조달 · 거래소 공시는 곁가지) → 뉴스 제목(전날 15:30 ~ 그날, 회사 이름이 든 제목 — 까닭 낱말이 있는 제목 → 같이 오른 종목을 늘어놓은 묶음 기사 → 특징주) → 테마 동반(그 종목을 뺀 같은 키움 테마 다른 종목 평균 +3% 이상(2곳↑) 또는 +10%↑ 2곳↑) → 수급(개인 순매도 ≥ 거래대금 10% — 기관 · 외국인 · 기타법인이 산 몫. 외국인 순매수는 거래소가 그날 금액으로 주지 않는다) → 근거 미상. 공시 · 뉴스를 받지 못한 날은 근거 미상을 "없음"이 아니라 "못 봄"으로 적는다.',
+   '기록 때 = 평일 20:20(NXT 애프터마켓 20:00 이 끝나 통합 고가 · 거래대금이 정해진 뒤), 못 만들었으면 21:40 에 다시. 키움 순위 API 는 그날 단면만 줘서 지난날은 다시 만들 수 없다 — 뷰어가 꺼져 있던 날은 빈 날로 남는다.',
+   '그 뒤 = 키움 일봉(수정주가)과 업종 일봉(코스피 001 · 코스닥 101)으로 기록한 날부터 45일 동안 날마다 채운다. 그 뒤 공시 = 다음 날 ~ 닷새 뒤 DART(곁가지 뺌).'
+  ].forEach(x=>ul.appendChild(el('li',null,x)));
+  det.appendChild(el('div','frGh','고르는 규칙 · 근거 순서')); det.appendChild(ul);
+  const ul2=el('ul','frList');
+  ['뉴스는 제목만 본다 — 본문 · 기사 시각과 주가 움직임의 앞뒤로 인과를 가리지 않는다. 근거는 "그날 그런 일이 있었다"이지 "그래서 올랐다"가 아니다.',
+   '언제 +20% 를 찍었는지(장중 시각)는 모른다 — 일별 고가만 본다.',
+   '키움 테마는 140여 개 · 테마마다 4~14종목이라 많은 회사가 테마 없음으로 나온다.',
+   '공시는 그 회사 것만 — 같은 업종 소식 · 정책 발표 · 해외 뉴스는 뉴스 제목에 회사 이름이 있을 때만 잡힌다.',
+   '표본이 쌓이기 전 ③ 의 숫자는 흔들린다 — 묶음 20건 아래는 흐리게만 보인다.',
+   '뉴스 제목은 언론사 저작물이라 이 PC 의 개인/ 폴더에만 두고 공개 저장소에 넣지 않는다.'
+  ].forEach(x=>ul2.appendChild(el('li',null,x)));
   det.appendChild(el('div','frGh','한계')); det.appendChild(ul2);
   return det;
 }
