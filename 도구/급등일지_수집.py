@@ -417,6 +417,81 @@ def stage_raw_naver(nv, date, out=OUT, status_from=None):
     return raw
 
 
+NV_NEWS = "https://m.stock.naver.com/api/news/stock/%s?pageSize=20&page=%d"
+
+
+def _norm_title(t):
+    """제목 맞추기용 — HTML 표시 · 말줄임 · 기호 · 띄어쓰기를 지운다(네이버는 긴 제목을 '...' 로 자른다)."""
+    import html
+    t = html.unescape(str(t or "")).strip()
+    t = re.sub(r"(\.\.\.|…)\s*$", "", t)
+    return re.sub(r"[\W_]+", "", t)
+
+
+def naver_news(codes, prev, errs, nv=None, pages=3):
+    """네이버 종목 뉴스(m.stock.naver.com/api/news/stock) — ({code: [{d, t, src, title, url, pc:'NV'}]}, {code: 받았나}).
+    전날(직전 거래일)보다 오래된 기사가 나오면 그만 받는다. 원문 주소(mobileNewsUrl)를 준다 — 화면의 기사 링크."""
+    import html
+    nv = nv or NV()
+    out, got = {}, {}
+    for c in codes:
+        rows, ok = [], True
+        for pg in range(1, pages + 1):
+            try:
+                js = nv.json(NV_NEWS % (c, pg))
+            except Exception as e:
+                errs.append("네이버 뉴스 %s: %s" % (c, type(e).__name__))
+                ok = False
+                break
+            old = False
+            for grp in js if isinstance(js, list) else []:
+                for it in (grp or {}).get("items") or []:
+                    dtm = str(it.get("datetime") or "")
+                    if len(dtm) < 12:
+                        continue
+                    if dtm[:8] < prev:
+                        old = True
+                        continue
+                    url = str(it.get("mobileNewsUrl") or "")
+                    rows.append({"d": dtm[:8], "t": dtm[8:12] + "00", "src": it.get("officeName"), "pc": "NV",
+                                 "title": html.unescape(str(it.get("title") or "")).strip(),
+                                 "url": url if url.startswith("https://n.news.naver.com/") else None})
+            if old or not js:
+                break
+        out[c], got[c] = rows, ok
+    return out, got
+
+
+def merge_news(kis, nvr):
+    """한투 제목에 네이버 원문 주소를 붙이고(같은 기사 — 앞부분이 같으면), 한투에 없는 네이버 기사는 더한다."""
+    kis, nvr = list(kis or []), list(nvr or [])
+    used = set()
+    out = []
+    for k in kis:
+        nk = _norm_title(k.get("title"))
+        hit = None
+        for i, n in enumerate(nvr):
+            if i in used or not n.get("url"):
+                continue
+            nn = _norm_title(n.get("title"))
+            if len(nn) >= 10 and len(nk) >= 10 and (nk.startswith(nn) or nn.startswith(nk)):
+                hit = i
+                break
+        row = dict(k)
+        if hit is not None:
+            used.add(hit)
+            row["url"] = nvr[hit]["url"]
+        out.append(row)
+    seen = {_norm_title(r.get("title")) for r in out}
+    for i, n in enumerate(nvr):
+        nn = _norm_title(n.get("title"))
+        if i in used or not nn or any(s2.startswith(nn) or nn.startswith(s2) for s2 in seen if len(s2) >= 10 and len(nn) >= 10):
+            continue
+        seen.add(nn)
+        out.append(dict(n))
+    return out
+
+
 def corp_map():
     """종목코드 → DART 고유번호(.cache/CORPCODE.xml — 수집기가 받아 둔 것)."""
     p = os.path.join(BASE, ".cache", "CORPCODE.xml")
@@ -512,7 +587,7 @@ def news_rows(rows, date, prev, name, longer=(), pref=False):
         dd, tt = str(n.get("d") or ""), str(n.get("t") or "")
         if dd == date or prev < dd < date or (dd == prev and tt >= "153000"):
             disc = G.is_disc(n)
-            out.append({"d": dd, "t": tt, "src": n.get("src"), "pc": n.get("pc"), "title": n.get("title"), "disc": disc,
+            out.append({"d": dd, "t": tt, "src": n.get("src"), "pc": n.get("pc"), "title": n.get("title"), "disc": disc, "url": n.get("url"),
                         "ok": (not disc) and G.news_ok(n.get("title"), name, longer, pref), "tags": [] if disc else G.news_tags(n.get("title"))})
     out.sort(key=lambda r: (r["d"], r["t"]), reverse=True)
     return out
@@ -548,6 +623,7 @@ def stage_build(date, out=OUT, tech_py=None, no_news=False, no_dart=False):
             time.sleep(0.15)
     gap = (dt.datetime.strptime(date, "%Y%m%d") - dt.datetime.strptime(prev, "%Y%m%d")).days if prev < date else 1
     news, news_got = ({}, {}) if no_news else tech_news(hits, tech_py, errs, days=gap + 3)     # 긴 연휴 뒤에도 전날 15:30 까지 닿게
+    nvn, nv_got = ({}, {}) if no_news else naver_news(hits, prev, errs)                       # 원문 주소 · 한투에 없는 기사
     names = raw.get("names") or [str(v.get("name") or "") for v in (raw.get("info") or {}).values()]
     old = read_json(rec_path(date, out)) or {}
     old_after = {it.get("code"): (it.get("after"), it.get("dart_after")) for it in old.get("items") or []}
@@ -560,7 +636,8 @@ def stage_build(date, out=OUT, tech_py=None, no_news=False, no_dart=False):
         pref = c[-1:] != "0"
         nm = G.base_name(info.get("name"), pref)
         longer = [n for n in names if nm and nm in n and n != nm and n != info.get("name")]      # SK ⊂ SK하이닉스
-        rows = news_rows(news.get(c), date, prev, info.get("name"), longer, pref)
+        rows = news_rows(merge_news(news.get(c), nvn.get(c)) if (news.get(c) is not None or nvn.get(c)) else None, date, prev,
+                         info.get("name"), longer, pref)
         listed = str(info.get("regDay") or "") == date
         fresh = listed and (d or {}).get("prev") is None          # 앞선 시세가 있으면 이전 · 재상장(기준가가 공모가가 아니다)
         item = {"code": c, "name": info.get("name"), "market": G.market_of(info), "sector": info.get("upName"), "size": info.get("upSizeName"),
@@ -574,7 +651,7 @@ def stage_build(date, out=OUT, tech_py=None, no_news=False, no_dart=False):
                 "themes": [{k: t[k] for k in ("cd", "nm", "flu_rt", "rising", "fall", "n")} for t in th[:4]],
                 "theme": G.theme_strength(th, c), "dart": dart.get(c) or [],
                 "dart_got": None if no_dart else dart_got.get(c, False),
-                "news": rows, "news_got": None if no_news else bool(news_got.get(c))}
+                "news": rows, "news_got": None if no_news else bool(news_got.get(c) or nv_got.get(c))}
         item["why"], item["group"] = G.why(item), G.group_of(item)            # 근거는 그 시간 제목 전부로 고른다
         keep = rows[:NEWS_KEEP]
         pick = next((r for r in rows[NEWS_KEEP:] if str(r.get("title") or "").strip() == item["why"]["line"]), None)

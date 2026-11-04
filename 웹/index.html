@@ -1519,6 +1519,8 @@ button.frFr{cursor:pointer}button.frFr:hover{background:rgba(255,255,255,.035)}
 .sgMain{display:inline-block;padding:1px 8px;border-radius:999px;font:700 var(--fs-2) var(--f-body);border:1px solid currentColor}
 .sgMain.ipo{color:var(--sg-ipo)}.sgMain.dart{color:var(--sg-dart)}.sgMain.news{color:var(--sg-news)}.sgMain.theme{color:var(--sg-theme)}.sgMain.flow{color:var(--sg-flow)}.sgMain.none{color:var(--sg-none)}
 .sgLine{margin-top:3px;font-size:var(--fs-2);color:var(--p-dim)}
+.sgLine a.sgA{color:inherit;text-decoration:underline dotted rgba(255,255,255,.35);text-underline-offset:3px}.sgLine a.sgA:hover{color:var(--p-hi);text-decoration-style:solid}
+.sgBlk li a.sgA{color:var(--p-hi);text-decoration:none}.sgBlk li a.sgA:hover{text-decoration:underline}.sgBlk li a.sgA:visited{color:#b9b2c9}
 .sgTbl td.tg{text-align:left;white-space:normal;min-width:84px}
 .sgChip{display:inline-block;margin:1px 4px 1px 0;padding:0 6px;border-radius:4px;background:rgba(255,255,255,.07);font:600 var(--fs-1) var(--f-body);color:var(--p-dim)}
 .sgRow{cursor:pointer}.sgRow:hover td{background:rgba(255,255,255,.025)}.sgRow.open td{background:rgba(240,181,74,.06)}
@@ -7920,6 +7922,10 @@ function sgP(v,d){ if(v==null||isNaN(v)) return '—'; return (v>0?'+':v<0?'−'
 function sgPx(v){ return v==null||isNaN(v)?'—':Math.round(v).toLocaleString('ko-KR'); }
 function sgRunName(m){ return m==='all'?'오늘 기록 만드는':m==='after'?'그 뒤 수익률 채우는':'요약 다시 세는'; }
 function sgHM(s){ s=String(s||''); return s.length>=4?s.slice(0,2)+':'+s.slice(2,4):''; }
+// 기사 링크 — 원문 주소(네이버 종목 뉴스에서 맞춘 것)가 있으면 그것, 없으면 네이버 뉴스에서 그 제목 그대로 찾는다(한투 뉴스는 주소를 주지 않는다)
+function sgNewsHref(x){ const u=String((x&&x.url)||''); if(/^https:\/\/(n\.news\.naver\.com|m\.stock\.naver\.com|news\.naver\.com)\//.test(u)) return u;
+  const t=String((x&&x.title)||'').replace(/["“”]/g,' ').replace(/\s+/g,' ').trim(); return 'https://search.naver.com/search.naver?where=news&query='+encodeURIComponent('"'+t+'"'); }
+function sgLinkA(text, href, tip){ const a=el('a','sgA',text); a.href=href; a.target='_blank'; a.rel='noopener noreferrer'; if(tip) a.title=tip; a.onclick=e=>e.stopPropagation(); return a; }
 
 async function viewSurge(p, run, date){
   p.innerHTML='';
@@ -8056,21 +8062,29 @@ function sgDay(D, past, today){
     tr.appendChild(el('td',it.fade<0?'dn':'',sgP(it.fade,1)));
     tr.appendChild(el('td',null,sgWon(it.tv)));
     tr.appendChild(el('td',null,sgWon(it.mcap)));
-    const w=it.why||{}, tw=el('td','why'); tw.appendChild(el('span','sgMain '+sgMainCls(w.main),w.main||'—')); tw.appendChild(el('div','sgLine',w.line||'')); tr.appendChild(tw);
+    const w=it.why||{}, tw=el('td','why'); tw.appendChild(el('span','sgMain '+sgMainCls(w.main),w.main||'—'));
+    const ln=el('div','sgLine'), mk=String(w.main||'').split(' · ')[0];
+    const nrow=mk==='뉴스'?(it.news||[]).find(n=>String(n.title||'').trim()===String(w.line||'').trim()):null;
+    const drow=mk==='공시'?(it.dart||[]).find(x=>String(w.line||'').indexOf(String(x.title||''))>=0):null;
+    if(nrow) ln.appendChild(sgLinkA(w.line||'', sgNewsHref(nrow), nrow.url?'기사 원문 — 새 탭':'네이버 뉴스에서 이 제목 찾기 — 새 탭'));
+    else if(drow&&drow.rcept_no) ln.appendChild(sgLinkA(w.line||'', 'https://dart.fss.or.kr/dsaf001/main.do?rcpNo='+encodeURIComponent(drow.rcept_no), 'DART 공시 원문 — 새 탭'));
+    else ln.textContent=w.line||'';
+    tw.appendChild(ln); tr.appendChild(tw);
     const tt=el('td','tg'); (w.tags||[]).forEach(x=>tt.appendChild(el('span','sgChip',x))); tr.appendChild(tt);
     const a=it.after||{};
     const old=sgAge(D.date,today)>45;
     [1,5,20].forEach(k=>{ const v=a['r'+k], x=a['x'+k]; const c=el('td',v==null?'dim':frSgn(v),v==null?(old?'못 채움':'—'):sgP(v,1)); c.title=v==null?(old?'45일 안에 못 채웠다(일봉을 받지 못함)':'아직 오지 않은 날'):'시장('+(it.market||'')+' 지수) 대비 '+(x==null?'못 셈':sgP(x,1)+'p'); tr.appendChild(c); });
     t.appendChild(tr);
     const ev=el('tr','sgEvRow'); ev.hidden=true; const ec=el('td'); ec.colSpan=11; ev.appendChild(ec); t.appendChild(ev);
-    tr.onclick=e=>{ if(e.target.closest('a')) return; ev.hidden=!ev.hidden; tr.classList.toggle('open',!ev.hidden); if(!ev.hidden&&!ec.firstChild) ec.appendChild(sgBoard(it, past[it.code]||[])); };
+    tr.onclick=e=>{ if(e.target.closest('a')) return; ev.hidden=!ev.hidden; tr.classList.toggle('open',!ev.hidden); if(!ev.hidden&&!ec.firstChild) ec.appendChild(sgBoard(it, past[it.code]||[], D.source)); };
   });
   wrap.appendChild(t); box.appendChild(wrap);
   box.appendChild(el('p','frNote','지킴(금색 이름) = 종가까지 +20% 이상 · 밀림 = 장중에만 찍고 내려옴. 고가 대비 = 종가 ÷ 장중 고가 − 1. 시세 · 거래대금은 키움 통합(KRX + NXT). 근거 칩 = 그날 붙은 근거 갈래 전부, 주된 근거 = 정해진 순서(신규 상장 → 공시 → 뉴스 → 테마 동반 → 수급)로 고른 하나. 그 뒤 = 다음 거래일부터 1 · 5 · 20 거래일 종가 수익률(키움 일봉 KRX 종가 · 수정주가 — 출발점이 표의 통합 종가와 다를 수 있다) — 칸에 손을 올리면 시장 대비.'));
   return box;
 }
 
-function sgBoard(it, past){
+function sgBoard(it, past, src){
+  const nvr=src==='naver';
   const g=el('div','sgBoard');
   const blk=(title,cls)=>{ const b=el('div','sgBlk'+(cls?' '+cls:'')); b.appendChild(el('h5',null,title)); g.appendChild(b); return b; };
   const b1=blk('공시 — 전날 · 그날 (DART)'), ds=it.dart||[];
@@ -8084,21 +8098,22 @@ function sgBoard(it, past){
   if(it.news_got===false) b2.appendChild(el('p','sgMiss','이번에 뉴스를 새로 받지 못했다 — '+(ns.length?'아래는 받아 둔 제목만':'제목이 없다는 뜻이 아니다')));
   if(ns.length){ const ul=el('ul'); ns.slice(0,13).forEach(x=>{ const li=el('li',x.ok?null:'off'); li.appendChild(el('time',null,frDot(x.d)+' '+sgHM(x.t)));
       if(x.disc) li.appendChild(el('span','sgChip','거래소 공시')); (x.tags||[]).forEach(t=>li.appendChild(el('span','sgChip',t)));
-      li.appendChild(document.createTextNode(x.title||'')); if(x.src) li.appendChild(el('small',null,' · '+x.src));
+      li.appendChild(sgLinkA(x.title||'', sgNewsHref(x), (x.ok?'':(x.disc?'근거로 안 씀(거래소 · 시장조치 알림) · ':'근거로 안 씀(회사 이름이 제목에 따로 없음 · 목록 기사) · '))+(x.url?'기사 원문 — 새 탭':'네이버 뉴스에서 이 제목 찾기 — 새 탭(한투 뉴스는 주소를 주지 않는다)')));
+      if(x.src) li.appendChild(el('small',null,' · '+x.src));
       if(!x.ok) li.title=x.disc?'근거로 안 씀 — 거래소 · 코스닥 공시 · 파생 시장조치(급등 뒤 알림)':'근거로 안 씀 — 회사 이름이 제목에 없거나 목록형 자동 기사'; ul.appendChild(li); }); b2.appendChild(ul);
     if(nn>ns.length) b2.appendChild(el('p',null,'그 시간 제목 '+nn+'건 가운데 최근 '+ns.length+'건(근거로 고른 제목은 늘 남긴다)')); }
   else if(it.news_got!==false) b2.appendChild(el('p',null,'그 시간 회사 뉴스 제목 없음(한투 뉴스 — 최근 닷새 3쪽까지 받는다)'));
-  const b3=blk('테마 — 키움 테마 · 같이 오른 종목'), th=it.theme;
+  const b3=blk(nvr?'테마 — 네이버 단면엔 키움 테마가 없다':'테마 — 키움 테마 · 같이 오른 종목'), th=it.theme;
   if(th){ b3.appendChild(el('p',null,(th.strong?'동반 — ':'약함 — ')+th.nm+' · 다른 '+(th.n_others||0)+'종목 평균 '+sgP(th.others,1)+(th.flu_rt!=null?' (테마 전체 '+sgP(th.flu_rt,1)+')':'')));
     if((th.comove||[]).length){ const ul=el('ul'); th.comove.forEach(m=>{ const li=el('li'); li.appendChild(document.createTextNode((m.name||m.code)+' ')); li.appendChild(el('b','up',sgP(m.flu_rt,1))); ul.appendChild(li); }); b3.appendChild(ul); }
     const rest=(it.themes||[]).filter(x=>x.nm!==th.nm); if(rest.length) b3.appendChild(el('p',null,'그 밖 테마: '+rest.map(x=>x.nm+' '+sgP(x.flu_rt,1)).join(' · '))); }
-  else b3.appendChild(el('p',null,'키움 테마에 없음 — 키움 테마는 140여 개 · 테마마다 4~14종목이라 많은 회사가 빠진다. 뉴스의 묶음 기사(동반 상승)를 같이 본다'));
-  const b4=blk('수급 — 그날 순매수 (키움 통합)'), fl=it.flows||{}, kv=el('div','sgKV');
+  else b3.appendChild(el('p',null,nvr?'키움 기록(20:20)으로 다시 만들면 채운다. 뉴스의 묶음 기사(동반 상승)를 같이 본다':'키움 테마에 없음 — 키움 테마는 140여 개 · 테마마다 4~14종목이라 많은 회사가 빠진다. 뉴스의 묶음 기사(동반 상승)를 같이 본다'));
+  const b4=blk(nvr?'수급 — 네이버 단면엔 없다':'수급 — 그날 순매수 (키움 통합)'), fl=it.flows||{}, kv=el('div','sgKV');
   ['개인','기관','외국계','프로그램'].forEach(k=>{ kv.appendChild(el('span',null,k==='외국계'?'외국계 창구':k)); kv.appendChild(el('b',frSgn(fl[k]),fl[k]==null?'—':sgWon(fl[k])+(it.tv&&fl[k]!=null?' ('+(fl[k]/it.tv*100).toFixed(0)+'%)':''))); });
   if(it.credit!=null){ kv.appendChild(el('span',null,'신용잔고율')); kv.appendChild(el('b',null,(+it.credit).toFixed(2)+'%')); }
   if(it.for_hold!=null){ kv.appendChild(el('span',null,'외국인 보유')); kv.appendChild(el('b',null,(+it.for_hold).toFixed(2)+'%')); }
   b4.appendChild(kv); b4.appendChild(el('p',null,'괄호 = 거래대금 대비. 개인 순매도(= 기관 · 외국인 · 기타법인이 산 몫)가 10% 넘으면 근거 칩 "수급". 외국인 순매수는 거래소가 수량으로만, 그날 밤엔 비워 줘서 칸이 없다 · 외국계 창구는 외국계 증권사로 낸 주문(투자자 갈래와 겹친다)'));
-  const b5=blk('기본 — 키움 종목 정보'), f=it.fund||{}, kv2=el('div','sgKV');
+  const b5=blk(nvr?'기본 — 네이버(시총 · 종가만)':'기본 — 키움 종목 정보'), f=it.fund||{}, kv2=el('div','sgKV');
   [['시총',sgWon(it.mcap)],['PER',f.per!=null?f.per.toFixed(1):'—'],['PBR',f.pbr!=null?f.pbr.toFixed(2):'—'],['ROE',f.roe!=null?f.roe.toFixed(1)+'%':'—'],['매출',sgWon(f.rev)],['영업이익',sgWon(f.op)],['순이익',sgWon(f.ni)],
    ['250일 최고 · 최저',sgPx(f.hi250)+' · '+sgPx(f.lo250)],['종가 · 기준가',sgPx(it.close)+' · '+sgPx(it.base)]].forEach(([k,v])=>{ kv2.appendChild(el('span',null,k)); kv2.appendChild(el('b',null,v)); });
   b5.appendChild(kv2); b5.appendChild(el('p',null,'매출 · 이익 = 키움 기본정보(직전 사업연도 연간)'));

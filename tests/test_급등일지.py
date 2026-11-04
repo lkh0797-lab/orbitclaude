@@ -295,6 +295,7 @@ def test_build_picks_from_all_titles_and_keeps_the_pick(monkeypatch, tmp_path):
     rows = [{"d": "20261104", "t": "%06d" % (150000 - i * 100), "title": "한화솔루션 급등 %d" % i, "pc": "2"} for i in range(14)]
     rows.append({"d": "20261103", "t": "170000", "title": "한화솔루션, 1조 공급 계약 수주", "pc": "2"})
     monkeypatch.setattr(TOOL, "tech_news", lambda codes, tech_py, errs, days=5: ({"009830": rows}, {"009830": True}))
+    monkeypatch.setattr(TOOL, "naver_news", lambda codes, prev, errs, nv=None, pages=3: ({}, {}))
     rec = TOOL.stage_build("20261104", out, "x", no_news=False, no_dart=True)
     it = rec["items"][0]
     assert it["why"]["main"] == "뉴스 · 수주·계약" and it["news_n"] == 15 and len(it["news"]) == TOOL.NEWS_KEEP + 1
@@ -308,6 +309,7 @@ def test_build_marks_sources_it_could_not_get(monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, "설정", types.SimpleNamespace(dart_api_key=lambda: "k"))
     monkeypatch.setattr(TOOL, "corp_map", lambda: {})                       # CORPCODE.xml 이 빈 날(2026-11-02 실제로 있었다)
     monkeypatch.setattr(TOOL, "tech_news", lambda codes, tech_py, errs, days=5: (errs.append("뉴스: Tech news 코드 1") or {"009830": None}, {"009830": False}))
+    monkeypatch.setattr(TOOL, "naver_news", lambda codes, prev, errs, nv=None, pages=3: ({}, {"009830": False}))
     rec = TOOL.stage_build("20261104", out, "x")
     it = rec["items"][0]
     assert it["dart_got"] is False and it["news_got"] is False and it["news"] == []
@@ -558,3 +560,15 @@ def test_closed_marker_only_after_close(monkeypatch, tmp_path):
         monkeypatch.setattr(TOOL, "now", lambda hm=hm: dt.datetime(2026, 11, 4, *hm, tzinfo=TOOL.KST))
         assert TOOL.stage_raw(_ProbeKW(), "20261104", str(tmp_path)) is None
         assert os.path.exists(TOOL.closed_path("20261104", str(tmp_path))) is want
+
+
+def test_merge_news_attaches_article_links_and_adds_naver_only():
+    kis = [{"d": "20261104", "t": "161900", "title": "美 '블루웨이브' 친환경주 급등…한화솔루션 18%↑[핫종목](종합)", "pc": "2"},
+           {"d": "20261104", "t": "100000", "title": "한화솔루션 장중 이야기", "pc": "2"}]
+    nvr = [{"d": "20261104", "t": "161900", "title": "美 &#39;블루웨이브&#39; 친환경주 급등…한화솔루션 18%↑[핫종목]...".replace("&#39;", "'"),
+            "url": "https://n.news.naver.com/mnews/article/421/0009270270", "pc": "NV", "src": "뉴스1"},
+           {"d": "20261104", "t": "150000", "title": "한화솔루션, 태양광 수주 기대", "url": "https://n.news.naver.com/mnews/article/1/2", "pc": "NV", "src": "x"}]
+    m = TOOL.merge_news(kis, nvr)
+    assert m[0]["url"].endswith("/421/0009270270") and "url" not in m[1] and m[2]["title"] == "한화솔루션, 태양광 수주 기대" and len(m) == 3
+    assert TOOL._norm_title("A &quot;B&quot; 급등...") == TOOL._norm_title('A "B" 급등')
+
