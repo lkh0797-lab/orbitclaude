@@ -14254,9 +14254,11 @@ const RC_KEYS=Object.keys(GR_PHASE);
 const DRK_BAND=3;                                  // %p — 드러켄밀러.PHASE_BAND
 // 분기 품질(드러켄밀러.py series · accel · per_share 가 단다)
 const DRK_QN={gap:'빠진 분기',basis:'기준(연결/별도 · 범위)이 다른 4분기',asfiled:'재작성 비교값 없음 — 공시 당시 값',mix:'재작성/공시 당시 섞임',
-  amended:'정정본 값(알 수 있던 날이 늦음)',neg:'음수 매출 제외',dup:'같은 값 반복 제외',fy:'결산월 다름 — 그 해 계산 제외',unit:'주당순이익 단위 오류 고침',
-  cut:'분할 전 주식 수를 되살리지 못한 분기 — PER 백분위에서 뺌'};
-const DRK_QS={gap:'빠짐',basis:'기준',asfiled:'공시 당시',mix:'섞임',amended:'정정',neg:'음수',dup:'반복',fy:'결산월',unit:'단위',cut:'분할'};
+  amended:'정정본 값(알 수 있던 날이 늦음)',neg:'음수 매출 제외',dup:'같은 값 반복 제외',fy:'결산월 다름 — 그 해 계산 제외',unit:'단위 오류 고침(보고서 배수 · 주당순이익)',
+  cut:'분할 전 주식 수를 되살리지 못한 분기 — PER 백분위에서 뺌',fx:'외화 보고 — 월평균 환율로 원화 환산',ytd:'첫 보고서 누적값 — 다음 해 비교값(3개월)으로 바꿈',
+  stub:'분할 · 신설 첫 기간(3개월 미만) — 전년 대비 · 4분기 합에서 뺌'};
+const DRK_QS={gap:'빠짐',basis:'기준',asfiled:'공시 당시',mix:'섞임',amended:'정정',neg:'음수',dup:'반복',fy:'결산월',unit:'단위',cut:'분할',fx:'환산',ytd:'누적',stub:'짧은 기간'};
+const DRK_QINFO=['amended','asfiled','mix','fx','ytd'];   // 값을 고쳐 쓴 표시 — 계산을 막은 까닭이 아니다
 const dNum=v=>v!==null&&v!==undefined&&isFinite(v);
 const dPct=(v,d=1)=>dNum(v)?(v>=0?'+':'')+v.toFixed(d)+'%':'—';
 const dPp=(v,d=1)=>dNum(v)?(v>=0?'+':'')+v.toFixed(d)+'%p':'—';
@@ -14425,7 +14427,7 @@ function drkPlate(plate, R, c, d, bt, ev){
     if(now.streak>=2) ev2.push(now.streak+'분기째 흐름 '+DRK_DIRN[drkDir(now)]+'.');
     if(now.turn) ev2.push('이번 분기에 흐름이 '+(now.turn==='up'?'내림에서 오름으로':'오름에서 내림으로')+' 뒤집혔다.');
     if(now['엇갈림']) ev2.push('이번 분기 하나만 보면 반대로 움직였다(직전 분기 대비 '+dPp(now.C,1)+').');
-    if(lastD.n>now.n) ev2.push('가장 최근 '+lastD.label+'는 흐름을 못 정했다('+(K.lag||((lastD['품질']||[]).map(k=>DRK_QS[k]||k).join(' · ')||'앞 분기 자료 부족'))+').');
+    if(lastD.n>now.n) ev2.push('가장 최근 '+lastD.label+'는 흐름을 못 정했다('+(K.lag||((lastD['품질']||[]).filter(k=>k!=='fx'&&k!=='ytd').map(k=>DRK_QS[k]||k).join(' · ')||'앞 분기 자료 부족'))+').');
     if(ev2.length) hl.appendChild(el('p',null,ev2.join(' ')));
   } else hl.appendChild(el('h3',null,'분기 자료가 모자라 흐름을 못 정했다'));
   hl.appendChild(el('p','drkWhat','이 화면은 분기 보고서의 '+(M==='매출'?'매출로':'영업이익으로')+' 두 가지를 잰다 — 1년 전보다 늘고 있나(증가율), 그 증가율이 반년 전보다 올랐나(흐름). '+
@@ -14591,9 +14593,10 @@ function drkLagCause(R, now, lastD, M){
   }
   const by=Object.fromEntries(R.map(r=>[r.n,r])), key=M==='매출'?'매출액':'영업이익';
   const bad=[]; for(let n=now.n+1;n<=lastD.n;n++){ const r=by[n]; if(!r||!dNum(r.Y)) bad.push(n); }
-  const why=n=>{ const r=by[n]||{}, q=(r['품질']||[]).filter(k=>!['amended','asfiled','mix'].includes(k));
+  const why=n=>{ const r=by[n]||{}, q=(r['품질']||[]).filter(k=>!DRK_QINFO.includes(k));
     if(q.length) return lab(n)+'('+q.map(k=>DRK_QS[k]||k).join(' · ')+')';
-    const b=by[n-4]; return lab(n)+(b&&!dNum(b[key]) ? '(1년 전 '+lab(n-4)+' 값 없음)'
+    const b=by[n-4]; return lab(n)+(b&&(b['품질']||[]).includes('stub') ? '(1년 전 '+lab(n-4)+' — 분할 · 신설 첫 기간이라 3개월이 안 돼 기저로 안 씀)'
+      : b&&!dNum(b[key]) ? '(1년 전 '+lab(n-4)+' 값 없음)'
       : key==='영업이익' ? '(1년 전 영업이익이 음수이거나 너무 작아 전년 대비 없음)' : '(전년 대비 없음)'); };
   if(!bad.length) return '앞 분기 자료 부족(재작성 · 공시 당시 값 섞임 등)';
   return '계산을 막은 분기 — '+bad.slice(0,4).map(why).join(' · ')+(bad.length>4?' 외':'');

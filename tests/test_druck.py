@@ -640,8 +640,8 @@ def year_table(fs_q1="CFS", fs_q4="CFS"):
             (2024, 4): mk_q(460, op=40, capex=20, fs=fs_q4, 재고자산=460, 매출채권=230)}
 
 
-def test_version_is_5():
-    assert DRK.VERSION == 5
+def test_version_is_6():
+    assert DRK.VERSION == 6
 
 
 def test_q4_derived_value_and_restated_yoy(monkeypatch):
@@ -1700,3 +1700,229 @@ def test_report_scaled_by_million_is_divided_and_tagged(monkeypatch):
     t4 = {(2017, 3): mk_q(2.2e11, cum=6.3e11), (2017, 4): mk_q(8.6e17), (2018, 1): mk_q(2.4e11)}   # 사업보고서가 ×1e6 — 연간 쪽을 나눈다
     q4 = {p["label"]: p for p in run_series(monkeypatch, t4, [2017, 2018])}["2017Q4"]
     assert q4["매출액"] == pytest.approx(8.6e11 - 6.3e11) and q4["품질"] == ["unit"]
+
+
+def test_report_unit_down_whole_report_fixed_with_balance_sheet(monkeypatch):
+    """SK네트웍스 2017Q3 꼴 — 3분기 보고서 통째(손익 · 잔액 · CAPEX)가 ×1e-6, EPS 만 원 단위로 맞다. 뒤 이웃은 연간 ÷ 4 로 견주고
+    (4분기 = 연간 − 이 누적이라 같이 틀린다), 잔액이 같은 배수로 어긋났으니 ×1e6. EPS 는 앞뒤 역산 주식 수(2.5억 주)에 맞는 쪽 — 그대로."""
+    t = {(2017, 2): mk_q(3.0e12, cum=5.9e12, ni=4.0e10, EPS=160.0, capex=1.4e11, 자본총계=3.5e12, 재고자산=1.0e12),
+         (2017, 3): mk_q(3.1e6, cum=9.0e6, ni=4.2e4, EPS=168.0, capex=2.1e5, 자본총계=3.5e6, 재고자산=1.05e6),
+         (2017, 4): mk_q(1.24e13, ni=1.7e11, EPS=680.0, capex=2.8e11, 자본총계=3.6e12, 재고자산=1.1e12)}
+    by = {p["label"]: p for p in run_series(monkeypatch, t, [2017])}
+    q3 = by["2017Q3"]
+    assert q3["품질"] == ["unit"] and q3["매출액"] == pytest.approx(3.1e12) and q3["지배순이익"] == pytest.approx(4.2e10) and q3["EPS"] == 168.0
+    assert q3["자본총계"] == pytest.approx(3.5e12) and q3["재고자산"] == pytest.approx(1.05e12) and q3["CAPEX"] == pytest.approx(2.1e11 - 1.4e11)
+    assert by["2017Q4"]["매출액"] == pytest.approx(1.24e13 - 9.0e12) and by["2017Q4"]["CAPEX"] == pytest.approx(2.8e11 - 2.1e11)
+    bio = {(2020, 1): mk_q(5.0e9, 자본총계=1.0e11), (2020, 2): mk_q(3.0e6, 자본총계=1.0e11), (2020, 3): mk_q(4.0e9, cum=1.2e10, 자본총계=1.0e11)}
+    q2 = {p["label"]: p for p in run_series(monkeypatch, bio, [2020])}["2020Q2"]     # 매출만 작고 잔액은 멀쩡 — 진짜 작은 분기(손대지 않음)
+    assert q2["매출액"] == 3.0e6 and "unit" not in q2["품질"]
+
+
+def test_report_unit_q3_scaled_up_uses_annual_neighbor(monkeypatch):
+    """콜마비앤에이치 2015Q3 꼴 — 3분기 보고서가 ×1e6(손익 · 잔액 · CAPEX). 뒤 이웃 4분기(연간 − 3분기 누적)가 음수라 예전엔 못 봤다 — 연간 ÷ 4 로 견준다."""
+    t = {(2015, 2): mk_q(1.0e11, cum=1.9e11, capex=2.0e10, 자본총계=2.0e11),
+         (2015, 3): mk_q(1.1e17, cum=3.0e17, capex=3.0e16, 자본총계=2.1e17),
+         (2015, 4): mk_q(4.2e11, capex=4.0e10, 자본총계=2.2e11)}
+    by = {p["label"]: p for p in run_series(monkeypatch, t, [2015])}
+    q3 = by["2015Q3"]
+    assert q3["품질"] == ["unit"] and q3["매출액"] == pytest.approx(1.1e11) and q3["자본총계"] == pytest.approx(2.1e11)
+    assert q3["CAPEX"] == pytest.approx(3.0e10 - 2.0e10) and by["2015Q4"]["매출액"] == pytest.approx(4.2e11 - 3.0e11)
+
+
+# ---------------------------------------------------------------- v6 — 외화 원장 · 그해 첫 보고서 누적 · 분할 신설 첫 기간 (2026-11-05)
+def test_period_data_reads_currency_and_period_no(monkeypatch):
+    rows = [dict(row("IS", "ifrs-full_Revenue", "매출액", thstrm_amount=1630403000, thstrm_add_amount=3164261000, frmtrm_q_amount=1566660000),
+                 currency="USD", thstrm_nm="제 13 기 반기말"),
+            dict(row("BS", "ifrs-full_Equity", "자본총계", thstrm_amount=5000000000), currency="usd", thstrm_nm="제 13 기 반기말")]
+    monkeypatch.setattr(DRK.FIN, "fetch_statement", fake_fetch({(2026, "11012", "CFS"): stmt(rows)}))
+    d = DRK.period_data("C", 2026, 2)
+    assert d["_cur"] == "USD" and d["_기수"] == 13 and d["매출액"] == 1630403000
+    monkeypatch.setattr(DRK.FIN, "fetch_statement", fake_fetch({(2026, "11012", "CFS"): stmt([row("IS", "ifrs-full_Revenue", "매출액", thstrm_amount=10)])}))
+    d = DRK.period_data("C", 2026, 2)
+    assert "_cur" not in d and "_기수" not in d                  # 칸이 없으면(본문 대체 · 시험 줄) 원화로 본다
+
+
+def _usd_rates():
+    """2022 1,200 · 2023 1~9월 1,300 · 10~12월 1,320 · 2024 1분기 1,330 · 2분기 1,350 · 3분기 1,340 · 4분기 1,400."""
+    r = {}
+    for m in range(1, 13):
+        r["2022%02d" % m] = 1200.0
+        r["2023%02d" % m] = 1300.0 if m <= 9 else 1320.0
+        r["2024%02d" % m] = {1: 1330.0, 2: 1350.0, 3: 1340.0, 4: 1400.0}[(m - 1) // 3 + 1]
+    return {"USD": r}
+
+
+def test_foreign_currency_ledger_converted_to_krw(monkeypatch):
+    """두산밥캣 꼴 — 2023 3분기까지 원화, 2023 사업보고서부터 USD. 손익은 그 기간 월평균 환율 평균, 4분기 연간은 같은 통화 3분기 누적만큼 1~9월 ·
+    나머지 10~12월(4분기 = 그 분기 환율로 바꾼 값), 잔액은 끝 달. 원화 3분기 뒤 USD 연간은 열두 달 평균 하나로. 전년 대비가 −99.9% 로 무너지지 않고
+    4분기가 basis 로 비지 않는다."""
+    monkeypatch.setattr(DRK, "fx_rates", _usd_rates)
+    monkeypatch.setattr(DRK, "_fx_try", lambda *a: pytest.fail("환율이 다 있는데 ECOS 를 불렀다"))
+    U = {"_cur": "USD"}
+    t = {(2023, 1): mk_q(2.5e12, prev=2.4e12), (2023, 2): mk_q(2.6e12, cum=5.1e12, prev=2.4e12),
+         (2023, 3): mk_q(2.7e12, cum=7.8e12, prev=2.4e12, prev_cum=7.2e12),
+         (2023, 4): mk_q(8.0e9, prev_ann=8.0e9, **U),
+         (2024, 1): mk_q(2.0e9, prev=2.0e9, ni=1.5e8, EPS=1.5, 재고자산=1.0e9, **U),
+         (2024, 2): mk_q(2.1e9, cum=4.1e9, prev=2.0e9, prev_cum=4.0e9, **U),
+         (2024, 3): mk_q(2.0e9, cum=6.1e9, prev=2.0e9, prev_cum=6.0e9, **U),
+         (2024, 4): mk_q(8.2e9, prev_ann=8.0e9, **U)}
+    by = {p["label"]: p for p in run_series(monkeypatch, t, [2023, 2024])}
+    assert by["2023Q3"]["매출액"] == 2.7e12 and "fx" not in by["2023Q3"]["품질"]
+    q4 = by["2023Q4"]                                                 # USD 연간 × 2023 열두 달 평균 1,305 − 원화 3분기 누적
+    assert q4["매출액"] == pytest.approx(8.0e9 * 1305 - 7.8e12) and q4["매출액_전"] == pytest.approx(8.0e9 * 1200 - 7.2e12) and q4["품질"] == ["fx"]
+    q1 = by["2024Q1"]
+    assert q1["매출액"] == pytest.approx(2.0e9 * 1330) and q1["매출액_전"] == pytest.approx(2.0e9 * 1300) and q1["품질"] == ["fx"]
+    assert q1["EPS"] == pytest.approx(1.5 * 1330) and q1["지배순이익"] == pytest.approx(1.5e8 * 1330) and q1["재고자산"] == pytest.approx(1.0e9 * 1330)
+    assert q1["매출YoY"] == pytest.approx((2.66 / 2.5 - 1) * 100) and q1["YoY_r"] == pytest.approx((1330 / 1300 - 1) * 100)
+    assert by["2024Q2"]["매출액"] == pytest.approx(2.1e9 * 1350)
+    q4b = by["2024Q4"]                                                # 3분기 누적 6.1e9 는 1~9월 평균 1,340, 나머지 2.1e9 는 4분기 1,400
+    assert q4b["매출액"] == pytest.approx(2.1e9 * 1400) and q4b["매출액_전"] == pytest.approx(2.0e9 * 1320) and q4b["품질"] == ["fx"]
+    assert q4b["매출YoY"] == pytest.approx((2.1e9 * 1400 / (8.0e9 * 1305 - 7.8e12) - 1) * 100)
+    assert t[(2024, 1)]["매출액"] == 2.0e9                             # 원장 사본만 고친다
+
+
+def test_fx_missing_months_blank_values_and_recent_is_transient(monkeypatch):
+    """환율이 빈 달 — ECOS 에 한 번 더 묻고(끝난 달까지), 그래도 없으면 그 값은 비운다(외화를 남기지 않는다). 빈 달이 최근 6개월 안이면 일시 오류,
+    모르는 통화는 받을 수 없으니 비우기만."""
+    asked = []
+    monkeypatch.setattr(DRK, "fx_rates", lambda: {"USD": {}})
+    monkeypatch.setattr(DRK, "_fx_try", lambda cur, upto: asked.append((cur, upto)) or False)
+    monkeypatch.setattr(DRK, "_this_month", lambda: "202611")
+    t = {(2024, 1): mk_q(2.0e9, prev=1.9e9, _cur="USD"), (2024, 2): mk_q(2.1e9, cum=4.1e9, _cur="USD")}
+    pts = run_series(monkeypatch, t, [2024])
+    assert all(p.get("매출액") is None and p["품질"] == ["fx"] for p in pts) and DRK.LAST["transient"] == 0
+    assert asked == [("USD", "202406")]
+    run_series(monkeypatch, {(2026, 2): mk_q(2.1e9, _cur="USD")}, [2026])     # 2026-04 ~ 06 — 최근 달
+    assert DRK.LAST["transient"] == 1
+    pts = run_series(monkeypatch, {(2026, 2): mk_q(2.1e9, _cur="HKD")}, [2026])
+    assert pts[0].get("매출액") is None and pts[0]["품질"] == ["fx"] and DRK.LAST["transient"] == 0 and len(asked) == 2
+
+
+def test_fx_fetch_merges_more_months_and_rates_overlay(monkeypatch, tmp_path):
+    src, more = tmp_path / "fx_monthly.json", tmp_path / "druck_fx.json"
+    src.write_text(json.dumps({"USD": {"202605": 1370.0, "202606": 1375.0}, "JPY": {"202606": 9.1}, "ts": 1}), encoding="utf-8")
+    monkeypatch.setattr(DRK, "FX_SRC", str(src))
+    monkeypatch.setattr(DRK, "FX_MORE", str(more))
+    monkeypatch.delenv("GIUP_READONLY", raising=False)
+    monkeypatch.setattr(DRK.FIN.설정, "get", lambda name, default=None: "KEY" if name == "ECOS_API_KEY" else default)
+    urls = []
+
+    def get(url, timeout=None, params=None):
+        urls.append(url)
+        rows = {"0000001": [{"TIME": "202607", "DATA_VALUE": "1380.5"}], "0000002": [{"TIME": "202607", "DATA_VALUE": "915.0"}]}[url.split("/")[-2]]
+        return _Resp({"StatisticSearch": {"row": rows}})
+    monkeypatch.setattr(DRK.FIN.requests, "get", get)
+    assert DRK._fx_fetch("USD", "202607") is True and "/201401/202607/0000001/" in urls[0]
+    assert DRK._fx_fetch("JPY", "202607") is True
+    fx = DRK.fx_rates()
+    assert fx["USD"] == {"202605": 1370.0, "202606": 1375.0, "202607": 1380.5} and fx["JPY"]["202607"] == pytest.approx(9.15)
+    assert DRK._fx_fetch("HKD", "202607") is False and len(urls) == 2                     # 모르는 통화
+    monkeypatch.setenv("GIUP_READONLY", "1")
+    assert DRK._fx_fetch("USD", "202608") is False and len(urls) == 2                     # 조회 전용은 받지 않는다
+
+
+def test_first_report_cumulative_replaced_from_next_year_comparatives(monkeypatch):
+    """씨엠티엑스 2025 반기 — 그해 첫 보고서의 3개월 칸 773.5 = 1~2분기 누적(비교 칸 400.8 도 전년 누적). 다음 해 1 · 2분기 보고서의 비교 칸
+    369.5 + 404.0 이 맞으면 누적으로 보고 2분기 단독 = 404.0(다음 해 같은 분기 비교 칸), 비교 칸은 버린다 — 다음 해 전년 대비 −38% → +18.6%."""
+    E8 = 1e8
+    t = {(2025, 2): mk_q(773.5 * E8, cum=773.5 * E8, prev=400.8 * E8, prev_cum=400.8 * E8, op=77 * E8, ni=60 * E8, EPS=600.0,
+                         **{"영업이익_누적": 77 * E8, "지배순이익_누적": 60 * E8, "EPS_누적": 600.0}),
+         (2025, 3): mk_q(410.3 * E8, cum=1183.8 * E8, prev=329.7 * E8, prev_cum=730.4 * E8, op=40 * E8),
+         (2026, 1): mk_q(441.2 * E8, prev=369.5 * E8, op=45 * E8, **{"영업이익_전": 35 * E8}),
+         (2026, 2): mk_q(479.0 * E8, cum=920.2 * E8, prev=404.0 * E8, prev_cum=773.5 * E8, op=50 * E8,
+                         **{"영업이익_전": 42 * E8, "지배순이익_전": 32 * E8, "EPS_전": 310.0})}
+    by = {p["label"]: p for p in run_series(monkeypatch, t, [2025, 2026])}
+    q = by["2025Q2"]
+    assert q["매출액"] == pytest.approx(404.0 * E8) and q["영업이익"] == pytest.approx(42 * E8) and q["EPS"] == 310.0
+    assert q["지배순이익"] == pytest.approx(32 * E8) and q.get("매출액_전") is None and q["품질"] == ["ytd"]
+    assert by["2025Q3"]["매출액"] == pytest.approx(410.3 * E8) and by["2025Q3"]["품질"] == []
+    yoy = (479.0 / 404.0 - 1) * 100
+    assert by["2026Q2"]["매출YoY"] == pytest.approx(yoy) and by["2026Q2"]["YoY_r"] == pytest.approx(yoy)
+    assert t[(2025, 2)]["매출액"] == 773.5 * E8                                            # 원장 사본만 고친다
+    t[(2026, 1)] = mk_q(441.2 * E8, prev=369.5 * E8, op=45 * E8, fs="OFS", **{"영업이익_전": 35 * E8})   # 다음 해 기준이 다르면 손대지 않는다
+    assert {p["label"]: p for p in run_series(monkeypatch, t, [2025, 2026])}["2025Q2"]["매출액"] == 773.5 * E8
+    t[(2026, 1)] = mk_q(441.2 * E8, prev=300.0 * E8, op=45 * E8, **{"영업이익_전": 35 * E8})   # 합이 안 맞으면 그대로
+    assert {p["label"]: p for p in run_series(monkeypatch, t, [2025, 2026])}["2025Q2"]["매출액"] == 773.5 * E8
+
+
+def _stub_table():
+    """한화비전 꼴 — 2024-09-01 분할 신설. 2024Q3 = 9월 한 달(제 1 기, 1,395억), 2025Q3 보고서의 비교 칸도 그 한 달(1,395억)."""
+    E8 = 1e8
+    return {(2024, 3): mk_q(1395 * E8, cum=1395 * E8, op=50 * E8, ni=40 * E8, EPS=80.0,
+                            **{"_기수": 1, "영업이익_누적": 50 * E8, "지배순이익_누적": 40 * E8, "EPS_누적": 80.0}),
+            (2024, 4): mk_q(4933 * E8, op=250 * E8, ni=190 * E8, EPS=380.0),
+            (2025, 1): mk_q(3300 * E8, op=120 * E8, ni=90 * E8, EPS=180.0),
+            (2025, 2): mk_q(3600 * E8, cum=6900 * E8, op=150 * E8, ni=110 * E8, EPS=220.0),
+            (2025, 3): mk_q(4227 * E8, cum=11127 * E8, prev=1395 * E8, prev_cum=1395 * E8, op=180 * E8, ni=130 * E8, EPS=260.0,
+                            **{"영업이익_전": 50 * E8}),
+            (2025, 4): mk_q(15500 * E8, prev_ann=4933 * E8),
+            (2026, 1): mk_q(3500 * E8, prev=3300 * E8, op=130 * E8, ni=95 * E8, EPS=190.0)}
+
+
+def test_stub_first_period_marked_and_left_out_of_yoy_and_ttm(monkeypatch):
+    """짧은 첫 기간(stub)은 값은 그대로 두고 표시만 — 그 분기를 기저로 하는 다음 해 전년 대비(공시 당시 · 같은 짧은 기간을 다시 적은 비교 칸 둘 다)와
+    그 분기가 낀 4분기 합(매출 · 영업이익 · EPS)을 내지 않는다. 다음 해 비교 칸이 온전한 3개월로 다시 적혔으면 재작성 전년 대비는 쓴다."""
+    E8 = 1e8
+    monkeypatch.setattr(DRK, "est_date", lambda corp, offline=False: "20240901")
+    t = _stub_table()
+    pts = run_series(monkeypatch, t, [2024, 2025, 2026])
+    by = {p["label"]: p for p in pts}
+    assert by["2024Q3"]["품질"] == ["stub"] and by["2024Q3"]["매출액"] == 1395 * E8 and "stub" not in by["2024Q4"]["품질"]
+    q = by["2025Q3"]
+    assert q["매출YoY"] is None and q["YoY_r"] is None and q["영업이익YoY"] is None and q["영업이익YoY_r"] is None
+    assert q["매출액_전"] == 1395 * E8                                                    # 원장 칸은 그대로(실적발표 화면이 쓴다)
+    assert by["2025Q4"]["매출YoY"] == pytest.approx(((15500 - 11127) / (4933 - 1395) - 1) * 100)
+    assert by["2025Q2"]["매출_TTM"] is None and by["2025Q2"]["영업이익_TTM"] is None
+    assert by["2025Q3"]["매출_TTM"] == pytest.approx((3538 + 3300 + 3600 + 4227) * E8)
+    DRK.per_share(pts, [])
+    assert by["2025Q2"]["EPS_TTM"] is None and by["2025Q2"]["EPS_TTM_raw"] is None and by["2025Q3"]["EPS_TTM"] == pytest.approx(960.0)
+    assert "분할" in DRK._no_eps_reason(pts, by["2025Q2"])
+    t[(2025, 3)] = dict(t[(2025, 3)], 매출액_전=4000 * E8)                                    # 온전한 3개월로 다시 적은 비교 칸
+    q = {p["label"]: p for p in run_series(monkeypatch, t, [2024, 2025, 2026])}["2025Q3"]
+    assert q["YoY_r"] == pytest.approx((4227 / 4000 - 1) * 100) and q["매출YoY"] is None
+
+
+def test_stub_decided_by_establishment_date(monkeypatch):
+    """설립일이 그 분기를 90% 넘게 덮거나(원익IPS 꼴 7월 3일) 분기 전이면(새 상장사) 짧은 첫 기간이 아니다. 설립일을 못 얻으면 '제 1 기'로만 —
+    진짜 고유번호면 그 빌드는 일시 오류(캐시하지 않음). 다음 분기 보고서에 전년 비교 칸이 있으면 후보도 아니다(설립일을 묻지 않는다)."""
+    monkeypatch.delenv("GIUP_READONLY", raising=False)
+    t = _stub_table()
+    for est, want in (("20240703", []), ("20100101", []), ("20240901", ["2024Q3"])):
+        monkeypatch.setattr(DRK, "est_date", lambda corp, offline=False, e=est: e)
+        assert [p["label"] for p in run_series(monkeypatch, t, [2024, 2025, 2026]) if "stub" in p["품질"]] == want
+    monkeypatch.setattr(DRK, "est_date", lambda corp, offline=False: None)
+    assert "stub" in run_series(monkeypatch, t, [2024, 2025, 2026])[0]["품질"] and DRK.LAST["transient"] == 0   # 시험 고유번호('C')
+    t2 = dict(t)
+    t2[(2024, 3)] = dict(t[(2024, 3)], _기수=7)
+    assert "stub" not in run_series(monkeypatch, t2, [2024, 2025, 2026])[0]["품질"]
+    monkeypatch.setattr(DRK, "period_data", lambda corp, y, q, offline=False, **kw: t.get((y, q)))
+    DRK.series("00123456", "000000", [2024, 2025, 2026], meta={})
+    assert DRK.LAST["transient"] == 1
+    t3 = dict(t)
+    t3[(2024, 4)] = mk_q(4933e8, prev_ann=1.0e12)
+    monkeypatch.setattr(DRK, "est_date", lambda corp, offline=False: pytest.fail("후보가 아닌데 설립일을 물었다"))
+    assert "stub" not in run_series(monkeypatch, t3, [2024, 2025, 2026])[0]["품질"]
+
+
+def test_est_date_cached_once_and_guarded(monkeypatch, tmp_path):
+    monkeypatch.setattr(DRK, "EST_PATH", str(tmp_path / "est.json"))
+    monkeypatch.delenv("GIUP_READONLY", raising=False)
+    calls = []
+    replies = {"00000001": {"status": "000", "est_dt": "20240901"}, "00000002": {"status": "013"}, "00000003": {"status": "020"}}
+
+    def get(url, timeout=None, params=None):
+        calls.append(params["corp_code"])
+        return _Resp(replies[params["corp_code"]])
+    monkeypatch.setattr(DRK.FIN.requests, "get", get)
+    assert DRK.est_date("C") is None and calls == []                                           # 고유번호 꼴이 아니다(시험)
+    assert DRK.est_date("00000001") == "20240901" and DRK.est_date("00000001") == "20240901" and calls == ["00000001"]
+    assert DRK.est_date("00000002") == "" and DRK.est_date("00000002") == "" and calls.count("00000002") == 1   # 자료 없음 — 다시 묻지 않는다
+    assert DRK.est_date("00000003") is None and DRK.est_date("00000003") is None and calls.count("00000003") == 2   # 한도 초과 — 남기지 않는다
+    assert json.loads((tmp_path / "est.json").read_text(encoding="utf-8")) == {"00000001": "20240901", "00000002": ""}
+    monkeypatch.setitem(DRK.NET, "budget", 5)
+    monkeypatch.setitem(DRK.NET, "used", 5)
+    assert DRK.est_date("00000004", offline=True) is None and "00000004" not in calls             # offline 예산 바닥
+    monkeypatch.setitem(DRK.NET, "budget", None)
+    monkeypatch.setenv("GIUP_READONLY", "1")
+    assert DRK.est_date("00000005") is None and "00000005" not in calls                          # 조회 전용
+    assert DRK.est_date("00000001") == "20240901"                                                 # 받아 둔 것은 조회 전용에서도

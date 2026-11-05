@@ -34,7 +34,7 @@ _spec.loader.exec_module(FIN)
 
 CACHE_DIR = os.path.join(BASE, ".cache", "druck")
 
-VERSION = 5          # 5: 지배순이익 줄을 지배 + 비지배 = 당기순이익 검산으로 고름(총포괄 · 엉터리 태그 · 주당 · 계속/중단 귀속 줄 — SK 2023Q4 −17,257억 → −10,847억 · 위메이드 2017–23 6,455원, 2026-10-22). 4: 최종 검토 고침 — 변곡을 한 분기 부호 바뀜으로(사용자 결정) · 낡은 지금 PER 막기 · 거짓 분할(합병 창 정수 비율 · 한 분기 튐 · Q4 부호 어긋남) · 분할 뒤 PER 보류 · 매출 없는 분기 주식 수 · 최근 8분기로 금융 기준 · 새 공시 013 다시 받기 · Q2/Q3 누적이 3개월 칸에 · 보고서 단위 ×1e6 · 감사보고서는 결산월 판정에서 뺌 (2026-10-10). 3: 가속도 개편 계획 1 전체 — 정정 공시 원장 다시 받기(같은 날 포함 >=) · 분할 뒤 공시 split_after · 분할 보정 EPS/지금 PER · B(2분기 평균 YoY 의 변화) · 7국면 · 변곡 규칙 · 품질 표시 파이프라인 전부 (2026-10-10). 2: 분기 키 조밀 격자 · Q4 기준/범위 검사 · 재작성 전년 비교(YoY_r) · 기준일 · 품질 표시 · 이상값 (2026-10-09). 계산을 바꾸면 올린다 — 캐시가 전부 다시 계산된다
+VERSION = 6          # 6: 원장 결함 셋(2026-11-05) — 외화 원장(두산밥캣 2023 사업보고서~ · 엘브이엠씨 · 코오롱티슈진 = USD)을 월평균 환율로 원화 환산(fx) · 새 상장사 첫 보고서의 3개월 칸 누적(씨엠티엑스 2025Q2 773.5억 = 1~2분기 합)을 다음 해 비교 칸 3개월 값으로(ytd) · 분할 신설 첫 기간(한화비전 2024Q3 = 9월 한 달 · OCI 2023Q2 = 5~6월)을 표시하고 전년 대비 · 4분기 합에서 뺌(stub) · 보고서 단위 오류를 아래로(SK네트웍스 2017Q3 ×1e-6) · 3분기(옆이 연간 − 누적이라 못 보던 콜마비앤에이치 2015Q3 ×1e6)까지, 재무상태표 · CAPEX 도 같은 배수면 함께. 5: 지배순이익 줄을 지배 + 비지배 = 당기순이익 검산으로 고름(총포괄 · 엉터리 태그 · 주당 · 계속/중단 귀속 줄 — SK 2023Q4 −17,257억 → −10,847억 · 위메이드 2017–23 6,455원, 2026-10-22). 4: 최종 검토 고침 — 변곡을 한 분기 부호 바뀜으로(사용자 결정) · 낡은 지금 PER 막기 · 거짓 분할(합병 창 정수 비율 · 한 분기 튐 · Q4 부호 어긋남) · 분할 뒤 PER 보류 · 매출 없는 분기 주식 수 · 최근 8분기로 금융 기준 · 새 공시 013 다시 받기 · Q2/Q3 누적이 3개월 칸에 · 보고서 단위 ×1e6 · 감사보고서는 결산월 판정에서 뺌 (2026-10-10). 3: 가속도 개편 계획 1 전체 — 정정 공시 원장 다시 받기(같은 날 포함 >=) · 분할 뒤 공시 split_after · 분할 보정 EPS/지금 PER · B(2분기 평균 YoY 의 변화) · 7국면 · 변곡 규칙 · 품질 표시 파이프라인 전부 (2026-10-10). 2: 분기 키 조밀 격자 · Q4 기준/범위 검사 · 재작성 전년 비교(YoY_r) · 기준일 · 품질 표시 · 이상값 (2026-10-09). 계산을 바꾸면 올린다 — 캐시가 전부 다시 계산된다
 
 
 def read_cache(path):
@@ -453,7 +453,34 @@ def period_data(corp_code, year, q, offline=False, amend=None, filed=None):
         return None
     rc = [str(r.get("rcept_no") or "")[:8] for r in rows if r.get("rcept_no")]
     d.update(_fs=fs, _src="body" if st.get("status") == "body" else "api", _rcept=max(rc) if rc else None, _transient=False)
+    cur, no = _currency(rows), _period_no(rows)
+    if cur:
+        d["_cur"] = cur                     # 원장 통화(XBRL currency) — KRW 가 아니면 series 의 _fix_currency 가 원화로 바꾼다
+    if no is not None:
+        d["_기수"] = no                      # '제 N 기' — 분할 신설 첫 기간 판정(_stub_first)의 예비 근거
     return d
+
+
+def _currency(rows):
+    """원장 줄의 통화(currency) 가운데 가장 많은 것(대문자) — 칸이 없으면(본문 대체 · 옛 캐시) None(원화로 본다)."""
+    cnt = {}
+    for r in rows:
+        c = str(r.get("currency") or "").strip().upper()
+        if c:
+            cnt[c] = cnt.get(c, 0) + 1
+    return max(cnt, key=cnt.get) if cnt else None
+
+
+_KISU = re.compile(r"제\s*(\d+)\s*기")
+
+
+def _period_no(rows):
+    """보고서 기수 — thstrm_nm '제 13 기 반기말' → 13. 없으면 None."""
+    for r in rows:
+        m = _KISU.search(str(r.get("thstrm_nm") or ""))
+        if m:
+            return int(m.group(1))
+    return None
 
 
 def _n(y, q):
@@ -472,8 +499,8 @@ def _ni_of(d, suf=""):
 def _fix_cum_in_quarter(raw):
     """반기 · 3분기 보고서가 3개월 칸(thstrm)에 누적(thstrm_add)과 같은 값을 적은 경우(DL 2024 반기 2.90조 · 3분기 4.32조, 비교 칸은 빔) —
     같은 해 바로 앞 분기에 같은 기준(fs)의 누적이 있으면 분기 단독 = 누적 − 앞 분기 누적(EPS 등 손익 다섯 항목 모두, 1분기는 그 값이 곧 누적).
-    앞 분기 기준이 다르면 손익 칸을 비우고 품질 basis. 그해 첫 보고서(분할 신설 회사의 첫 반기 등 — 앞 분기 원장 없음)는 그대로 둔다.
-    raw 의 해당 칸을 고친 사본으로 바꾸고 {n: [품질]} 을 돌려준다."""
+    앞 분기 기준이 다르면 손익 칸을 비우고 품질 basis. 그해 첫 보고서(새 상장사 · 분할 신설 회사의 첫 반기 등 — 앞 분기 원장 없음)는 여기서 두고
+    _fix_ytd_first 가 다음 해 비교 칸으로 가린다. raw 의 해당 칸을 고친 사본으로 바꾸고 {n: [품질]} 을 돌려준다."""
     tags = {}
     for n in sorted(raw):
         d, q = raw[n], n % 4 + 1
@@ -513,48 +540,422 @@ def _fix_cum_in_quarter(raw):
     return tags
 
 
-UNIT_JUMP = 100       # 한 분기 매출이 앞뒤 분기 둘 다의 이 배수를 넘으면 그 보고서 전체가 원 대신 천 · 백만 원 배수로 적힌 것(동성케미컬 2017 반기 ×1e6)
+YTD_TOL, YTD_APART = 0.005, 0.03     # 다음 해 비교 칸 합과 ±0.5% 안 · 다음 해 같은 분기 비교 칸(3개월)과는 3% 넘게 달라야 누적
+
+
+def _fix_ytd_first(raw):
+    """그 해 첫 보고서가 반기 · 3분기인데 3개월 칸에 누적이 적힌 경우(씨엠티엑스 2025 반기 773.5억 = 369.5 + 404.0 — 새로 상장한 회사의 첫 정기보고서.
+    3개월 칸 = 누적 칸이고 비교 칸도 전년 누적). 같은 해 앞 분기 원장이 없어 _fix_cum_in_quarter 가 뗄 수 없다 — 다음 해 1~q분기 보고서의 비교 칸
+    (_전 — 회사가 다시 적은 전년 3개월 값) 합이 그 값과 맞고(매출 · 영업이익 중 있는 것 모두 ±0.5%) 다음 해 같은 분기의 비교 칸과는 3% 넘게 다르면
+    누적으로 보고, 손익 다섯 항목을 다음 해 같은 분기의 비교 칸으로 바꾼다. 원래 값은 누적 칸(_누적)이 비었으면 그리로 옮기고, 그 보고서의 비교 칸
+    (_전 — 전년 누적)은 버린다. 다음 해 보고서들의 기준(fs) · 통화가 같을 때만. 다음 해 보고서가 아직 없으면 알 수 없어 그대로 둔다.
+    실적발표.fix_ytd_quarters(화면 단계)와 같은 판정. raw 를 고친 사본으로 바꾸고 {n: ['ytd']} 를 돌려준다."""
+    tags = {}
+    for n in sorted(raw):
+        d, q = raw[n], n % 4 + 1
+        if q not in (2, 3):
+            continue
+        pv = raw.get(n - 1)
+        if pv is not None and any(pv.get(m) is not None for m in ("매출액", "영업이익")):
+            continue                                                 # 같은 해 앞 분기 보고서가 있다 — 첫 보고서가 아니다
+        nxt = [raw.get(n + 4 - j) for j in range(q)]                  # 다음 해 q, q−1, …, 1분기
+        if any(x is None or x.get("_fs") != d.get("_fs") or x.get("_cur") != d.get("_cur") for x in nxt):
+            continue
+        sums, apart = [], False
+        for m in ("매출액", "영업이익"):
+            v, ps = d.get(m), [x.get(m + "_전") for x in nxt]
+            if v is None or any(p is None for p in ps):
+                continue
+            s = sum(ps)
+            sums.append(abs(v - s) <= YTD_TOL * max(abs(v), abs(s)))
+            apart = apart or abs(v - ps[0]) > YTD_APART * max(abs(ps[0]), 1.0)
+        if not (sums and all(sums) and apart):
+            continue
+        nd = dict(d)
+        for k in KEYS_IS:
+            if nd.get(k + "_누적") is None and d.get(k) is not None:
+                nd[k + "_누적"] = d[k]
+            nd[k] = nxt[0].get(k + "_전")
+            nd.pop(k + "_전", None)
+        raw[n] = nd
+        tags[n] = ["ytd"]
+    return tags
+
+
+# ---------------------------------------------------------------- 외화 원장 → 원화 (2026-11-05)
+# 두산밥캣은 2023 사업보고서부터 USD 로 낸다(그해 3분기까지는 원화) · 엘브이엠씨 · 코오롱티슈진은 처음부터 USD. 원장 칸 그대로 쓰면 매출이 원화의 1/1,300 이라
+# 전년 대비 −99.9% · 4분기 basis(연간 USD − 3분기 누적 원화) · 주가(원) ÷ EPS(달러) = PER 수만 배가 된다. 손익은 그 기간 월평균 매매기준율의 평균,
+# 잔액은 기간 끝 달 평균을 곱한다(산업_패널._to_krw 와 같은 방식 · 같은 ECOS 표). 환율은 산업 패널이 받아 둔 .cache/산업/fx_monthly.json 을 읽고,
+# 그 뒤 달이 모자라면 ECOS 에서 더 받아 .cache/druck_fx.json 에 둔다(통화마다 FX_RETRY 초에 한 번까지 · 조회 전용 PC 는 받지 않는다).
+FX_SRC = os.path.join(BASE, ".cache", "산업", "fx_monthly.json")
+FX_MORE = os.path.join(BASE, ".cache", "druck_fx.json")
+FX_ITEM = {"USD": ("0000001", 1.0), "JPY": ("0000002", 0.01), "EUR": ("0000003", 1.0), "CNY": ("0000053", 1.0)}   # 산업_패널.FX_ITEM 과 같다(JPY 는 1엔당)
+FX_RETRY = 3600       # 초 — 같은 통화를 ECOS 에 다시 묻는 간격
+FX_RECENT = 6         # 달 — 환율이 빈 달이 이보다 최근이면 일시 오류(캐시하지 않고 다음에 다시), 더 오래됐으면 그 값을 비운 채 둔다
+_FX = {"mt": None, "d": {}, "tried": {}}
+_FX_LOCK = threading.Lock()
+
+
+def _load_json(path):
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            return json.load(fh)
+    except Exception:
+        return None
+
+
+def _mtime(path):
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return None
+
+
+def fx_rates():
+    """{통화: {YYYYMM: 원}} — FX_SRC 위에 FX_MORE 를 덮은 것. 두 파일 날짜가 그대로면 읽어 둔 것을 준다."""
+    paths = (FX_SRC, FX_MORE)
+    mt = (paths, tuple(_mtime(p) for p in paths))
+    with _FX_LOCK:
+        if _FX["mt"] == mt:
+            return _FX["d"]
+        out = {}
+        for p in paths:
+            d = _load_json(p) or {}
+            for c in FX_ITEM:
+                for k, v in (d.get(c) or {}).items():
+                    try:
+                        out.setdefault(c, {})[str(k)] = float(v)
+                    except (TypeError, ValueError):
+                        pass
+        _FX.update(mt=mt, d=out)
+        return out
+
+
+def _fx_fetch(cur, upto):
+    """ECOS 731Y004 월평균 매매기준율 — cur 의 2014-01 ~ upto(YYYYMM)를 받아 FX_MORE 에 합친다. 받았으면 True.
+    조회 전용 · 모르는 통화 · 키 없음 · 오류면 False. 키는 설정에서만 읽고 남기지 않는다(주소에 키가 들어 예외 문구도 버린다)."""
+    if FIN._readonly() or cur not in FX_ITEM:
+        return False
+    try:
+        key = FIN.설정.get("ECOS_API_KEY")
+    except Exception:
+        key = None
+    if not key:
+        return False
+    item, mul = FX_ITEM[cur]
+    try:
+        js = FIN.requests.get("https://ecos.bok.or.kr/api/StatisticSearch/%s/json/kr/1/10000/731Y004/M/201401/%s/%s/0000100"
+                              % (key, upto, item), timeout=60).json()
+        rows = (js.get("StatisticSearch") or {}).get("row") or []
+    except Exception:
+        return False
+    got = {}
+    for r in rows:
+        try:
+            got[str(r["TIME"])] = float(r["DATA_VALUE"]) * mul
+        except (KeyError, TypeError, ValueError):
+            pass
+    if not got:
+        return False
+    with _FX_LOCK:
+        d = _load_json(FX_MORE) or {}
+        d.setdefault(cur, {}).update(got)
+        d["ts"] = time.time()
+        return write_cache(FX_MORE, d)
+
+
+def _fx_try(cur, upto):
+    """_fx_fetch — 통화마다 FX_RETRY 초에 한 번까지만(회사마다 · 스레드마다 다시 묻지 않게)."""
+    now = time.time()
+    with _FX_LOCK:
+        if now - _FX["tried"].get(cur, 0) < FX_RETRY:
+            return False
+        _FX["tried"][cur] = now
+    return _fx_fetch(cur, upto)
+
+
+def _this_month():
+    """오늘의 'YYYYMM' — 이 달 평균 환율은 아직 없다(시험이 바꿔 끼운다)."""
+    return time.strftime("%Y%m")
+
+
+def _ym(y, m0, m1):
+    """y 년 m0 ~ m1 월의 'YYYYMM' 목록."""
+    return ["%d%02d" % (y, m) for m in range(m0, m1 + 1)]
+
+
+def _fx_conv(n, d, q3, rate, miss):
+    """외화 보고서 하나(n = 분기 키) → 원화로 고친 사본. 손익 칸은 그 칸 기간(3개월 — 4분기는 연간 · 누적 · 전년 같은 분기 · 전년 누적 · 전년 연간)
+    달들의 월평균 환율 평균을 곱한다. 4분기의 연간은 같은 통화 · 기준의 3분기 원장(q3, 환산 전)이 있으면 그 누적만큼은 1~9월, 나머지는 10~12월 평균으로
+    — series 의 4분기(연간 − 3분기 누적)가 그 분기 평균 환율로 바꾼 값이 되게(전년 연간도 3분기의 전년 누적으로 같게). 재무상태표는 기간 끝 달,
+    CAPEX(현금흐름표 누적)는 누적 기간 평균(4분기는 연간과 같은 식). rate = {YYYYMM: 원}. 환율이 없는 달은 miss 에 넣고 그 값은 None(외화를 남기지 않는다)."""
+    y, q = n // 4, n % 4 + 1
+    e = 3 * q
+
+    def avg(ms):
+        rs = [rate.get(m) for m in ms]
+        bad = [m for m, r in zip(ms, rs) if r is None]
+        if bad:
+            miss.update(bad)
+            return None
+        return sum(rs) / len(rs)
+
+    def mul(v, r):
+        return None if (v is None or r is None) else v * r
+
+    def anch(total, part, r_part, r_rest, r_all):
+        if total is None:
+            return None
+        if part is not None:
+            return None if (r_part is None or r_rest is None) else part * r_part + (total - part) * r_rest
+        return mul(total, r_all)
+    rate_of = {"": avg(_ym(y, e - 2, e)), "_누적": avg(_ym(y, 1, e)), "_전": avg(_ym(y - 1, e - 2, e)),
+               "_전누적": avg(_ym(y - 1, 1, e)), "_전연": avg(_ym(y - 1, 1, 12))}
+    a9 = a4 = b9 = b4 = None
+    if q == 4:
+        a9, a4, b9, b4 = avg(_ym(y, 1, 9)), avg(_ym(y, 10, 12)), avg(_ym(y - 1, 1, 9)), avg(_ym(y - 1, 10, 12))
+    q3 = q3 or {}
+    nd = dict(d)
+    for k in KEYS_IS:
+        for suf in _IS_SUFS:
+            v = d.get(k + suf)
+            if v is None:
+                continue
+            if q == 4 and suf == "":
+                nd[k] = anch(v, q3.get(k + "_누적"), a9, a4, avg(_ym(y, 1, 12)))
+            elif q == 4 and suf == "_전연":
+                nd[k + suf] = anch(v, q3.get(k + "_전누적"), b9, b4, rate_of["_전연"])
+            else:
+                nd[k + suf] = mul(v, rate_of[suf])
+    rb = avg(_ym(y, e, e))
+    for k in BS_PICK:
+        if d.get(k) is not None:
+            nd[k] = mul(d[k], rb)
+    if d.get("CAPEX") is not None:
+        nd["CAPEX"] = anch(d["CAPEX"], q3.get("CAPEX"), a9, a4, rate_of["_누적"]) if q == 4 else mul(d["CAPEX"], rate_of["_누적"])
+    return nd
+
+
+def _fix_currency(raw):
+    """외화 원장(_cur 가 KRW 아님)을 원화로 — raw 를 고친 사본으로 바꾸고 ({n: ['fx']}, 일시 오류 수 0/1)를 돌려준다. 단위 검사(_fix_report_unit)보다
+    먼저 — 통화가 바뀐 곳(두산밥캣 2023Q3 원화 → 2023 사업보고서 USD)이 1/1,300 계단으로 보여 배수 고침에 걸리지 않게. 환율이 빈 끝난 달이 있으면
+    ECOS 에서 더 받아(_fx_try) 다시 바꾼다. 그래도 빈 달이 FX_RECENT 달 안이면 일시 오류 1(캐시하지 않고 다음에 다시), 더 오래된 달 · 모르는 통화는
+    그 값을 비운 채 둔다."""
+    foreign = sorted(n for n, d in raw.items() if str(d.get("_cur") or "KRW").upper() != "KRW")
+    if not foreign:
+        return {}, 0
+    orig = {n: raw[n] for n in foreign}
+
+    def q3_of(n):
+        o = orig.get(n - 1)
+        return o if (n % 4 == 3 and o is not None and o.get("_cur") == orig[n].get("_cur")
+                     and o.get("_fs") == orig[n].get("_fs")) else None
+
+    def run(fx):
+        out, miss = {}, {}
+        for n in foreign:
+            cur, m = str(orig[n]["_cur"]).upper(), set()
+            out[n] = _fx_conv(n, orig[n], q3_of(n), fx.get(cur) or {}, m)
+            if m:
+                miss.setdefault(cur, set()).update(m)
+        return out, miss
+    out, miss = run(fx_rates())
+    this = _this_month()
+    ask =[(c, max(m for m in ms if m < this)) for c, ms in miss.items() if c in FX_ITEM and any(m < this for m in ms)]
+    if ask and any([_fx_try(c, upto) for c, upto in ask]):
+        out, miss = run(fx_rates())
+    t = int(this[:4]) * 12 + int(this[4:]) - 1 - FX_RECENT
+    recent = "%d%02d" % (t // 12, t % 12 + 1)
+    stale = int(any(c in FX_ITEM and max(ms) >= recent for c, ms in miss.items()))
+    for n in foreign:
+        raw[n] = out[n]
+    return {n: ["fx"] for n in foreign}, stale
+
+
+def _q3m(raw, m, src=None):
+    """보고서 m 의 3개월 매출 — 4분기는 연간 − 같은 기준 3분기 누적(없으면 None). src 를 주면 raw[m] 대신 그 사본으로."""
+    d = src if src is not None else raw.get(m)
+    if not d:
+        return None
+    if m % 4 + 1 != 4:
+        return d.get("매출액")
+    q3 = raw.get(m - 1) or {}
+    a, c = d.get("매출액"), q3.get("매출액_누적")
+    return (a - c) if (a is not None and c is not None and q3.get("_fs") == d.get("_fs")) else None
+
+
+UNIT_JUMP = 100       # 한 분기 매출이 앞뒤 분기 둘 다의 이 배수를 넘으면(밑돌면) 그 보고서 전체가 원 대신 다른 배수로 적힌 것(동성케미컬 2017 반기 ×1e6)
+UNIT_FIT = (0.2, 5.0)  # 고친 값이 앞뒤 평균의 이 배 사이면 맞는 배수
+_BS_KEYS = tuple(BS_PICK) + ("CAPEX",)
+
+
+def _unit_apply(d, keys, f, up):
+    """d 의 keys × 손익 접미사 칸을 ÷f(up) · ×f 한 사본."""
+    nd = dict(d)
+    for k in keys:
+        for suf in _IS_SUFS:
+            if nd.get(k + suf) is not None:
+                nd[k + suf] = nd[k + suf] / f if up else nd[k + suf] * f
+    return nd
+
+
+def _unit_off(raw, n, k, f, up):
+    """잔액 · CAPEX 항목 k 가 n 보고서에서 앞뒤 분기 같은 항목 평균과 같은 배수(f)로 어긋났는가 — 그대로는 100배 밖, 고치면 0.2~5배 안."""
+    v = (raw.get(n) or {}).get(k)
+    nb = [(raw.get(m) or {}).get(k) for m in (n - 1, n + 1)]
+    nb = [x for x in nb if x and x > 0]
+    if not (v and v > 0 and nb):
+        return False
+    mid = sum(nb) / len(nb)
+    v2 = v / f if up else v * f
+    return not (1 / UNIT_JUMP <= v / mid <= UNIT_JUMP) and UNIT_FIT[0] <= v2 / mid <= UNIT_FIT[1]
 
 
 def _fix_report_unit(raw):
-    """보고서 단위 오류 — 분기 매출이 앞뒤 분기 매출 둘 다의 100배를 넘으면 그 보고서의 손익 값(값 · 누적 · 비교 칸 모두)을 ÷1e6, 안 맞으면 ÷1e3
-    (나눈 매출이 앞뒤 평균의 0.2~5배 안이면 맞음). 둘 다 안 맞으면 손익 칸을 비운다. 둘 다 품질 unit. 4분기는 연간 − 3분기 누적으로 견준다
-    (사업보고서가 배수로 적혔으면 연간 쪽을 나눈다). per_share 의 EPS 단위 검사는 순이익 ÷ EPS 가 같은 배수면 못 잡는다 — 그래서 매출 수준으로 본다.
-    raw 를 고친 사본으로 바꾸고 {n: [품질]} 을 돌려준다."""
-    def qrev(m, src=None):
-        d = src if src is not None else raw.get(m)
-        if not d:
-            return None
-        if m % 4 + 1 != 4:
-            return d.get("매출액")
-        q3 = raw.get(m - 1) or {}
-        a, c = d.get("매출액"), q3.get("매출액_누적")
-        return (a - c) if (a is not None and c is not None and q3.get("_fs") == d.get("_fs")) else None
+    """보고서 단위 오류 — 분기 매출이 앞뒤 분기 매출 둘 다의 100배를 넘거나(위) 둘 다의 1/100 밑이면(아래) 그 보고서가 원 대신 다른 배수로 적힌 것.
+    위: 손익 값(값 · 누적 · 비교 칸 모두)을 ÷1e6, 안 맞으면 ÷1e3(고친 매출이 앞뒤 평균의 0.2~5배 안이면 맞음). 둘 다 안 맞으면 손익 칸을 비운다
+    (동성케미컬 2017 반기 ×1e6). 아래: ×1e6, 안 맞으면 ×1e3 — 재무상태표 잔액 하나라도 같은 배수로 어긋났을 때만(SK네트웍스 2017Q3 ×1e-6, 보고서 통째).
+    매출만 작으면 진짜 작은 분기일 수 있어(마일스톤 매출) 손대지 않는다. 둘 다 품질 unit. 4분기는 연간 − 3분기 누적으로 견준다(사업보고서가 배수로
+    커졌으면 연간 쪽을 고친다 — 작아진 사업보고서는 연간 − 누적이 음수라 못 본다). 3분기의 뒤 이웃(4분기 = 연간 − 3분기 누적)은 그 3분기가 틀리면 같이 틀려 연간 ÷ 4 로 견준다(콜마비앤에이치 2015Q3 ×1e6).
+    재무상태표 잔액 · CAPEX 는 항목마다 앞뒤 분기 같은 항목과 견줘 같은 배수로 어긋났을 때만 함께 고친다. EPS 는 앞뒤 보고서의 역산 주식 수(순이익 ÷ EPS)에
+    더 가까운 쪽 — 배수를 고친 EPS(동성케미컬) · 그대로(SK네트웍스) — 을 고른다(앞뒤에 주식 수가 없으면 다른 손익과 같이 고친다).
+    per_share 의 EPS 단위 검사는 순이익 ÷ EPS 가 같은 배수면 못 잡는다 — 그래서 매출 수준으로 본다. raw 를 고친 사본으로 바꾸고 {n: [품질]} 을 돌려준다."""
+    not_eps = tuple(k for k in KEYS_IS if k != "EPS")
     tags = {}
     for n in sorted(raw):
-        v, a, b = qrev(n), qrev(n - 1), qrev(n + 1)
-        if not (v and a and b and a > 0 and b > 0 and v > UNIT_JUMP * a and v > UNIT_JUMP * b):
+        v, a, b = _q3m(raw, n), _q3m(raw, n - 1), _q3m(raw, n + 1)
+        if n % 4 == 2 and (raw.get(n + 1) or {}).get("매출액"):
+            b = raw[n + 1]["매출액"] / 4                     # 3분기 뒤 이웃 — 연간 ÷ 4(4분기 3개월 값은 이 3분기 누적을 빼서 같이 틀린다)
+        if not (v and a and b and v > 0 and a > 0 and b > 0):
             continue
-        d, mid = raw[n], (a + b) / 2
-        fixed = None
-        for div in (1e6, 1e3):
+        up = v > UNIT_JUMP * a and v > UNIT_JUMP * b
+        down = v * UNIT_JUMP < a and v * UNIT_JUMP < b
+        if not (up or down):
+            continue
+        d, mid, f = raw[n], (a + b) / 2, None
+        for cand in (1e6, 1e3):
+            v2 = _q3m(raw, n, _unit_apply(d, ("매출액",), cand, up))
+            if v2 and UNIT_FIT[0] <= v2 / mid <= UNIT_FIT[1]:
+                f = cand
+                break
+        if f is None:
+            if down:
+                continue                                     # 아래로 맞는 배수가 없다 — 진짜 작은 분기
             nd = dict(d)
             for k in KEYS_IS:
                 for suf in _IS_SUFS:
-                    if nd.get(k + suf) is not None:
-                        nd[k + suf] = nd[k + suf] / div
-            v2 = qrev(n, nd)
-            if v2 and 0.2 <= v2 / mid <= 5:
-                fixed = nd
-                break
-        if fixed is None:
-            fixed = dict(d)
-            for k in KEYS_IS:
-                for suf in _IS_SUFS:
-                    fixed.pop(k + suf, None)
-        raw[n] = fixed
+                    nd.pop(k + suf, None)
+            raw[n] = nd
+            tags[n] = ["unit"]
+            continue
+        bs = [k for k in _BS_KEYS if _unit_off(raw, n, k, f, up)]
+        if down and not any(k in BS_PICK for k in bs):
+            continue                                         # 재무상태표가 멀쩡하면 손익만 작은 진짜 분기
+        nd = _unit_apply(d, not_eps, f, up)
+        e, ni = d.get("EPS"), _ni_of(nd)
+        sh = [_ni_of(raw[m]) / raw[m]["EPS"] for m in (n - 1, n + 1)
+              if raw.get(m) and raw[m].get("EPS") and _ni_of(raw[m]) and _ni_of(raw[m]) / raw[m]["EPS"] > 0]
+        fix_eps = True
+        if e and ni and sh:
+            ref = sum(sh) / len(sh)
+            e2 = e / f if up else e * f
+            dist = [abs(math.log(ni / x / ref)) if ni / x > 0 else float("inf") for x in (e2, e)]
+            fix_eps = dist[0] <= dist[1]
+        if fix_eps:
+            nd = _unit_apply(nd, ("EPS",), f, up)
+        for k in bs:
+            nd[k] = nd[k] / f if up else nd[k] * f
+        raw[n] = nd
         tags[n] = ["unit"]
     return tags
+
+
+# ---------------------------------------------------------------- 분할 · 신설 첫 기간 (2026-11-05)
+EST_PATH = os.path.join(BASE, ".cache", "druck_est.json")
+_EST_LOCK = threading.Lock()
+_EST_KEEP = {"013", "100"}     # DART 가 '그 회사 자료 없음'으로 답한 것 — 빈 값으로 남기고 다시 묻지 않는다(키 · 한도 · 점검 오류는 남기지 않는다)
+
+
+def est_date(corp_code, offline=False):
+    """DART 기업개황(company.json) 설립일 est_dt 'YYYYMMDD' — 분할 신설 회사면 분할 기일(한화비전 2024-09-01). 회사마다 한 번 받아 EST_PATH 에 둔다
+    (설립일은 바뀌지 않는다; 자료 없음은 ''). 못 얻으면 None — 고유번호 꼴(숫자 8자리)이 아님(시험의 'C') · 조회 전용 · offline 네트워크 예산 바닥
+    (NET 에 센다) · 네트워크 · 키 오류."""
+    corp_code = str(corp_code)
+    got = _load_json(EST_PATH) or {}
+    if corp_code in got:
+        return got[corp_code]
+    if not re.fullmatch(r"\d{8}", corp_code) or FIN._readonly():
+        return None
+    with _EST_LOCK:
+        got = _load_json(EST_PATH) or {}
+        if corp_code in got:
+            return got[corp_code]
+        if offline:
+            if NET["budget"] is not None and NET["used"] >= NET["budget"]:
+                return None
+            NET["used"] += 1
+        try:
+            js = FIN.requests.get(FIN.DART + "/company.json", timeout=30,
+                                  params={"crtfc_key": FIN.API_KEY, "corp_code": corp_code}).json()
+        except Exception:
+            return None
+        st = str(js.get("status") or "")
+        if st != "000" and st not in _EST_KEEP:
+            return None
+        got[corp_code] = re.sub(r"\D", "", str(js.get("est_dt") or ""))[:8] if st == "000" else ""
+        write_cache(EST_PATH, got)
+        return got[corp_code]
+
+
+STUB_LOW = 0.8        # 첫 분기 3개월 매출이 다음 분기의 이 배 밑이면 짧은 첫 기간 후보
+STUB_FULL = 0.9       # 설립일부터 분기 끝까지가 분기의 이 몫 이상이면 온전한 분기(원익IPS 2016-04-04 분할 — 4월 1~3일만 빠짐)
+
+
+def _stub_first(raw, corp_code, offline=False):
+    """분할 · 신설 회사의 첫 분기가 3개월이 안 되는 경우(한화비전 2024Q3 = 9월 한 달 · OCI 2023Q2 = 5~6월) → (그 분기 키 | None, 모름).
+    후보: 원장 첫 분기 k0 의 3개월 매출이 다음 분기의 0.8배 밑이고, k0 + 1 보고서에 전년 비교 칸(같은 분기 · 누적 · 연간)이 하나도 없다(그 전엔 회사가
+    없었다). DART 설립일(est_date)이 k0 분기 안이고 거기서 분기 끝까지가 분기의 90% 밑이면 짧은 첫 기간 — 설립일이 분기 전이면(새 상장사 ·
+    본문만 있는 2015년) 아니다. 설립일을 못 얻으면 첫 보고서가 '제 1 기'일 때만, 그리고 모름=True(조회 전용 · 시험 고유번호가 아니면 — series 가
+    일시 오류로 세어 그 빌드를 캐시하지 않는다). 실적발표.mark_stub_quarters(화면 단계)의 고르는 법에 설립일을 더한 것."""
+    if not raw:
+        return None, False
+    k0 = min(raw)
+    v, w = _q3m(raw, k0), _q3m(raw, k0 + 1)
+    if not (v and w and v > 0 and w > 0 and v < STUB_LOW * w):
+        return None, False
+    nx = raw.get(k0 + 1) or {}
+    if any(nx.get(k + s) is not None for k in ("매출액", "영업이익") for s in ("_전", "_전누적", "_전연")):
+        return None, False
+    est = est_date(corp_code, offline)
+    t = None
+    if est:
+        try:
+            t = _dt.date(int(est[:4]), int(est[4:6]), int(est[6:8]))
+        except ValueError:
+            t = None
+    if t is not None:
+        y, q = k0 // 4, k0 % 4 + 1
+        s = _dt.date(y, 3 * q - 2, 1)
+        e = (_dt.date(y + 1, 1, 1) if q == 4 else _dt.date(y, 3 * q + 1, 1)) - _dt.timedelta(days=1)
+        if not (s < t <= e):
+            return None, False
+        return (k0 if ((e - t).days + 1) / ((e - s).days + 1) < STUB_FULL else None), False
+    unsure = est is None and bool(re.fullmatch(r"\d{8}", str(corp_code))) and not FIN._readonly()
+    return (k0 if raw[k0].get("_기수") == 1 else None), unsure
+
+
+def _same_period(p, b):
+    """p 의 비교 칸(_전)이 b(4분기 앞 점)의 값과 같은 기간을 적은 것인가 — 매출(없으면 영업이익)이 ±0.5% 안. 견줄 값이 없으면 True(모르면 같은 것으로)."""
+    for m in ("매출액", "영업이익"):
+        x, y = p.get(m + "_전"), b.get(m)
+        if x is not None and y is not None:
+            return abs(x - y) <= YTD_TOL * max(abs(x), abs(y), 1.0)
+    return True
+
+
+def _has_stub(win):
+    """네 분기 창(점 목록)에 분할 신설 첫 기간(stub)이 끼었는가 — 그 합은 1년이 안 된다(TTM · EPS_TTM 을 내지 않는다)."""
+    return any("stub" in (w.get("품질") or []) for w in win)
 
 
 def series(corp_code, stock_code, years, prices=None, meta=None, offline=False, progress=None):
@@ -596,9 +997,23 @@ def series(corp_code, stock_code, years, prices=None, meta=None, offline=False, 
     if not raw and not fy_ns:
         return []
     raw_tags = {}
-    for tg in (_fix_cum_in_quarter(raw), _fix_report_unit(raw)):     # 원장 단계 고침 — 3개월 칸의 누적 · 보고서 단위 배수
+
+    def add_tags(tg):
         for n_, t_ in tg.items():
             raw_tags.setdefault(n_, []).extend(t_)
+    # 원장 단계 고침 — 이 순서로: 3개월 칸의 누적(같은 해 앞 분기로 뗌) → 그해 첫 보고서의 누적(다음 해 비교 칸으로) → 외화 → 원화
+    # (누적 · 비교 칸 맞대기는 원래 통화로, 단위 검사 전에) → 보고서 단위 배수 → 분할 신설 첫 기간 표시
+    add_tags(_fix_cum_in_quarter(raw))
+    add_tags(_fix_ytd_first(raw))
+    fx_tags, fx_stale = _fix_currency(raw)
+    add_tags(fx_tags)
+    LAST["transient"] += fx_stale                  # 최근 달 환율을 못 얻었다 — 캐시하지 않고 다음에 다시
+    add_tags(_fix_report_unit(raw))
+    stub, unsure = _stub_first(raw, corp_code, offline)
+    if stub is not None:
+        add_tags({stub: ["stub"]})
+    if unsure:
+        LAST["transient"] += 1                     # 설립일을 못 받아 '제 1 기'로만 골랐다 — 캐시하지 않고 다음에 다시
     n0, n1 = min(list(raw) + fy_ns), max(list(raw) + fy_ns)
     pts = []
     for n in range(n0, n1 + 1):
@@ -664,11 +1079,15 @@ def series(corp_code, stock_code, years, prices=None, meta=None, offline=False, 
             p["매출액"] = None; p["품질"].append("neg")
         elif rev0.get(p["n"] - 1) == v:
             p["매출액"] = None; p["품질"].append("dup")
-    # 전년 대비 — 공시 당시(매출YoY) · 재작성(YoY_r)
+    # 전년 대비 — 공시 당시(매출YoY) · 재작성(YoY_r). 4분기 앞이 분할 신설 첫 기간(stub — 3개월이 안 된다)이면 그 값은 기저가 아니고,
+    # 이 보고서 비교 칸(_전)도 대개 그 짧은 기간을 다시 적은 것이다(한화비전 2025Q3 비교 칸 = 2024년 9월 한 달 → +200%). 비교 칸이 그 값과 다를 때만
+    # (온전한 3개월로 다시 적었을 때) 재작성 전년 대비를 쓴다. 원장 칸(_전)은 그대로 둔다 — 실적발표 화면이 그 칸으로 짧은 첫 기간을 가린다
     for p in pts:
         b = by.get(p["n"] - 4) or {}
+        sb = "stub" in (b.get("품질") or [])
+        cmp_short = sb and _same_period(p, b)
         for k, tag in (("매출액", "매출"), ("영업이익", "영업이익")):
-            a, v = b.get(k), p.get(k)
+            a, v = (None if sb else b.get(k)), p.get(k)
             p[tag + "YoY"] = None
             if a is not None and v is not None and a > 0:
                 # 기저가 거의 0이면 증감률은 의미가 없다. 적자에서 흑자로 돌면 수천 %가 찍히는데 차트도 판단도 망가진다.
@@ -677,7 +1096,7 @@ def series(corp_code, stock_code, years, prices=None, meta=None, offline=False, 
                     p[tag + "YoY_무의미"] = True
                 else:
                     p[tag + "YoY"] = (v - a) / abs(a) * 100
-            pr = p.get(k + "_전")
+            pr = None if cmp_short else p.get(k + "_전")
             key_r = "YoY_r" if tag == "매출" else "영업이익YoY_r"
             p[key_r] = (v - pr) / abs(pr) * 100 if (v is not None and pr is not None and pr > 0) else None
         if p.get("매출액") and p.get("영업이익") is not None:
@@ -694,10 +1113,12 @@ def series(corp_code, stock_code, years, prices=None, meta=None, offline=False, 
     # TTM · 회전일수 — 연속 네 분기(키)일 때만. 회전일수의 분모는 TTM 매출이다.
     # 단일 분기 매출로 나누면 매출이 출렁이는 회사에서 지표가 망가진다.
     # (한미반도체 2026Q1 매출 509억 -> Q2 2,512억. 재고는 그대로인데 재고일수가 309일 -> 52일로 찍힌다. 재고가 준 게 아니라 분모가 커진 것.)
+    # 창에 분할 신설 첫 기간(stub)이 있으면 네 분기 합이 1년이 안 된다 — 내지 않는다
     for p in pts:
         win = [by.get(m) or {} for m in range(p["n"] - 3, p["n"] + 1)]
-        p["매출_TTM"] = sum(w["매출액"] for w in win) if all(w.get("매출액") for w in win) else None
-        p["영업이익_TTM"] = sum(w["영업이익"] for w in win) if all(w.get("영업이익") is not None for w in win) else None
+        full = not _has_stub(win)
+        p["매출_TTM"] = sum(w["매출액"] for w in win) if (full and all(w.get("매출액") for w in win)) else None
+        p["영업이익_TTM"] = sum(w["영업이익"] for w in win) if (full and all(w.get("영업이익") is not None for w in win)) else None
         if p["매출_TTM"] and len({w.get("fs") for w in win}) > 1:
             p["품질"].append("basis")
         daily = p["매출_TTM"] / 365.0 if p["매출_TTM"] else None
@@ -1014,8 +1435,9 @@ def per_share(pts, sev, cnt=None):
         p["EPS_adj"] = (ni / s) if (ni is not None and s) else None
     for p in pts:
         w = [by.get(m) or {} for m in range(p["n"] - 3, p["n"] + 1)]
-        p["EPS_TTM_raw"] = sum(x["EPS"] for x in w) if all(x.get("EPS") is not None for x in w) else None
-        p["EPS_TTM"] = sum(x["EPS_adj"] for x in w) if all(x.get("EPS_adj") is not None for x in w) else None
+        full = not _has_stub(w)                  # 분할 신설 첫 기간이 낀 창은 1년 합이 아니다 — PER 도 내지 않는다
+        p["EPS_TTM_raw"] = sum(x["EPS"] for x in w) if (full and all(x.get("EPS") is not None for x in w)) else None
+        p["EPS_TTM"] = sum(x["EPS_adj"] for x in w) if (full and all(x.get("EPS_adj") is not None for x in w)) else None
     return pts
 
 
@@ -1118,6 +1540,8 @@ def _no_eps_reason(points, last, fin=False):
         return "적자(최근 4분기 EPS 합 ≤ 0)"
     if any(not x.get("fs") for x in w):
         return "빠진 분기 포함(최근 4분기 EPS 합을 못 냄)"
+    if _has_stub(w):
+        return "분할 · 신설 첫 기간(3개월이 안 되는 분기) 포함 — 4분기 합을 내지 않음"
     if any("basis" in (x.get("품질") or []) and x.get("EPS_adj") is None for x in w):
         return "기준 다른 4분기 포함(연결/별도 · 범위가 맞지 않는 Q4 — 그 분기 EPS 없음)"
     if all(x.get("주식수") is None for x in w):
