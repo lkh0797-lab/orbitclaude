@@ -1292,6 +1292,8 @@ button.vbCo small{font:500 var(--fs-1) var(--mono);color:var(--faint)}button.vbC
 .frGs{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:2px}
 .frGi{display:flex;flex-direction:column;gap:1px}.frGi small{font-size:var(--fs-1);color:var(--p-faint)}
 .frGi b{font:600 var(--fs-4) var(--f-num);color:var(--p-ink)}.frGi.hot b{color:var(--fr-z4)}.frGi.warm b{color:var(--fr-up)}
+.frGi.frLiveGo{flex-basis:100%;flex-direction:row;align-items:baseline;gap:8px}.frGi.frLiveGo b{font:600 var(--fs-3) var(--f-body);color:var(--p-faint)}
+a.frGoA{color:var(--p-gold2);text-decoration:underline dotted rgba(241,217,160,.45);text-underline-offset:3px}a.frGoA:hover{text-decoration-style:solid}
 .frGl{stroke:rgba(255,255,255,.07);stroke-width:1}.frGl.k{stroke:rgba(214,180,106,.4);stroke-dasharray:3 3}.frGl.z{stroke:rgba(255,255,255,.3)}
 .frVixLine{fill:none;stroke:var(--p-gold);stroke-width:1.2}
 .frKosLine{fill:none;stroke:#7fa7d9;stroke-width:1.1;opacity:.55}
@@ -8341,6 +8343,21 @@ function frScale(v, zoneName, label){
   return svg;
 }
 
+// 바로 보기 — 이 화면 값은 전 거래일 종가(VKOSPI 는 하루 늦게 붙는다)라, 지금 값은 바깥 시세 페이지에서 본다(새 탭).
+// 트레이딩뷰엔 VKOSPI 가 없어(KRX-VKOSPI 404) VKOSPI 는 인베스팅만.
+const FR_LIVE={
+  vix:[['트레이딩뷰','https://kr.tradingview.com/symbols/CBOE-VIX/','VIX 지금 값 · 장중 차트 — 트레이딩뷰(새 탭). 이 화면 값은 뉴욕 전 거래일 종가'],
+       ['인베스팅','https://kr.investing.com/indices/volatility-s-p-500','VIX 지금 값 · 과거 데이터 — 인베스팅닷컴(새 탭)']],
+  vkospi:[['인베스팅','https://kr.investing.com/indices/kospi-volatility','VKOSPI(코스피200 변동성지수) 지금 값 · 과거 데이터 — 인베스팅닷컴(새 탭). 이 화면 값은 공공데이터포털에 하루 늦게 붙는다']]
+};
+function frGoA(l){ const a=el('a','frGoA',l[0]+' ↗'); a.href=l[1]; a.target='_blank'; a.rel='noopener noreferrer'; a.title=l[2]; return a; }
+function frGo(s, links){
+  const b=el('span','frGi frLiveGo'), p=el('b');   // .go 는 전역 단추 클래스라 피한다
+  b.appendChild(el('small',null,'바로 보기'));
+  links.forEach((l,i)=>{ if(i) p.appendChild(document.createTextNode(' · ')); p.appendChild(frGoA(l)); });
+  b.appendChild(p); s.appendChild(b);
+}
+
 function frGauge(n){
   const g=el('div','frGauge');
   g.appendChild(el('div','frGh','공포지수 둘 — 앞으로 한 달 얼마나 출렁일지 옵션 값에 매겨진 숫자(연율 %). 미국은 S&P500(VIX), 한국은 코스피200(VKOSPI)'));
@@ -8353,6 +8370,7 @@ function frGauge(n){
   it(s1,'10년 중 자리', vi.pct!=null?'상위 '+Math.max(0,100-vi.pct).toFixed(0)+'%':'—', vi.extreme?'hot':'', '지난 10년(미국 거래일 2,520일) VIX 가운데 지금보다 높았던 날의 비율');
   it(s1,'VIX ÷ VIX3M', ri.value!=null?ri.value.toFixed(3):'—', ri.value>=1?'hot':'', '1 을 넘으면 기간구조 역전 — 당장의 공포가 석 달 뒤 공포보다 비싸다(공황 때 흔하지만 VIX 20 밑에서도 가끔 나온다)');
   it(s1,'기준', frDot(n.vix_d)+' 뉴욕', '', '이 값은 한국에선 다음 거래일 아침에 안다 — 사건 연구도 그 다음 한국 종가에 산 것으로 센다');
+  frGo(s1, FR_LIVE.vix);
   g.appendChild(s1);
   if(ki&&ki.value!=null){
     g.appendChild(frScale(ki.value, n.vkospi_zone, '한국 VKOSPI'));
@@ -8361,9 +8379,12 @@ function frGauge(n){
     if(ki.sub) it(s2,'실제 출렁임(20일)', ki.sub.value!=null?ki.sub.value.toFixed(1)+'%':'—', (ki.sub.fear_pct||0)>=90?'hot':'', 'KOSPI 지난 20 거래일 실제 변동성(연율) — 10년 중 무서운 쪽 '+(ki.sub.fear_pct!=null?Math.round(ki.sub.fear_pct)+'%':'—'));
     if(n.vix!=null) it(s2,'VKOSPI − VIX', (ki.value-n.vix>0?'+':'')+(ki.value-n.vix).toFixed(1), (ki.value-n.vix)>=10?'hot':'', '한국 공포가 미국보다 얼마나 큰가 — 평소엔 몇 포인트 차이');
     it(s2,'기준', frDot(ki.asof)+' 서울', '', '공공데이터포털 금융위원회 지수시세정보(하루 늦게 붙는다)');
+    frGo(s2, FR_LIVE.vkospi);
     g.appendChild(s2);
   } else {
-    g.appendChild(el('p','frNote','한국 VKOSPI 를 아직 못 받았다 — 한국 변동성은 아래 판의 KOSPI 20일 실현변동성으로 본다.'));
+    const p=el('p','frNote','한국 VKOSPI 를 아직 못 받았다 — 한국 변동성은 아래 판의 KOSPI 20일 실현변동성으로 본다. 지금 값은 ');
+    p.appendChild(frGoA(FR_LIVE.vkospi[0])); p.appendChild(document.createTextNode(' 에서 바로 본다.'));
+    g.appendChild(p);
   }
   return g;
 }
