@@ -11,6 +11,9 @@
   A 실적 개선  A1: 최근 분기 영업이익 전년 대비 ≥ +20% 그리고 매출 전년 대비 ≥ +5%. A2: 영업이익 적자 → 흑자.
                전년 대비는 그 보고서에 적힌 비교값(_전 — 공시 당시 숫자)으로, 없으면 시리즈의 4분기 앞 값(flag 'yoy_series').
                기저가 매출의 1% 미만인 양수면 전년 대비는 뜻이 없어 A1 을 보지 않는다(flag 'tiny_base' — 드러켄밀러 '무의미' 규칙과 같다).
+               1년 전 분기가 분할 · 신설 첫 기간(druck 품질 'stub' — 3개월이 안 된다, 한화비전 2024Q3 = 9월만)이면 그 4분기 앞 값은 기저로 쓰지 않고,
+               비교값(_전)도 그 짧은 기간을 다시 적은 것이면(_same_period) 버린다 — 온전한 3개월로 다시 적었으면 쓴다. 남는 게 없으면 전년 대비 · 흑자 전환을
+               내지 않는다(flag 'stub_base' — 드러켄밀러 v6 series 의 매출YoY · YoY_r 규칙과 같다).
                흑자 전환인데 영업이익이 매출의 1% 미만이면 A2 로 치지 않는다(flag 'thin_profit'). 순위에 쓰는 전년 대비는 +200% 에서 자른다.
   B 실적 신고점  최근 4분기 합 영업이익이 자료 안 과거 모든 4분기 합의 최고치보다 크다(과거 값 12개↑ — 연결/별도 섞인 창 · 빈 창은 뺀다).
   C1 괴리      4분기 합 영업이익 증가율(4분기 전 합 대비) − 시가총액 증가율(1년 전 같은 날 대비) ≥ +30%p.
@@ -37,7 +40,7 @@ import math
 import statistics as st
 from array import array
 
-VERSION = 2
+VERSION = 3          # 3: 1년 전 분기가 분할 · 신설 첫 기간(stub)이면 그 분기 전년 대비를 내지 않는다(2026-11-06 — 드러켄밀러 v6)
 
 TH = {
     "op_yoy": 20.0,     # A1 — 최근 분기 영업이익 전년 대비 ≥ (%)
@@ -55,6 +58,7 @@ POR_WINS = (10, 20, 30)     # 민감도 — C2 창 ×0.5 · ×1.5 를 한 번에
 STALE = 10                   # 일 — 종가 · 봉이 이만큼 오래됐으면 없는 것으로(거래정지 · 상장 전)
 STALE_FIN = 150              # 일 — 최근 보고서가 이보다 오래됐으면 묵은 재무(3분기 11-14 → 사업보고서 3-31 의 137일을 덮는다)
 TINY = 0.01                  # 기저(영업이익_전) 가 매출의 이 비율 미만이면 전년 대비 무의미 · 흑자 전환인데 영업이익이 매출의 이 비율 미만이면 미미
+YTD_TOL = 0.005              # 비교 칸(_전)이 4분기 앞 값과 같은 기간인가 — ±0.5% 안(드러켄밀러.YTD_TOL 과 같다 · _same_period)
 SH_MIN_NI = 0.005            # 역산 주식 수를 믿는 최소 |지배순이익| ÷ 매출
 SH_WOBBLE = 1.25             # 가까운 4개 주식수 max ÷ min 이 이보다 크면 '주식 수 흔들림'
 LAG_AMEND = 45               # 일 — 기준일(정정 포함) − 원본 접수일 > 이면 '늦은 정정'
@@ -275,14 +279,26 @@ class Turnover:
 
 
 # ---------------------------------------------------------------- 분기 시리즈
+def _same_period(p, b):
+    """druck 점 p 의 비교 칸(_전)이 b(4분기 앞 점)의 값과 같은 기간을 적은 것인가 — 매출(없으면 영업이익)이 ±0.5% 안. 견줄 값이 없으면 True(모르면 같은 것으로).
+    드러켄밀러._same_period 와 같은 규칙 — 이 파일은 순수 함수만이라 재무.py 까지 싣는 드러켄밀러를 들이지 않고 옮겨 둔다(시험이 둘을 맞댄다)."""
+    for m in ("매출액", "영업이익"):
+        x, y = p.get(m + "_전"), b.get(m)
+        if x is not None and y is not None:
+            return abs(x - y) <= YTD_TOL * max(abs(x), abs(y), 1.0)
+    return True
+
+
 def series_of(druck, filed=None, first=None, strict=True):
     """druck 캐시 → 분기 줄(원장 있는 분기만, n 오름차순).
     filed0 = 알린 날(원본 정기보고서 접수일 filed[n], 없으면 기준일) · known = 값을 아는 날 — strict 면 druck 기준일(정정 접수일 포함 — 시리즈 값은 마지막 원장이라
     정정 뒤에야 그 값을 안다), 아니면 filed0(원본 날에 정정값을 안 것으로 — 느슨, 민감도용) · known_ttm = 4분기 합을 아는 날(창 네 분기 known 의 최대, 창이 비면 None) ·
     first = 먼저 알려진 날(잠정실적 등, 없으면 filed0) · valid = 품질에 gap · basis · cut 없음 · k = 분할 배수(자기 분기만) ·
-    sh4 = 믿을 만한 역산 주식수(자기 분기 · 제외 아님 · unit/cut 없음 · |순이익| ≥ 매출 0.5%) 가까운 4개 중앙값 · late = 기준일이 원본보다 45일 넘게 늦음."""
+    sh4 = 믿을 만한 역산 주식수(자기 분기 · 제외 아님 · unit/cut 없음 · |순이익| ≥ 매출 0.5%) 가까운 4개 중앙값 · late = 기준일이 원본보다 45일 넘게 늦음 ·
+    stub_b = 4분기 앞이 분할 · 신설 첫 기간(품질 stub) — rev_p · op_p 는 그 짧은 기간을 다시 적은 비교 칸이면 None(드러켄밀러 series 의 YoY_r 와 같다)."""
     pts = [p for p in (druck or {}).get("points") or [] if p.get("fs") and p.get("n") is not None]
     pts.sort(key=lambda p: p["n"])
+    raw = {p["n"]: p for p in (druck or {}).get("points") or [] if p.get("n") is not None}      # 조밀 격자 전부(빈 분기 포함) — 4분기 앞 점
     out, win = [], []
     for p in pts:
         n = p["n"]
@@ -299,10 +315,13 @@ def series_of(druck, filed=None, first=None, strict=True):
         fk = str(fk) if fk else None
         if fk and filed0 and not (qend(n) < fk < filed0):
             fk = None
+        b = raw.get(n - 4) or {}
+        sb = "stub" in (b.get("품질") or [])          # 4분기 앞이 분할 · 신설 첫 기간(3개월이 안 된다) — 그 값은 전년 기저가 아니다(metrics 가 n−4 로 대신하지 않는다)
+        short = sb and _same_period(p, b)             # 비교 칸도 그 짧은 기간을 다시 적었다(한화비전 2025Q3 → +200%) — 버린다. 다르면 온전한 3개월로 다시 적은 것 — 쓴다
         s = {"n": n, "label": p.get("label") or "%dQ%d" % (n // 4, n % 4 + 1), "known": known, "filed0": filed0, "base": base, "first": fk or filed0,
              "late": bool(filed0 and base and days_between(filed0, base) > LAG_AMEND),
-             "valid": not ({"gap", "basis", "cut"} & set(q)), "q": q,
-             "rev": rev, "rev_p": p.get("매출액_전"), "op": p.get("영업이익"), "op_p": p.get("영업이익_전"), "ni": ni,
+             "valid": not ({"gap", "basis", "cut"} & set(q)), "q": q, "stub_b": sb,
+             "rev": rev, "rev_p": None if short else p.get("매출액_전"), "op": p.get("영업이익"), "op_p": None if short else p.get("영업이익_전"), "ni": ni,
              "ttm": p.get("영업이익_TTM"), "rev_ttm": p.get("매출_TTM"), "eps_ttm": p.get("EPS_TTM"), "sh": sh, "sh_ok": sh_ok, "k": k,
              "opm_bad": bool(p.get("이익률_비정상")), "px_known": p.get("주가"), "eq": p.get("자본총계")}
         s["ttm_ok"] = s["ttm"] is not None and not ({"gap", "basis"} & set(q))
@@ -412,16 +431,19 @@ def metrics(series, d, px_fn, tv=None, th=TH, fin=False, hold=None):
     for t in ("amended", "asfiled", "mix"):
         if t in last["q"]:
             flags.append("q_" + t)
-    # A — 최근 분기 전년 대비(공시 당시 비교값, 없으면 시리즈 4분기 앞)
+    # A — 최근 분기 전년 대비(공시 당시 비교값, 없으면 시리즈 4분기 앞 — 4분기 앞이 분할 · 신설 첫 기간이면 대신하지 않는다)
     prev4 = by.get(last["n"] - 4)
+    base4 = None if last.get("stub_b") else prev4
     op_p, rev_p, src = last["op_p"], last["rev_p"], "_전"
-    if op_p is None and prev4:
-        op_p, src = prev4["op"], "n−4"
+    if op_p is None and base4:
+        op_p, src = base4["op"], "n−4"
         flags.append("yoy_series")
-    if rev_p is None and prev4:
-        rev_p = prev4["rev"]
+    if rev_p is None and base4:
+        rev_p = base4["rev"]
         if "yoy_series" not in flags:
             flags.append("yoy_series")
+    if last.get("stub_b") and (op_p is None or rev_p is None):
+        flags.append("stub_base")                      # 1년 전 분기가 짧은 첫 기간 — 그 값 · 그 기간을 다시 적은 비교 칸으로는 전년 대비를 내지 않는다
     op_yoy, turn = _yoy(last["op"], op_p)
     rev_yoy, _ = _yoy(last["rev"], rev_p)
     tiny = op_p is not None and rev_p and rev_p > 0 and 0 < op_p < TINY * rev_p

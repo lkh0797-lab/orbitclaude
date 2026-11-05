@@ -193,14 +193,34 @@ def risk_events(risk_row, s12_row, since=None):
     return [e for e in ev if not since or (e.get("d") or "") >= since]
 
 
+YTD_TOL = 0.005                         # 비교 칸(_전)이 4분기 앞 값과 같은 기간인가 — ±0.5% 안(드러켄밀러.YTD_TOL 과 같다)
+
+
+def _same_period(p, b):
+    """druck 점 p 의 비교 칸(_전)이 b(4분기 앞 점)의 값과 같은 기간을 적은 것인가 — 매출(없으면 영업이익)이 ±0.5% 안. 견줄 값이 없으면 True(모르면 같은 것으로).
+    드러켄밀러._same_period 와 같은 규칙 — 이 파일은 순수 모듈이라 재무.py 까지 싣는 드러켄밀러를 들이지 않고 옮겨 둔다(시험이 둘을 맞댄다)."""
+    for m in ("매출액", "영업이익"):
+        x, y = p.get(m + "_전"), b.get(m)
+        if x is not None and y is not None:
+            return abs(x - y) <= YTD_TOL * max(abs(x), abs(y), 1.0)
+    return True
+
+
 def flag_events(points):
-    """가속도 분기 점 → 흑자 · 적자 전환(분기 영업이익 부호가 전년 동기와 다름) · 변곡 ▲▼. 날짜 = 기준일(공시일)."""
+    """가속도 분기 점 → 흑자 · 적자 전환(분기 영업이익 부호가 전년 동기와 다름) · 변곡 ▲▼. 날짜 = 기준일(공시일).
+    1년 전 분기가 분할 · 신설 첫 기간(품질 stub — 3개월이 안 된다)이고 비교 칸(영업이익_전)이 그 짧은 기간을 다시 적은 것이면 전환을 내지 않는다 —
+    온전한 3개월로 다시 적었으면 쓴다(드러켄밀러 series 의 YoY_r 규칙과 같다)."""
     ev = []
-    for p in sorted((p for p in points or [] if p.get("n") is not None), key=lambda p: p["n"]):
+    pts = sorted((p for p in points or [] if p.get("n") is not None), key=lambda p: p["n"])
+    by = {p["n"]: p for p in pts}
+    for p in pts:
         d = str(p.get("기준일") or "")
         if len(d) < 8:
             continue
         op, op0 = p.get("영업이익"), p.get("영업이익_전")
+        b = by.get(p["n"] - 4) or {}
+        if "stub" in (b.get("품질") or []) and _same_period(p, b):
+            op0 = None                                 # 세아제강 2019Q3 꼴 — 비교 칸 = 분할 첫 달(2018년 9월) 적자 · 거짓 '흑자 전환'
         if op is not None and op0 is not None and (op > 0) != (op0 > 0):
             ev.append({"d": d, "kind": "전환", "title": ("흑자 전환" if op > 0 else "적자 전환") + " (%s 분기 영업이익)" % p.get("label"), "tone": 1 if op > 0 else -1, "strip": True})
         if p.get("변곡") in ("▲", "▼"):
