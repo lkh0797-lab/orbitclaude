@@ -1297,6 +1297,7 @@ a.frGoA{color:var(--p-gold2);text-decoration:underline dotted rgba(241,217,160,.
 .frGl{stroke:rgba(255,255,255,.07);stroke-width:1}.frGl.k{stroke:rgba(214,180,106,.4);stroke-dasharray:3 3}.frGl.z{stroke:rgba(255,255,255,.3)}
 .frVixLine{fill:none;stroke:var(--p-gold);stroke-width:1.2}
 .frKosLine{fill:none;stroke:#7fa7d9;stroke-width:1.1;opacity:.55}
+.frVkLine{fill:none;stroke:var(--fr-up);stroke-width:1.1;opacity:.85}.frLab.vk{fill:var(--fr-up)}
 .frEvDot{fill:var(--p-gold2);stroke:#0e1319;stroke-width:1}
 .frLab{font:600 11px var(--f-body)}.frLab.v{fill:var(--p-gold)}.frLab.k{fill:#7fa7d9}.frLab.m{fill:var(--p-gold2)}.frLab.b{fill:var(--p-dim)}.frLab.w{fill:var(--p-faint);font-size:10.5px;font-weight:500}
 /* 공포 국면 30년 — KOSPI 위 공포 띠 · 아래 VIX · 기간 표(2026-10-30) */
@@ -8391,29 +8392,38 @@ function frGauge(n){
 
 function frVixHist(R){
   const c=R.chart||{}, box=el('div','frHist');
-  box.appendChild(el('div','frGh','1995 년부터 VIX · KOSPI — 금빛 점이 "VIX 30 첫 돌파"(주 지표 사건)'));
-  const D=c.d||[], V=c.vix||[], K=c.kospi||[];
+  // VKOSPI(2020~) 도 같은 눈금에 — 2026-11-11 사용자 "VKOSPI 가 63.93 인데 그래프에 반영이 안 돼"(처음 판은 VIX · KOSPI 만 그렸다)
+  const D=c.d||[], V=c.vix||[], K=c.kospi||[], VK=c.vkospi||[], VKD=c.vkospi_d||[], hasVk=VK.some(v=>v!=null);
+  box.appendChild(el('div','frGh','1995 년부터 VIX · KOSPI'+(hasVk?' · VKOSPI(2020~)':'')+' — 금빛 점이 "VIX 30 첫 돌파"(주 지표 사건)'));
   if(D.length<10){ box.appendChild(el('p','frNote','자료 없음')); return box; }
-  const W=560, H=170, L=30, Rr=46, T=8, Bt=22, n=D.length;
+  const W=560, H=170, L=30, Rr=52, T=8, Bt=22, n=D.length;
   const x=i=>L+i/(n-1)*(W-L-Rr);
-  const vmax=Math.min(90,Math.max(...V.filter(v=>v!=null))), y=v=>T+(1-Math.min(v,vmax)/vmax)*(H-T-Bt);
+  const vmax=Math.min(90,Math.max(...V.concat(VK).filter(v=>v!=null))), y=v=>T+(1-Math.min(v,vmax)/vmax)*(H-T-Bt);
   const kv=K.filter(v=>v!=null), kmin=Math.min(...kv), kmax=Math.max(...kv), lk=v=>Math.log(v), yk=v=>T+(1-(lk(v)-lk(kmin))/(lk(kmax)-lk(kmin)))*(H-T-Bt);
   const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+H,class:'frHistSvg',role:'img','aria-label':'VIX 와 KOSPI 30년'});
   [20,30,40].forEach(t=>{ svg.appendChild(svgEl('line',{x1:L,x2:W-Rr,y1:y(t),y2:y(t),class:'frGl'+(t===30?' k':'')})); const e=svgEl('text',{x:L-4,y:y(t)+3.5,class:'frTick','text-anchor':'end'}); e.textContent=t; svg.appendChild(e); });
-  let pk='', pv='';
-  D.forEach((d,i)=>{ if(K[i]!=null) pk+=(pk?'L':'M')+x(i).toFixed(1)+' '+yk(K[i]).toFixed(1); if(V[i]!=null) pv+=(pv?'L':'M')+x(i).toFixed(1)+' '+y(V[i]).toFixed(1); });
+  let pk='', pv='', pq='';
+  D.forEach((d,i)=>{ if(K[i]!=null) pk+=(pk?'L':'M')+x(i).toFixed(1)+' '+yk(K[i]).toFixed(1); if(V[i]!=null) pv+=(pv?'L':'M')+x(i).toFixed(1)+' '+y(V[i]).toFixed(1);
+    if(VK[i]!=null) pq+=(pq&&VK[i-1]!=null?'L':'M')+x(i).toFixed(1)+' '+y(VK[i]).toFixed(1); });   // 빈 칸(일주일 넘게 못 받음)은 잇지 않는다
   svg.appendChild(svgEl('path',{d:pk,class:'frKosLine'}));
+  if(pq) svg.appendChild(svgEl('path',{d:pq,class:'frVkLine'}));
   svg.appendChild(svgEl('path',{d:pv,class:'frVixLine'}));
   const evs=(R.ev_dates||{}).vix30||[];
   const vAt={}; ((R.episodes||{}).vix30||[]).forEach(e=>vAt[e.sig]=e.vix);
   evs.forEach(e=>{ let i=D.findIndex(dd=>dd>e.sig); i=i<0?n-1:Math.max(0,i-1); const vv=vAt[e.sig]!=null?vAt[e.sig]:30;
     const c2=svgEl('circle',{cx:x(i),cy:y(vv),r:3.2,class:'frEvDot'}); tip(c2,'VIX 30 첫 돌파 — '+dDate(e.sig)+' VIX '+vv+' (산 날 '+dDate(e.buy)+')'); svg.appendChild(c2); });
   for(let yr=1995; yr<=+String(D[n-1]).slice(0,4); yr+=5){ const i=D.findIndex(dd=>dd>=yr+'0101'); if(i<0) continue; const e=svgEl('text',{x:x(i),y:H-6,class:'frTick','text-anchor':'middle'}); e.textContent=yr; svg.appendChild(e); }
-  const yv=y(V[n-1]||20), ykk=yk(K[n-1]||kmin), sep=Math.abs(yv-ykk)<13?(yv<ykk?-7:7):0;
-  const lv=svgEl('text',{x:W-Rr+4,y:yv+4+sep,class:'frLab v'}); lv.textContent='VIX'; svg.appendChild(lv);
-  const lk2=svgEl('text',{x:W-Rr+4,y:ykk+4-sep,class:'frLab k'}); lk2.textContent='KOSPI'; svg.appendChild(lk2);
+  // 끝 이름표 — 셋이 겹치면 12px 씩 벌린다(위에서부터, 넘치면 통째로 올린다)
+  let qi=-1; for(let i=n-1;i>=0;i--){ if(VK[i]!=null){ qi=i; break; } }
+  const labs=[[y(V[n-1]||20),'v','VIX'],[yk(K[n-1]||kmin),'k','KOSPI']];
+  if(qi>=0) labs.push([y(VK[qi]),'vk','VKOSPI']);
+  labs.sort((a,b)=>a[0]-b[0]);
+  for(let i=1;i<labs.length;i++) if(labs[i][0]-labs[i-1][0]<12) labs[i][0]=labs[i-1][0]+12;
+  const over=labs[labs.length-1][0]-(H-Bt); if(over>0) labs.forEach(l=>l[0]-=over);
+  labs.forEach(l=>{ const e=svgEl('text',{x:W-Rr+4,y:Math.max(T+4,l[0])+4,class:'frLab '+l[1]}); e.textContent=l[2]; svg.appendChild(e); });
   box.appendChild(svg);
-  box.appendChild(el('p','frNote','KOSPI 는 로그 눈금(축 없음 — 모양만). VIX 30 을 처음 넘은 때는 30년에 '+evs.length+'번(앞 사건 뒤 60 거래일 안은 같은 사건).'));
+  box.appendChild(el('p','frNote','KOSPI 는 로그 눈금(축 없음 — 모양만). VIX 30 을 처음 넘은 때는 30년에 '+evs.length+'번(앞 사건 뒤 60 거래일 안은 같은 사건).'+
+    (qi>=0?' 붉은 선 VKOSPI 는 2020 년부터(VIX 와 같은 눈금 · 5 거래일 간격) — 끝 '+VK[qi].toFixed(1)+'('+frDot(VKD[qi]||D[qi])+' 서울).':'')));
   return box;
 }
 

@@ -262,6 +262,19 @@ def test_fear_hist_bands_episodes_and_kospi_before_fear():
     assert len(G.fear_hist({"d": D, "kospi": K, "vix": vix}, gap=15)["episodes"]) == 3   # 묶는 빈틈을 줄이면 갈린다
 
 
+def test_chart_series_carries_vkospi_with_its_own_date():
+    # ① 차트 — VKOSPI 도 같은 5 거래일 간격 + 마지막 날. 자료 전은 None, 마지막 한국 날엔 하루 늦게 붙은 전날 값(날짜는 자료 날짜)
+    D = weekdays("20191223", 12)                                               # 2019-12-23 ~ 2020-01-07
+    data = {"kospi": {d: 100.0 + i for i, d in enumerate(D)}, "vix": {d: 20.0 for d in D}, "vix3m": {d: 21.0 for d in D},
+            "vkospi": {d: 30.0 + i for i, d in enumerate(D) if 3 <= i <= 10}}  # D[3] 부터 · 마지막 날 VKOSPI 는 아직 없다
+    C = G.chart_series(G.build_frame(data), step=5)
+    assert C["d"] == [D[0], D[5], D[10], D[11]]
+    assert len(C["vkospi"]) == len(C["vkospi_d"]) == len(C["d"]) == len(C["vix"]) == len(C["kospi"])
+    assert C["vkospi"][0] is None and C["vkospi_d"][0] is None                 # 자료 전 — 없음
+    assert C["vkospi"][1] == 35.0 and C["vkospi_d"][1] == D[5]                 # 그날 값
+    assert C["vkospi"][-1] == 40.0 and C["vkospi_d"][-1] == D[10]              # 마지막 날 = 전날 값, 날짜는 전날
+
+
 def test_fear_hist_peak_uses_every_new_york_close():
     # 한국 휴일 전날 뉴욕 종가(2010-05-20 45.79)는 한국 날에 안 붙는다 — 'VIX 최고'는 기간의 뉴욕 종가 전부에서, 날짜도 뉴욕 날(검토)
     F = {"d": ["20100519", "20100524", "20100525"], "kospi": [100.0, 95.0, 97.0], "vix": [35.0, 40.1, 32.0],

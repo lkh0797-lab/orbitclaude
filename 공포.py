@@ -1190,6 +1190,26 @@ def fear_hist(F, gap=FEAR_GAP, us=None):
     return {"d": D, "k": [_r(x, 2) for x in K], "v": [_r(x, 2) for x in V], "lvl": lvl, "bands": bands, "episodes": rows, "gap": gap}
 
 
+def chart_series(F, step=5):
+    """화면 '① 1995 년부터' 차트 — VIX · KOSPI · VKOSPI(5 거래일 간격 + 마지막 날). VKOSPI 는 2020~ 뿐(앞은 None),
+    값은 F['vkospi'](일주일 안의 마지막 값 — 하루 늦게 붙어 마지막 한국 날엔 전날 값) · 그 자료 날짜 vkospi_d.
+    2026-11-11 사용자 "VKOSPI 가 63.93 인데 그래프에 반영이 안 돼" — 처음 판은 VIX · KOSPI 만 그렸다."""
+    D = F["d"]
+    VK, VKD = F.get("vkospi") or [None] * len(D), F.get("vkospi_d") or [None] * len(D)
+    chart = {"d": [], "vix": [], "kospi": [], "dd": [], "vkospi": [], "vkospi_d": []}
+    idxs = list(range(0, len(D), step))
+    if D and idxs[-1] != len(D) - 1:
+        idxs.append(len(D) - 1)
+    for i in idxs:
+        chart["d"].append(D[i])
+        chart["vix"].append(_r(F["vix"][i], 2))
+        chart["kospi"].append(_r(F["kospi"][i], 2))
+        chart["dd"].append(_r(F["dd252"][i], 4))
+        chart["vkospi"].append(_r(VK[i], 2))
+        chart["vkospi_d"].append(VKD[i] if VK[i] is not None else None)
+    return chart
+
+
 def live_signals(F, ev_dates, lag_of, within=260):
     """이번 국면 성적표 — 지난 within 거래일 안에 켜진 사건마다 산 날부터 오늘까지 수익 · 그동안 가장 깊었던 하락(KOSPI)."""
     D, C = F["d"], F["kospi"]
@@ -1247,16 +1267,7 @@ def run_index(data, meta, kospi_extra=None, kosdaq_extra=None, breadth=None, nbo
     P = studies.get(PRIMARY["event"], {}).get(PRIMARY["series"], {}).get("h", {}).get(str(PRIMARY["h"]))
     if P:
         P["verdict"] = verdict(P.get("ci"), P.get("ci_med"), P.get("n_eff"))
-    # 화면용 시계열 — VIX · KOSPI(5일 간격) · 사건 표시
-    chart = {"d": [], "vix": [], "kospi": [], "dd": []}
-    idxs = list(range(0, len(F["d"]), 5))
-    if F["d"] and idxs[-1] != len(F["d"]) - 1:
-        idxs.append(len(F["d"]) - 1)
-    for i in idxs:
-        chart["d"].append(F["d"][i])
-        chart["vix"].append(_r(F["vix"][i], 2))
-        chart["kospi"].append(_r(F["kospi"][i], 2))
-        chart["dd"].append(_r(F["dd252"][i], 4))
+    chart = chart_series(F)
     us = us_latest(data)
     oos = sum(1 for e in ev_dates.get(PRIMARY["event"], []) if e["sig"] > FROZEN)
     return {"v": VERSION, "now": now_state(F, meta, (breadth or {}).get("asof"), us), "map": fear_map(F, us=us),
