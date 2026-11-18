@@ -1917,6 +1917,24 @@ def _druck_prebuild(now=dt.datetime.now, run_bt=True):
     return True
 
 
+# ---------------------------------------------------------------- 자동 루프의 기다림 — 벽시계로(2026-11-19)
+# Windows 8+ 의 time.sleep 은 PC 절전 시간을 세지 않는다. '다음 20:20 까지' 를 한 번에 자면 절전한 만큼 늦게 깬다 — 급등 일지
+# 11-17 은 새벽 절전 4시간 13분만큼 밀려 다음날 00:33 에 깨 그날 기록이 빠졌고(11-12 는 78분 밀려 21:38 · 그 시각 키움 실패),
+# 차트 발굴 20:15 스캔도 같은 만큼 밀렸다(flows_20261117 이 11-18 00:42). 정한 시각을 기다리는 루프는 _sleep_until 로 잘게 자며
+# 시각을 다시 본다 — 절전에서 깨면 SLEEP_STEP 안에 따라잡는다(지난 시각이면 곧바로).
+SLEEP_STEP = 60          # 한 번에 자는 최대 초
+
+
+def _sleep_until(t, at_least=60):
+    """벽시계로 t 까지 잔다(적어도 at_least 초 — 옛 '60초와 남은 시간 중 긴 쪽' 과 같다). SLEEP_STEP 초마다 깨어 지금 시각을 다시 본다."""
+    t = max(t, dt.datetime.now() + dt.timedelta(seconds=at_least))
+    while True:
+        left = (t - dt.datetime.now()).total_seconds()
+        if left <= 0:
+            return
+        time.sleep(min(SLEEP_STEP, left))
+
+
 def _druck_auto_loop():
     """매일 02:00(00:10 수집 뒤 · 06:30 저평가 전) — 색인을 새로 읽고(뷰어는 00:05 에 다시 켜져 수집 전 색인을 들고 있다)
     전 종목 가속도를 캐시 우선으로 미리 계산한 뒤 기저율 · 사건 파일을 다시 낸다."""
@@ -1925,7 +1943,7 @@ def _druck_auto_loop():
         nxt = now.replace(hour=DRUCK_PRE_AT[0], minute=DRUCK_PRE_AT[1], second=0, microsecond=0)
         if nxt <= now:
             nxt += dt.timedelta(days=1)
-        time.sleep(max(60, (nxt - now).total_seconds()))
+        _sleep_until(nxt)
         try:
             build_index()
         except Exception as e:
@@ -3261,7 +3279,7 @@ def _exp_auto_loop():
         nxt = n.replace(hour=EXP_DAILY_AT[0], minute=EXP_DAILY_AT[1], second=0, microsecond=0)
         if nxt <= n:
             nxt += dt.timedelta(days=1)
-        time.sleep(max(60, (nxt - n).total_seconds()))
+        _sleep_until(nxt)
 
 
 def exp_auto_view():
@@ -11061,7 +11079,7 @@ def _val_auto_loop():
         nxt = n.replace(hour=VAL_DAILY_AT[0], minute=VAL_DAILY_AT[1], second=0, microsecond=0)
         if nxt <= n:
             nxt += dt.timedelta(days=1)
-        time.sleep(max(60, (nxt - n).total_seconds()))
+        _sleep_until(nxt)
 
 
 # ---------------------------------------------------------------- 보컬: 거래대금 · 강한 테마 · 테마 대장주 · 눌림목 깔때기 (2026-10-08)
@@ -11231,7 +11249,7 @@ def _vocal_auto_loop():
         nxt = n.replace(hour=VOCAL_DAILY_AT[0], minute=VOCAL_DAILY_AT[1], second=0, microsecond=0)
         if nxt <= n:
             nxt += dt.timedelta(days=1)
-        time.sleep(max(60, (nxt - n).total_seconds()))
+        _sleep_until(nxt)
 
 
 # ---------------------------------------------------------------- 차트 발굴 — Tech(chart_screener) 리포트를 '보컬' 탭 자리에 (2026-10-09)
@@ -11378,7 +11396,7 @@ def _tech_auto_loop():
             nxt += dt.timedelta(days=1)
         while nxt.weekday() >= 5:
             nxt += dt.timedelta(days=1)
-        time.sleep(max(60, (nxt - n).total_seconds()))
+        _sleep_until(nxt)
 
 
 # ---------------------------------------------------------------- 산업 성장률 (2026-10-06)
@@ -11651,7 +11669,7 @@ def _ind_auto_loop():
         nxt = n.replace(hour=IND_DAILY_AT[0], minute=IND_DAILY_AT[1], second=0, microsecond=0)
         if nxt <= n:
             nxt += dt.timedelta(days=1)
-        time.sleep(max(60, (nxt - n).total_seconds()))
+        _sleep_until(nxt)
 
 
 # ---------------------------------------------------------------- 밸류체인: 누구에게 팔고 누구에게서 사나 (2026-10-04, 연혁 탭 자리)
@@ -11878,7 +11896,7 @@ def _vc_auto_loop():
         nxt = n.replace(hour=VC_DAILY_AT[0], minute=VC_DAILY_AT[1], second=0, microsecond=0)
         if nxt <= n:
             nxt += dt.timedelta(days=1)
-        time.sleep(max(60, (nxt - n).total_seconds()))
+        _sleep_until(nxt)
 
 
 def _vc_peers():
@@ -12860,7 +12878,7 @@ def _watch_auto_loop():
                 t += dt.timedelta(days=1)
             cands.append(t)
         nxt = min(cands)
-        time.sleep(max(60, (nxt - n).total_seconds()))
+        _sleep_until(nxt)
         _watch_kick("정시 %02d:%02d" % (nxt.hour, nxt.minute))
 
 
@@ -14474,7 +14492,7 @@ def _fear_auto_loop():
         n = dt.datetime.now()
         cands = [n.replace(hour=h, minute=m, second=0, microsecond=0) for h, m in FEAR_AT]
         cands = [c if c > n else c + dt.timedelta(days=1) for c in cands]
-        time.sleep(max(60, (min(cands) - n).total_seconds()))
+        _sleep_until(min(cands))
         try:
             _fear_auto()
         except Exception as e:
@@ -14554,7 +14572,7 @@ def _swept_auto_loop():
         n = dt.datetime.now()
         cands = [n.replace(hour=h, minute=m, second=0, microsecond=0) for h, m in SWEPT_AT]
         cands = [c if c > n else c + dt.timedelta(days=1) for c in cands]
-        time.sleep(max(60, (min(cands) - n).total_seconds()))
+        _sleep_until(min(cands))
         try:
             _swept_auto()
         except Exception as e:
@@ -14673,7 +14691,8 @@ def surge_kick(mode="all"):
 
 
 def _surge_auto_loop():
-    """뷰어를 켜고 3분 뒤 오늘 기록이 빠졌으면(평일 20:10 뒤) 한 번, 그 뒤 SURGE_AT 마다 — 아직 빠졌으면 SURGE_LAST 까지 SURGE_RETRY 마다 다시."""
+    """뷰어를 켜고 3분 뒤 오늘 기록이 빠졌으면(평일 20:10 뒤) 한 번, 그 뒤 SURGE_AT 마다 — 아직 빠졌으면 SURGE_LAST 까지 SURGE_RETRY 마다 다시.
+    기다림은 _sleep_until(벽시계) — PC 가 자는 동안 20:20 이 지나갔으면 깬 뒤 1분 안에 한다(2026-11-19, 11-17 빠짐 · 11-12 21:38)."""
     time.sleep(180)
     while True:
         try:
@@ -14682,7 +14701,7 @@ def _surge_auto_loop():
         except Exception as e:
             print("급등 일지 자동 기록: %s" % e, flush=True)
         n = dt.datetime.now()
-        time.sleep(max(60, (_surge_next(n, _surge_due(n)) - n).total_seconds()))
+        _sleep_until(_surge_next(n, _surge_due(n)))
 
 
 def _surge_log_tail(k=8):
