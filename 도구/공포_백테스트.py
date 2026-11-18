@@ -9,8 +9,8 @@
   적격   시세 있음 · 자본총계 > 0 · 주식 수 앎 · 금융(KSIC 641 · 65 · 6612 · 업종 '금융') · 지주(KSIC 649 · 715, 이름 '홀딩스 · 지주', 영업이익 > 매출) 아님 ·
          재무 단위가 맞음(PBR 0.03~30 — 외화로 적는 회사는 원화 시가총액 ÷ 달러 자본이 된다) · 20일 평균 거래대금 ≥ 10억.
   ① 낙폭  52주(365일) 최고 종가 대비 −30% 이하.
-  ② 저PBR 시가총액(그날 종가 × 그날까지 알던 마지막 분기 주식 수) ÷ 지배주주 자본(마지막 분기 자본총계 × 지배 비율 — 풍경 캐시 연말 · 최근 값,
-         기말 + 100일 뒤에 안 것으로)이 그날 적격 종목 가운데 하위 30%.
+  ② 저PBR 시가총액(그날 종가 × 그날까지 알던 마지막 분기 주식 수) ÷ 지배주주 자본(마지막 분기 자본총계 × 지배 비율 — 풍경 캐시 연말(기말 = 그해 12-31) ·
+         최근 분기 값, 기말 + 100일 뒤에 안 것으로 · 그 분기가 별도 재무면 곱하지 않음)이 그날 적격 종목 가운데 하위 30%.
   ③ 흑자  4분기 합 영업이익 > 0(그날 아는 값).
   후보 = 적격 그리고 ① ② ③. 수급 전환(외국인 + 기관 5일 합 > 0 그리고 20일 합 < 0, Tech KIS 스냅샷)은 지금만 있어 검증 못 함 — 표시만.
 시점: 판단은 사는 날 하루 전 종가와 그날까지 접수된 보고서(탑픽.py 엄격 규칙), 사는 날 종가에 산다. 수익은 한국 거래일 60 · 120일 뒤 종가.
@@ -18,7 +18,8 @@
   모든 달말은 h 길이(달) 덩어리째 다시 뽑는다(창이 겹친다). 같은 잣대를 모든 달말에도(공포든 아니든) 돌려
   '공포 때 더 잘 먹히나'를 본다. 사건은 공포.py 의 묶음 규칙 그대로(VIX 30 첫 돌파 · 공포 + 낙폭 · KOSPI −20%).
 한계: 지금 살아 있는 회사만(생존 편향 — 후보 · 기준 둘 다에 걸려 차이엔 덜하지만 0 은 아니다) · 2011 이후 · 사건 수가 적다 ·
-  지배 비율은 연말(과 최근 분기) 값 — 풍경 캐시가 없는 회사 · 해는 비율 1(자본총계 그대로) · 주식 수는 순이익 ÷ EPS 역산(탑픽과 같다).
+  지배 비율은 연말(과 최근 분기) 값 — 풍경 캐시가 없는 회사 · 못 쓰는 해 · 풍경 첫 해(지금 2011) 기말 + 100일 전은 비율 1(자본총계 그대로) ·
+  풍경 값은 DART 마지막 판(정정 포함)이라 정정분도 기말 + 100일에 안 것으로 친다(탑픽 엄격 규칙보다 느슨 — 비율은 천천히 변한다) · 주식 수는 순이익 ÷ EPS 역산(탑픽과 같다).
 실행: py -3.13 -X utf8 도구/공포_백테스트.py [--full] [--offline] [--boot N] [--placebo N] [--out 폴더] [--codes 쉼표]
 결과: .cache/공포/result.json(화면) · bt.json(섹터 · 후보 검증) · breadth.json · run.log(서버가 띄울 때)
 """
@@ -199,12 +200,41 @@ def sector_study(px, sectors, F, ev_dates, horizons=BT_H, nboot=2000):
 
 
 # ---------------------------------------------------------------- 종목 — 한 날의 행
+def ctrl_points(rows, lag=CTRL_LAG):
+    """풍경 캐시 rows → [(안 날, 지배 비율 또는 None)] 날짜순. 연말 줄은 year 만 있고 end 가 없다 — 기말을 그해 12-31 로 본다
+    (12월 결산이 아닌 곳 · 리츠는 실제 기말보다 늦게 안 것으로 — 미래가 섞이지 않는 쪽). 최근 분기 줄은 자기 end. 같은 기말이면 분기 줄(자기 end) 값.
+    못 쓰는 해(자본잠식 · 지배 ≤ 0 · 지배 > 자본총계 × 1.05 · 빈 값)는 None — 그해를 안 날부터 비율을 모른다(자본총계 그대로), 옛 해 비율을 끌고 가지 않는다.
+    2026-11-19 전엔 end 가 없는 연말 줄을 버려 2026-10-08(20260630 + 100일) 전 PBR 이 모두 자본총계 기준이었다."""
+    at = {}
+    for r in sorted(rows or [], key=lambda r: bool(r.get("end"))):            # 연말 줄 먼저 — 같은 기말의 분기 줄이 덮는다
+        end = str(r.get("end") or ("%s1231" % r["year"] if r.get("year") else ""))
+        try:
+            k = T.shift(end, lag) if re.fullmatch(r"\d{8}", end) else None    # 2023.0 · 'abcd' 같은 year 는 날짜가 안 된다 — 뺀다(실행은 계속)
+        except ValueError:
+            k = None
+        if k is None:
+            continue
+        e, ec = r.get("eq"), r.get("eq_ctrl")
+        at[k] = min(1.0, ec / e) if (e and ec and e > 0 and 0 < ec <= e * 1.05) else None
+    return sorted(at.items())
+
+
+def load_ctrl(codes):
+    """종목마다 풍경 캐시(.cache/landscape/<code>.json) rows → ctrl_points. 쓸 비율이 하나도 없는 종목은 뺀다."""
+    out = {}
+    for c in codes:
+        xs = ctrl_points((_json(os.path.join(CACHE, "landscape", c + ".json")) or {}).get("rows"))
+        if any(v is not None for _, v in xs):
+            out[c] = xs
+    return out
+
+
 class Ctx:
     def __init__(self, codes, offline=True):
         t0 = time.time()
         self.names = load_names()
         self.sectors = load_sectors()
-        self.ser, self.fin = {}, {}
+        self.ser, self.fin, self.ofs = {}, {}, {}
         for code in codes:
             p = os.path.join(CACHE, "druck", code + ".json")
             if not os.path.exists(p):
@@ -216,6 +246,8 @@ class Ctx:
             if s:
                 self.ser[code] = s
                 self.fin[code] = d.get("basis") == "영업이익"
+                # 별도(OFS) 원장 분기 — 연결 원장이 없어 별도로 적은 분기(2012 소형사 등). 그 자본총계엔 비지배가 없어 지배 비율을 곱하지 않는다
+                self.ofs[code] = {q["n"] for q in d.get("points") or [] if q.get("fs") == "OFS" and q.get("n") is not None}
         # 금융(은행 · 보험 · 증권 — 매출 개념이 달라 PBR 이 늘 낮다) · 지주(지분법 지주 할인)는 저PBR 잣대에서 뺀다 — 업종코드(KSIC)는 탑픽과 같은 규칙
         try:
             TB = _load("탑픽_백테스트", os.path.join("도구", "탑픽_백테스트.py"))
@@ -233,16 +265,7 @@ class Ctx:
         # 업종코드 649 · 715 또는 이름에 '홀딩스' · '지주'(금융지주는 이미 금융)
         self.holdco = {c for c in self.ser if str(ksic.get(c) or "").startswith(("649", "715")) or HOLD_NAME.search((self.names.get(c) or ("",))[0])}
         # 지배 비율(지배주주 자본 ÷ 자본총계) — 풍경 캐시 rows(연말 · 최근 분기)의 eq_ctrl ÷ eq, 기말 + CTRL_LAG 일 뒤에 안 것으로
-        self.ctrl = {}
-        for c in self.ser:
-            rows = (_json(os.path.join(CACHE, "landscape", c + ".json")) or {}).get("rows") or []
-            xs = []
-            for r in rows:
-                e, ec, end = r.get("eq"), r.get("eq_ctrl"), str(r.get("end") or "")
-                if e and ec and e > 0 and 0 < ec <= e * 1.05 and len(end) == 8:
-                    xs.append((T.shift(end, CTRL_LAG), min(1.0, ec / e)))
-            if xs:
-                self.ctrl[c] = sorted(xs)
+        self.ctrl = load_ctrl(self.ser)
         log("시리즈 %d 개 · 금융 %d · 지주 %d · 지배 비율 %d (%.0f초)" % (len(self.ser), sum(self.fin.values()), len(self.holdco), len(self.ctrl), time.time() - t0))
         t0 = time.time()
         self.pxd = load_price_dict(codes)
@@ -257,8 +280,11 @@ class Ctx:
         del ohl
         log("가격 %d · 거래 %d (%.0f초)" % (len(self.pxd), len(self.TV.pre), time.time() - t0))
 
-    def ctrl_ratio(self, code, d):
-        """그날까지 안 마지막 지배 비율 — 없으면 None(자본총계 그대로 쓴다)."""
+    def ctrl_ratio(self, code, d, n=None):
+        """그날까지 안 마지막 지배 비율 — 없거나 그해 값을 못 쓰면 None(자본총계 그대로 쓴다).
+        n = 비율을 곱할 자본총계의 분기 — 별도(OFS) 원장 분기면 None(별도 자본총계엔 비지배가 없다)."""
+        if n is not None and n in self.ofs.get(code, ()):
+            return None
         xs = self.ctrl.get(code)
         if not xs:
             return None
@@ -292,7 +318,7 @@ class Ctx:
         K = T.known_until(s, d)
         last = K[-1] if K else {}
         eq_all = last.get("eq")
-        cr = self.ctrl_ratio(code, d)
+        cr = self.ctrl_ratio(code, d, last.get("n"))
         eq = eq_all * cr if (eq_all and cr) else eq_all                  # 지배주주 자본(비율을 모르면 자본총계)
         # 시가총액 — 그 분기 자기 주식 수(믿을 만할 때). 4분기 중앙(sh4)은 유상 · 무상증자 뒤 두 분기 늦게 따라와 PBR 을 낮춘다
         sh = last.get("sh") if last.get("sh_ok") else None
