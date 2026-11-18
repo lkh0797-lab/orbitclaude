@@ -160,9 +160,12 @@ main{flex:1;overflow:auto;padding:18px 22px;min-width:0}
 /* 두 줄(2026-10-20) — 윗줄 '전체'(전 종목 · 내 기록), 아랫줄 '이 회사'. 줄 나눔은 빈 칸(tabBr), 줄 머리는 tabLab — 둘 다 단추가 아니라 클릭 처리에서 빠진다 */
 .tabs .tabBr{flex-basis:100%;height:0;margin:2px 0;border-top:1px dashed var(--line2)}
 .tabs .tabLab{min-width:46px;padding:0 6px 0 2px;font:600 var(--fs-2) var(--mono);color:var(--faint);white-space:nowrap;user-select:none}
-.tabs button{padding:8px 14px;border:none;background:none;cursor:pointer;
-  border-bottom:2px solid transparent;color:var(--dim);white-space:nowrap}
-.tabs button.on{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+/* 탭은 링크(2026-11-19) — 가운데 단추 · Ctrl+클릭 · 오른쪽 메뉴로 새 탭(?co=종목코드&tab=탭, startLink 가 연다). 그냥 누르면 이 창에서 바뀐다.
+   :is(button,a) 는 .tabs button 과 같은 무게(0,1,1) — 다른 규칙과의 우선순위가 그대로다.
+   끌기는 끈다(-webkit-user-drag) — 누른 채 몇 px 움직여도 단추처럼 클릭이 된다(링크 끌기가 클릭을 삼키지 않게) */
+.tabs :is(button,a){padding:8px 14px;border:none;background:none;cursor:pointer;
+  border-bottom:2px solid transparent;color:var(--dim);white-space:nowrap;text-decoration:none;-webkit-user-drag:none}
+.tabs :is(button,a).on{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
 .pane{display:none}
 .pane.on{display:block}
 
@@ -4304,13 +4307,13 @@ table.tbl{font-size:var(--fs-3)}
 .tabs{gap:0 2px;margin-bottom:16px}
 .tabs .tabBr{margin:0;border-top:1px solid var(--line2)}
 .tabs .tabLab{min-width:48px;margin-right:4px;padding:0 8px 0 0;border-right:1px solid var(--line);font:600 var(--fs-2)/1.2 var(--sans);letter-spacing:.02em;color:var(--dim)}
-.tabs button{padding:8px 11px;font-size:var(--fs-4);font-weight:500;line-height:1.5}
-.tabs button:hover{color:var(--ink);border-bottom-color:var(--line)}
-.tabs button.on:hover{border-bottom-color:var(--accent)}
-.tabs button:active,.slist button:active{translate:none}
-.tabs button:focus-visible,.slist button:focus-visible,.seg button:focus-visible,.repSeg button:focus-visible{outline-offset:-2px}
-@media (max-width:1400px){.tabs button{padding:8px 8px}}
-@media (max-width:1300px){.tabs button{padding:8px 6px}}
+.tabs :is(button,a){padding:8px 11px;font-size:var(--fs-4);font-weight:500;line-height:1.5}
+.tabs :is(button,a):hover{color:var(--ink);border-bottom-color:var(--line)}
+.tabs :is(button,a).on:hover{border-bottom-color:var(--accent)}
+.tabs :is(button,a):active,.slist button:active{translate:none}
+.tabs :is(button,a):focus-visible,.slist button:focus-visible,.seg button:focus-visible,.repSeg button:focus-visible{outline-offset:-2px}
+@media (max-width:1400px){.tabs :is(button,a){padding:8px 8px}}
+@media (max-width:1300px){.tabs :is(button,a){padding:8px 6px}}
 body:not(:has(#side .co)) #tabs :is(.tabBr,.tabBr~*){display:none}
 
 /* A5.4 머리 띠 · 판 틀 */
@@ -4605,39 +4608,39 @@ p.sub,.qtrHead .sub,.expHead .sub,.finnote,.pipeNote,.pipeHead span,.pipeCalls .
     <main>
       <div class="tabs" id="tabs" hidden>
         <span class="tabLab" title="전 종목을 보는 탭 · 내 기록">전체</span>
-        <button data-t="fear" title="지금 얼마나 무서운가(VIX · VKOSPI 눈금 · 지표 8개 — 미국 2 · 한국 6 — 의 10년 자리) · 과거 공포 때 샀다면 평균과 최악(사건 13개, 평소와 비교) · 공포 때 싸진 회사">공포 국면</button>
-        <button data-t="swept" title="20% 넘게 빠진 회사의 낙폭을 시장 몫(베타 × KOSPI) · 업종 몫 · 회사 몫으로 쪼갠다 — 시장 · 업종을 따라 덩달아 빠진 회사 가운데 사업이 올라가는 곳 · 과거 패널(2013~)에서 덩달아 하락이 회사 탓보다 나았나">덩달아 하락</button>
-        <button data-t="surge" title="그날 장중 +20% 를 찍고 거래대금(KRX+NXT 통합)이 300억 원을 넘은 회사를 날마다 한 장씩 — 왜 올랐나 근거(공시 · 뉴스 제목 · 테마 동반 · 수급)와 그 뒤 1 · 5 · 20 거래일. 관리종목 같은 부실은 뺀다. 평일 20:20 에 저절로 쌓인다">급등 일지</button>
-        <button data-t="val">저평가</button>
-        <button data-t="top">탑픽</button>
-        <button data-t="beads">신호판</button>
-        <button data-t="qd" hidden title="2026-10-20 숨김 — 탭 · 서버 · 밤 갱신은 그대로, 지우려면 hidden 만 뺀다">우량 급락</button>
-        <button data-t="tech">차트 발굴</button>
-        <button data-t="cat">호재기업</button>
-        <button data-t="exp">수출 추적</button>
-        <button data-t="ovl" title="섹터별 관세청 품목 수출 × 상장사 분기 실적 겹쳐보기 17장 + 변곡점 레이더(공시 전 통관으로 매출 증감 추정)">수출 겹쳐보기</button>
-        <button data-t="grow">산업 성장률</button>
-        <button data-t="score">기록 채점</button>
-        <button data-t="trd">매매 일지</button>
-        <button data-t="watch">관심 장부</button>
+        <a data-t="fear" href="?tab=fear" title="지금 얼마나 무서운가(VIX · VKOSPI 눈금 · 지표 8개 — 미국 2 · 한국 6 — 의 10년 자리) · 과거 공포 때 샀다면 평균과 최악(사건 13개, 평소와 비교) · 공포 때 싸진 회사">공포 국면</a>
+        <a data-t="swept" href="?tab=swept" title="20% 넘게 빠진 회사의 낙폭을 시장 몫(베타 × KOSPI) · 업종 몫 · 회사 몫으로 쪼갠다 — 시장 · 업종을 따라 덩달아 빠진 회사 가운데 사업이 올라가는 곳 · 과거 패널(2013~)에서 덩달아 하락이 회사 탓보다 나았나">덩달아 하락</a>
+        <a data-t="surge" href="?tab=surge" title="그날 장중 +20% 를 찍고 거래대금(KRX+NXT 통합)이 300억 원을 넘은 회사를 날마다 한 장씩 — 왜 올랐나 근거(공시 · 뉴스 제목 · 테마 동반 · 수급)와 그 뒤 1 · 5 · 20 거래일. 관리종목 같은 부실은 뺀다. 평일 20:20 에 저절로 쌓인다">급등 일지</a>
+        <a data-t="val" href="?tab=val">저평가</a>
+        <a data-t="top" href="?tab=top">탑픽</a>
+        <a data-t="beads" href="?tab=beads">신호판</a>
+        <a data-t="qd" href="?tab=qd" hidden title="2026-10-20 숨김 — 탭 · 서버 · 밤 갱신은 그대로, 지우려면 hidden 만 뺀다">우량 급락</a>
+        <a data-t="tech" href="?tab=tech">차트 발굴</a>
+        <a data-t="cat" href="?tab=cat">호재기업</a>
+        <a data-t="exp" href="?tab=exp">수출 추적</a>
+        <a data-t="ovl" href="?tab=ovl" title="섹터별 관세청 품목 수출 × 상장사 분기 실적 겹쳐보기 17장 + 변곡점 레이더(공시 전 통관으로 매출 증감 추정)">수출 겹쳐보기</a>
+        <a data-t="grow" href="?tab=grow">산업 성장률</a>
+        <a data-t="score" href="?tab=score">기록 채점</a>
+        <a data-t="trd" href="?tab=trd">매매 일지</a>
+        <a data-t="watch" href="?tab=watch">관심 장부</a>
         <i class="tabBr" aria-hidden="true"></i>
         <span class="tabLab" title="고른 회사 한 곳을 보는 탭">이 회사</span>
-        <button data-t="fund" title="이 회사가 무엇을 팔아 누구한테서 돈을 받고, 무엇이 오르면 좋고 나쁘며, 주가는 실제로 무엇을 따라갔나 — 최신 사업보고서 원문과 캐시만으로(생성 문장 없음)">기본적분석</button>
-        <button data-t="orbit" class="on">궤도</button>
-        <button data-t="orbit2" title="한 회사의 사업 궤도와 주가 궤도를 한 장에 — 결론 넉 줄 · 궤도 그림 · 분기 표 · 사건 원장 · 생각을 바꿀 조건 · 신호판 줄">궤도 v2</button>
-        <button data-t="land">풍경</button>
-        <button data-t="story">내러티브</button>
-        <button data-t="brief">변화 브리핑</button>
-        <button data-t="qtr">분기 변화</button>
-        <button data-t="earn">실적</button>
-        <button data-t="druck">가속도</button>
-        <button data-t="tl">밸류체인</button>
-        <button data-t="rep">리포트</button>
-        <button data-t="read">본문</button>
-        <button data-t="traj">섹션 궤적</button>
-        <button data-t="diff">변경점 비교</button>
-        <button data-t="find">전문검색</button>
-        <button data-t="trend">키워드 추이</button>
+        <a data-t="fund" href="?tab=fund" title="이 회사가 무엇을 팔아 누구한테서 돈을 받고, 무엇이 오르면 좋고 나쁘며, 주가는 실제로 무엇을 따라갔나 — 최신 사업보고서 원문과 캐시만으로(생성 문장 없음)">기본적분석</a>
+        <a data-t="orbit" href="?tab=orbit" class="on">궤도</a>
+        <a data-t="orbit2" href="?tab=orbit2" title="한 회사의 사업 궤도와 주가 궤도를 한 장에 — 결론 넉 줄 · 궤도 그림 · 분기 표 · 사건 원장 · 생각을 바꿀 조건 · 신호판 줄">궤도 v2</a>
+        <a data-t="land" href="?tab=land">풍경</a>
+        <a data-t="story" href="?tab=story">내러티브</a>
+        <a data-t="brief" href="?tab=brief">변화 브리핑</a>
+        <a data-t="qtr" href="?tab=qtr">분기 변화</a>
+        <a data-t="earn" href="?tab=earn">실적</a>
+        <a data-t="druck" href="?tab=druck">가속도</a>
+        <a data-t="tl" href="?tab=tl">밸류체인</a>
+        <a data-t="rep" href="?tab=rep">리포트</a>
+        <a data-t="read" href="?tab=read">본문</a>
+        <a data-t="traj" href="?tab=traj">섹션 궤적</a>
+        <a data-t="diff" href="?tab=diff">변경점 비교</a>
+        <a data-t="find" href="?tab=find">전문검색</a>
+        <a data-t="trend" href="?tab=trend">키워드 추이</a>
       </div>
       <div id="panes">
         <div class="empty" id="welcome">
@@ -4922,7 +4925,7 @@ async function pick(code, read){
   // 바로가기 주소로 본문 한 곳(read = {rcept, file, hi})을 열 때 — 그 보고서가 보이게 종류 거르기를 푼다
   if(read&&S.co.reports.some(x=>x.rcept===read.rcept)){ S.kind=''; S.lastRead=read; }
   $('#welcome') && $('#welcome').remove();
-  $('#tabs').hidden=false;
+  $('#tabs').hidden=false; tabLinks();                       // 탭 링크 주소를 이 회사로
   renderSide();
   show(S.tab);
 }
@@ -4977,11 +4980,23 @@ function renderSide(){
 }
 
 // ---------------------------------------------------------- 탭
+// 탭은 링크(2026-11-19) — 그냥 누르면 이 창에서 바꾸고, 가운데 단추 · Ctrl/Shift+클릭 · 오른쪽 메뉴 '새 탭에서 열기'는 브라우저가 연다.
+// 주소 = 바로가기(?co=종목코드&tab=탭 — startLink). 회사를 고를 때(pick) 맞추고, 누르기 · 초점 · 오른쪽 메뉴 바로 앞에 한 번 더 지금 회사로 맞춘다
+function tabHref(t){ return location.pathname+'?'+(S.co?'co='+encodeURIComponent(S.co.code)+'&':'')+'tab='+encodeURIComponent(t); }
+function tabLinks(){ $('#tabs').querySelectorAll('a[data-t]').forEach(a=>a.setAttribute('href',tabHref(a.dataset.t))); }
+['pointerdown','focusin','contextmenu'].forEach(k=>$('#tabs').addEventListener(k, e=>{
+  const a=e.target.closest&&e.target.closest('a[data-t]'); if(a) a.setAttribute('href',tabHref(a.dataset.t)); }));
 $('#tabs').addEventListener('click', e=>{
-  const b=e.target.closest('button'); if(!b) return;
+  const b=e.target.closest('[data-t]'); if(!b) return;
+  if(e.button||e.ctrlKey||e.metaKey||e.shiftKey) return;        // 새 탭 · 새 창은 브라우저 몫 — 이 창은 그대로
+  e.preventDefault();
   [...$('#tabs').children].forEach(x=>x.classList.toggle('on', x===b));
   show(b.dataset.t);
 });
+$('#tabs').addEventListener('keydown', e=>{                     // 단추였을 때처럼 Space · Shift+Space 로도 바꾼다(링크는 Enter 만) — 꾹 눌러도 한 번, 화면은 안 내려간다
+  if(e.key!==' '||e.ctrlKey||e.metaKey||e.altKey) return;
+  const a=e.target.closest&&e.target.closest('a[data-t]'); if(!a) return;
+  e.preventDefault(); if(!e.repeat) a.click(); });
 function show(t){
   S.tab=t;
   if(t!=='story'&&S.stFit){ window.removeEventListener('resize',S.stFit); S.stFit=null; }   // 내러티브를 떠나면 payload 붙든 resize 리스너를 바로 놓는다
@@ -22909,8 +22924,14 @@ function jump(t){
 function startLink(c){
   const qs=new URLSearchParams(location.search), qc=qs.get('co'), qt=qs.get('tab');
   const hit=qc&&c.find(x=>x.code===qc);
-  if(!hit) return false;
-  if(qt&&/^[a-z0-9]+$/.test(qt)&&$('#tabs').querySelector('button[data-t="'+qt+'"]')){   // 숫자도(orbit2)
+  if(!hit){
+    // co 없이 ?tab=탭(2026-11-19) — 회사를 고르기 전 '전체' 줄 탭을 새 탭으로 열었을 때(가운데 클릭). 첫 화면 단추처럼 그 탭만 연다.
+    // '이 회사' 줄(.tabBr 뒤) · 없는 탭 · 목록에 없는 종목코드면 예전처럼 무시. false 라 회사가 하나뿐이면 그 회사를 고른다(pick 이 이 탭을 다시 그린다)
+    const tb=!qc&&qt&&/^[a-z0-9]+$/.test(qt)&&$('#tabs').querySelector('[data-t="'+qt+'"]');
+    if(tb&&!tb.matches('.tabBr~*')){ S.tab=qt; jump(qt); }
+    return false;
+  }
+  if(qt&&/^[a-z0-9]+$/.test(qt)&&$('#tabs').querySelector('[data-t="'+qt+'"]')){   // 숫자도(orbit2) · 탭은 링크(a)
     S.tab=qt; [...$('#tabs').children].forEach(x=>x.classList&&x.classList.toggle('on', x.dataset.t===qt)); }
   const rc=qs.get('rc'), f=qs.get('f');
   const read=S.tab==='read'&&rc&&f?{rcept:rc, file:f, hi:qs.get('hi')||null}:null;
