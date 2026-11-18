@@ -256,7 +256,7 @@ class Turnover:
         return self.cal[pres[j]] if j >= 0 else None
 
     def tv(self, code, d, days=TV_DAYS, stale=STALE):
-        """창은 그 종목의 마지막 봉(≤ d)에서 끝난다 — 봉 자료가 며칠 늦게 받아졌을 때(ohlcv 가 price 보다 늦다) 없는 날을 0 으로 세지 않게.
+        """창은 그 종목의 마지막 봉(≤ d)에서 끝난다 — 봉 자료가 며칠 늦게 받아졌을 때(예전엔 ohlcv 가 price 보다 늦었다 — 2026-11-19 부터 주가 받기가 같은 응답으로 새로 쓴다) 없는 날을 0 으로 세지 않게.
         마지막 봉이 d 보다 stale 일 넘게 오래됐으면 None(정지 · 상장폐지 · 묵은 자료)."""
         pre = self.pre.get(code)
         if pre is None:

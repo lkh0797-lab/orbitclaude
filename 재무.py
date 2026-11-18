@@ -15,6 +15,7 @@ import re
 import sys
 import json
 import time
+import threading
 import datetime as dt
 
 import requests
@@ -341,16 +342,34 @@ def _cache_ok(path, max_age, now=None):
     return dt.datetime.fromtimestamp(m) >= last_final(now)
 
 
-def _write_json(path, obj):
-    """다 쓴 뒤 바꿔 넣는다 — 다른 스레드 · 프로세스가 반쯤 쓴 파일을 읽지 않게."""
-    tmp = "%s.%d.tmp" % (path, os.getpid())
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(obj, fh, ensure_ascii=False)
-    os.replace(tmp, path)
+def _write_json(path, obj, tries=5):
+    """다 쓴 뒤 바꿔 넣는다 — 다른 스레드 · 프로세스가 반쯤 쓴 파일을 읽지 않게.
+    임시 파일은 프로세스 · 스레드마다 따로(path.pid.tid.tmp — 서버._atomic_json 과 같은 길). 예전 path.pid.tmp 는 한 뷰어의
+    두 스레드가 같은 회사를 함께 쓰면 한 임시 파일에 섞여 써 깨진 JSON 이 남을 수 있었다(2026-11-19 검토가 재현).
+    대상 파일을 다른 쪽이 열고 있으면 Windows 가 PermissionError — 잠깐 쉬고 다시. 끝내 못 쓰면 임시 파일을 지우고 오류를 그대로 올린다."""
+    tmp = "%s.%d.%d.tmp" % (path, os.getpid(), threading.get_ident())
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(obj, fh, ensure_ascii=False)
+        for i in range(tries):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:
+                if i + 1 >= tries:
+                    raise
+                time.sleep(0.2 * (i + 1))
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def fetch_prices(stock_code, start="20100101"):
-    """네이버 일별 시세(종가). 캐시는 하루 · 그날 값이 굳는 FINAL_AT 기준(_cache_ok) — 그 전에 받은 마지막 날 값은 확정 전 값."""
+    """네이버 일별 시세(종가). 캐시는 하루 · 그날 값이 굳는 FINAL_AT 기준(_cache_ok) — 그 전에 받은 마지막 날 값은 확정 전 값.
+    받을 때 같은 응답의 시가 · 고가 · 저가 · 거래량으로 일봉 캐시(fetch_ohlcv)도 새로 쓴다 — _store_ohlcv(요청은 더 하지 않는다)."""
     os.makedirs(PRICE_DIR, exist_ok=True)
     cache = os.path.join(PRICE_DIR, stock_code + ".json")
     if os.path.exists(cache) and _cache_ok(cache, 86400):
@@ -385,15 +404,56 @@ def fetch_prices(stock_code, start="20100101"):
         if re.fullmatch(r"\d{8}", d) and c:
             out[d] = c
     _write_json(cache, out)
+    _store_ohlcv(stock_code, rows, start)
     return out
 
 
 OHLCV_DIR = os.path.join(CACHE_DIR, "ohlcv")
 
 
+def _ohlcv_of(rows):
+    """네이버 일봉 응답(머리 줄 + [날짜, 시가, 고가, 저가, 종가, 거래량, …]) → {날짜: [o, h, l, c, v]}.
+    빈 시가 · 고가 · 저가는 종가로, 빈 거래량은 0 으로. 종가가 없는 날은 뺀다."""
+    out = {}
+    for row in rows[1:]:
+        if not row or len(row) < 6:
+            continue
+        d = str(row[0]).strip()
+        o, h, lo, c, v = (num(x) for x in row[1:6])
+        if re.fullmatch(r"\d{8}", d) and c:
+            out[d] = [o or c, h or c, lo or c, c, v or 0]
+    return out
+
+
+def _store_ohlcv(stock_code, rows, start="20100101"):
+    """fetch_prices 가 받은 응답으로 일봉 캐시도 새로 쓴다(2026-11-19). 쓰면 True.
+    전 종목 일봉을 매일 받던 보컬 07:00 루프를 끈 뒤(2026-10-09) 일봉 캐시는 차트 · 풍경 빌드 · 채점이 부를 때만 새로 되어
+    대부분 10-20 께 멈췄고, 공포 국면 · 탑픽 최신 후보의 20일 거래대금(마지막 봉이 판단일보다 10 · 20일 넘게 묵으면 None)이 비었다.
+    이제 주가를 새로 받을 때 일봉도 같이 새로 된다 — 수집 회사(= druck · 공포 · 탑픽 유니버스)는 06:30 저평가 갱신이 매일
+    (뷰어를 켰을 때 그 결과가 20시간 넘게 묵었으면 10분 뒤에도) 주가를 다시 받는다.
+    아직 쓸 수 있는 일봉 캐시(_cache_ok — 조회 전용이면 파일만 있어도)는 건드리지 않는다. start 가 기본(2010)보다 늦으면
+    기록이 짧아 쓰지 않고, 응답에 봉이 없으면 있던 캐시를 비우지 않는다. 쓰다 실패해도 주가는 그대로(부르는 곳이 많다) —
+    실패는 한 줄 남긴다(이 길이 조용히 멈추면 일봉이 다시 묵는다)."""
+    if str(start) > "20100101":
+        return False
+    try:
+        os.makedirs(OHLCV_DIR, exist_ok=True)
+        path = os.path.join(OHLCV_DIR, stock_code + ".json")
+        if _cache_ok(path, 86400):
+            return False
+        out = _ohlcv_of(rows)
+        if not out:
+            return False
+        _write_json(path, out)
+        return True
+    except Exception as e:
+        print("일봉 캐시 쓰기 실패 %s: %s" % (stock_code, e), flush=True)
+        return False
+
+
 def fetch_ohlcv(stock_code, start="20100101", max_age=86400):
     """네이버 일별 시세 — 시가 · 고가 · 저가 · 종가 · 거래량. {날짜: [o, h, l, c, v]} (2026-10-03, 저평가V2 기술 필터용).
-    fetch_prices(종가만)와 따로 캐시한다 — 그쪽을 쓰는 곳이 많아 형식을 바꾸지 않는다."""
+    fetch_prices(종가만)와 따로 캐시한다 — 그쪽을 쓰는 곳이 많아 형식을 바꾸지 않는다. fetch_prices 가 받을 때도 같은 응답으로 이 캐시를 새로 쓴다."""
     os.makedirs(OHLCV_DIR, exist_ok=True)
     cache = os.path.join(OHLCV_DIR, stock_code + ".json")
     if os.path.exists(cache) and _cache_ok(cache, max_age):     # FINAL_AT 전에 받은 캐시는 그 뒤 다시(확정 전 봉)
@@ -411,14 +471,7 @@ def fetch_ohlcv(stock_code, start="20100101", max_age=86400):
         rows = json.loads(r.text.replace("'", '"'))
     except Exception:
         return {}
-    out = {}
-    for row in rows[1:]:
-        if not row or len(row) < 6:
-            continue
-        d = str(row[0]).strip()
-        o, h, lo, c, v = (num(x) for x in row[1:6])
-        if re.fullmatch(r"\d{8}", d) and c:
-            out[d] = [o or c, h or c, lo or c, c, v or 0]
+    out = _ohlcv_of(rows)
     if out:
         _write_json(cache, out)
     return out
