@@ -13364,6 +13364,27 @@ const SYN_COLS = {
   ],
 };
 
+// 정렬 열이 지금 열 묶음에 없으면(묶음을 바꾼 뒤) 방향을 물려받지 않고 점수 높은 순 — 예전엔 점수로 떨어지면서 오름차순을 그대로 써
+// 점수 낮은 순으로 떴는데 화살표가 없어 알 수 없었다(2026-11-22 감사 C17). 빈 값은 방향과 상관없이 맨 뒤. tests/test_시너지_정렬.py
+function synSortRows(rows, cols, sort){
+  const col=cols.find(c=>c.k===sort.key && c.v);
+  const val=col ? col.v : (r=>r.score);
+  const dir=col ? sort.dir : -1;
+  const blank=v=>v===null||v===undefined;
+  return rows.slice().sort((a,b)=>{
+    const x=val(a), y=val(b);
+    if(blank(x)) return blank(y)?0:1; if(blank(y)) return -1;
+    return (x<y?-1:x>y?1:0)*dir;
+  });
+}
+
+// '값 모름' — 점수는 있는데 값(PER 자기 역사)이 빈칸이라 50(중간)으로 센 행(2026-11-23). 식은 그대로, 표시만:
+// 적자 회사가 수주 · 여지만으로 위에 오른 것(아바코 · 대우건설 · 필에너지)을 가격 대비 가치를 잰 순위로 읽지 않게. tests/test_시너지_정렬.py
+function synValTag(r){
+  if(r.score===null||r.score===undefined||(r.per_pct!==null&&r.per_pct!==undefined)) return null;
+  return {text:'값 모름', title:'PER 자기 역사가 없다 — '+(r.per_why||'적자 · 이력 짧음')+'. 값 칸을 50(중간)으로 셌다: 가격 대비 가치를 못 잰 채 수주 · 여지로 오른 순위다.'};
+}
+
 function synTable(rows){
   if(!rows.length) return el('div','empty','조건을 통과한 회사가 없습니다. 필터를 풀어 보세요.');
   const cols=SYN_COLS[S.synCols]||SYN_COLS['개요'];
@@ -13414,6 +13435,7 @@ function synTable(rows){
     if(r.loss4){ const ls=el('span','tag t1','4분기 적자'); const w=v=>v==null?'—':(v/1e8).toFixed(0)+'억';
       ls.title='최근 4분기 합 영업이익 '+w(r.op_ttm)+' · 순이익 '+w(r.ni_ttm)+' — 흑자 전환에 거는 턴어라운드 베팅. 과거엔 수익률 중앙값이 흑자보다 높았지만, 1년 뒤 −30%↓ 비율도 높았고 망해서 사라진 회사는 표본에 없다.';
       nm.appendChild(ls); }
+    { const vt=synValTag(r); if(vt){ const v=el('span','tag',vt.text); v.title=vt.title; nm.appendChild(v); } }
     if(!r.reliable){ const u=el('span','tag','잔고 불확실'); u.title=r.why_not||''; nm.appendChild(u); }
     tr.appendChild(nm);
     const sc=el('td'); const tg=el('span','synstg'); const sd=el('i'); sd.style.background=synColor(r.stage);
@@ -14561,27 +14583,6 @@ function drkNow(R, now, lastD, K, d){
   big(dPct(now.s,0), sg(now.s), M+' 증가율', '최근 반년 · 1년 전 같은 때보다'+(s2!==null?' · 반년 전 '+dPct(s2,0)+' → 지금 '+dPct(now.s,0)+' ('+dPp(now.a,1)+')':''),
     '분기 '+M+'의 1년 전 대비 증가율을 최근 두 분기 평균한 값. 반년 전(두 분기 앞)보다 ±3%p 넘게 움직이면 흐름 오름 · 내림');
   big(dNum(now.m)?now.m.toFixed(1)+'%':'—', '', '영업이익률', M==='매출' ? '최근 1년(TTM)'+(dNum(now.mD4)?' · 1년 전보다 '+dPp(now.mD4,1):'') : '매출이 없는 회사(영업이익 기준) — 재지 않음', '최근 4분기 영업이익 ÷ 최근 4분기 매출');
-// 정렬 열이 지금 열 묶음에 없으면(묶음을 바꾼 뒤) 방향을 물려받지 않고 점수 높은 순 — 예전엔 점수로 떨어지면서 오름차순을 그대로 써
-// 점수 낮은 순으로 떴는데 화살표가 없어 알 수 없었다(2026-11-22 감사 C17). 빈 값은 방향과 상관없이 맨 뒤. tests/test_시너지_정렬.py
-function synSortRows(rows, cols, sort){
-  const col=cols.find(c=>c.k===sort.key && c.v);
-  const val=col ? col.v : (r=>r.score);
-  const dir=col ? sort.dir : -1;
-  const blank=v=>v===null||v===undefined;
-  return rows.slice().sort((a,b)=>{
-    const x=val(a), y=val(b);
-    if(blank(x)) return blank(y)?0:1; if(blank(y)) return -1;
-    return (x<y?-1:x>y?1:0)*dir;
-  });
-}
-
-// '값 모름' — 점수는 있는데 값(PER 자기 역사)이 빈칸이라 50(중간)으로 센 행(2026-11-23). 식은 그대로, 표시만:
-// 적자 회사가 수주 · 여지만으로 위에 오른 것(아바코 · 대우건설 · 필에너지)을 가격 대비 가치를 잰 순위로 읽지 않게. tests/test_시너지_정렬.py
-function synValTag(r){
-  if(r.score===null||r.score===undefined||(r.per_pct!==null&&r.per_pct!==undefined)) return null;
-  return {text:'값 모름', title:'PER 자기 역사가 없다 — '+(r.per_why||'적자 · 이력 짧음')+'. 값 칸을 50(중간)으로 셌다: 가격 대비 가치를 못 잰 채 수주 · 여지로 오른 순위다.'};
-}
-
   big(dPct(now.px4,0), sg(now.px4), '주가 1년', '공시일 종가 기준'+(dNum(now.eps4)?' · 같은 기간 이익(EPS) '+dPct(now.eps4,0):''),
     '이 분기 공시일 종가를 1년 전 같은 분기 공시일 종가와 견줌(네이버 수정주가). 이익 = 4분기 EPS(분할 보정)');
   nw.appendChild(bigs);
@@ -14638,7 +14639,6 @@ function drkSec(key, title, sum, build){
   const ensure=()=>{ if(built) return; built=true; const x=build(); if(x) body.appendChild(x);
     // 안에 든 제목 줄(spIdeasH)은 칸 제목과 겹친다 — 꼬리표(em)만 작은 글씨로 남긴다
     body.querySelectorAll(':scope > .spIdeasH, :scope > * > .spIdeasH').forEach(h=>{ const em=h.querySelector('em'); h.replaceWith(el('div','drkSubNote',em?em.textContent:'')); }); };
-    { const vt=synValTag(r); if(vt){ const v=el('span','tag',vt.text); v.title=vt.title; nm.appendChild(v); } }
   const set=on=>{ sec.classList.toggle('open',on); h.setAttribute('aria-expanded',on?'true':'false');
     if(on){ ensure(); body.querySelectorAll('.drkStackWrap').forEach(w=>{ if(w.drkRefresh) w.drkRefresh(); }); } };   // 접힌 동안 미룬 깊은 판을 지금 그린다
   h.onclick=()=>{ const on=!sec.classList.contains('open'), o=lsGet('drkOpen',{}); o[key]=on; lsSet('drkOpen',o); set(on); };
