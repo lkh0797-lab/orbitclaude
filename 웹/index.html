@@ -12535,7 +12535,7 @@ const SYN_PRESETS = [
   {id:'cover3', name:'3년치 확보', desc:'잔고가 연매출의 3배 이상'+SYN_NOSIG, f:{coverMin:3}},
   {id:'cheap', name:'저PER 수주', desc:'잔고 +20% 이상 · PER(오늘 주가) 12배 이하'+SYN_NOSIG, f:{yoyMin:20, perMax:12}},
   {id:'lever', name:'마진 레버리지', desc:'매출 가속 + 이익률 +3%p · 잔고 +10%'+SYN_NOSIG, f:{yoyMin:10, accMin:0.01, mgnMin:3}},
-  {id:'rush', name:'새 계약 러시', desc:'보고서 뒤 수주 공시 2건 이상 또는 매출의 10% 이상(검증 전)',
+  {id:'rush', name:'새 계약 러시', desc:'잔고 기준일(분기말) 뒤 수주 공시 2건 이상 또는 매출의 10% 이상(검증 전)',
    pred:r=>(r.new_contracts||[]).length>=2 || (r.new_pct||0)>=10},
   {id:'dip', name:'고점 대비 눌림', desc:'잔고 +20% 이상인데 52주 고점 대비 -30% 이하'+SYN_NOSIG, f:{yoyMin:20, ddMax:-30}},
   {id:'wave', name:'업종 동반 수주', desc:'같은 업종 3곳 이상이 함께 잔고 +15%(검증 전)',
@@ -12783,7 +12783,7 @@ async function viewSynergy(p, force){
     main.appendChild(synCycle(all, ctx));
     main.appendChild(el('div','finnote',
       '점수 = (수주 + 값 + 여지) ÷ 3 − 위험 표지 하나당 10(각 부분은 믿을 수 있는 회사끼리의 백분위 · 빈 부분은 50 · 수주가 없으면 점수 없음). 위험 표지 = 12개월 안 희석 · 부실 원본 공시(공시 목록 · 매일 새로 셈). 반영 갭 · 새 수주 공시는 열과 펼친 행에 정보로만. '+
-      '북투빌 = 1 + 잔고 1년 증가분 ÷ 최근 4분기 매출. 잔고 − 매출 = 잔고 1년 증가율 − 4분기 합 매출 1년 변화(%p). PER 은 오늘 주가 ÷ 최근 4분기 주당이익(풍경), PER 자기 역사 % 는 자기 분기 PER 이력(풍경 띠) 가운데 지금보다 낮은 비율 — 낮을수록 싸다. '+
+      '북투빌 = 1 + 잔고 1년 증가분 ÷ 최근 4분기 매출. 잔고 − 매출 = 잔고 1년 증가율 − 4분기 합 매출 1년 변화(%p). PER 은 마지막 종가 ÷ 최근 4분기 지배주주 주당이익(가속도 원장 — 실적 분기와 EPS 분기가 다르면 —), PER 자기 역사 % 는 최근 40개 분기 PER 가운데 지금 이하 비율 — 낮을수록 싸다. '+
       '시가총액은 네이버 시총 스냅샷에 그 뒤 주가 변화를 곱한 추정. 믿을 수 있는 잔고 = 검산 · 명시 값이 최근 12개 중 절반 이상, 튀는 값 없음, 마지막 잔고 · 재무가 200일 안, 같은 잔고를 적은 지주 · 자회사는 연매출 배수 큰 쪽 하나만. '+
       'RS 는 이 목록 안에서의 1년 주가 수익률 백분위(0~99). 판단을 돕는 순위일 뿐 매수 신호가 아니다.'));
     grid.appendChild(main);
@@ -12817,7 +12817,7 @@ function synRecBlock(rerender){
       e.title='2013~2025 매달, 그때 이 거름을 통과한 회사들의 12개월 초과수익(같은 기간 전 종목 중앙값 대비) 중앙값. '+
         '표본 '+x.n+'건 · '+x.firms+'곳, 한 달 평균 '+x.per_date.toFixed(1)+'곳. 90% 구간 '+fx(x.ci[0])+' ~ '+fx(x.ci[1])+(zero?'(0 걸침 — 우연일 수 있다)':'')+
         ', 2019년 전 '+(x.early!=null?fx(x.early):'—')+' · 2020년 뒤 '+(x.late!=null?fx(x.late):'—')+'. 문턱은 같은 표본에서 정한 값(표본 안). 위험 공시 거름(흑자·무사고)은 2026-10-20 부터 공시 목록으로 시점마다 센다.'+
-        (rc.id==='cheap'?' 싼 수주의 문턱만 2026-10-14 설계 문서에 결과를 보기 전에 먼저 적었다. PER 자기 역사 %는 풍경 띠 전체 창, 백테스트는 최근 40분기 창 — 창이 다르고, 백테스트 per_pct 는 공시일 종가 기준 · 화면은 풍경 계산일 주가 기준이라 주가 날짜도 다르다.':'');
+        (rc.id==='cheap'?' 싼 수주의 문턱만 2026-10-14 설계 문서에 결과를 보기 전에 먼저 적었다. PER 자기 역사 %는 화면 · 백테스트 모두 최근 40분기 창 — 다만 백테스트 per_pct 는 공시일 종가 기준 · 화면은 마지막 종가 기준이라 주가 날짜가 다르다.':'');
       b.appendChild(e);
     }
     b.onclick=()=>{
@@ -13288,9 +13288,9 @@ function synLink(code, name){
 }
 const fx=(v,d,suf)=> v===null||v===undefined ? '—' : (v>=0?'+':'')+v.toFixed(d)+(suf||'');
 const clsv=v=>'num'+(v>0?' pos':(v<0?' neg':''));
-// 2026-10-14 v2 — PER 은 오늘 주가(풍경 decide.per), 접수일 주가 PER 은 'PER(접수일)' 열(per_filed). 자기 역사 %는 풍경 decide.pct(띠 전체 창 — 백테스트의 40분기 창과 다르다)
-const SYN_PER_TIP='풍경 계산일 주가 ÷ 최근 4분기 주당이익(풍경 탭과 같은 값, 분할 보정). 주가는 풍경이 마지막으로 계산된 날(괄호 안 날짜, 보통 1~7일 전) 기준이라 오늘 값이 아닐 수 있다. 풍경이 없는 회사는 —. 과거 검증에서 PER 수준은 무신호';
-const SYN_PERPCT_TIP='자기 역사 분기 PER(풍경 띠, 양수만) 가운데 지금보다 낮은 비율 — 낮을수록 싸다(35% 이하 초록 · 65% 이상 빨강). 적자 · 이력 8분기 미만 · 풍경 없음은 — (해당 없음, 감점 아님). 추천필터 "싼 수주"는 50% 이하. 과거 검증(둔화 뺀 표본)에서 싼 쪽 ⅓이 비싼 쪽보다 앞섰다 — 표본 안 값. 백테스트 per_pct 는 공시일 종가 기준(최근 40분기 창), 화면은 풍경 계산일 주가 기준(띠 전체 창)';
+// 2026-11-23 — PER 은 마지막 종가 ÷ 가속도 원장 EPS(시너지.value_now, 예전 풍경 decide 는 10-22 에 굳어 있었다). 2026-10-14 v2 — PER 은 오늘 주가, 접수일 주가 PER 은 'PER(접수일)' 열(per_filed). 자기 역사 %는 풍경 decide.pct(띠 전체 창 — 백테스트의 40분기 창과 다르다)
+const SYN_PER_TIP='마지막 종가 ÷ 최근 4분기 지배주주 주당이익(가속도 원장 — 가속도 탭 지금 PER 과 같은 규칙, 분할 보정). 괄호 = 주가 날짜 · EPS 분기. 적자 · EPS 분기가 실적 분기보다 늦음 · 원장 없음은 — (행을 펼치면 까닭). 과거 검증에서 PER 수준은 무신호';
+const SYN_PERPCT_TIP='자기 역사 분기 PER(가속도 원장 최근 40개, 양수만) 가운데 지금 이하 비율 — 낮을수록 싸다(35% 이하 초록 · 65% 이상 빨강). 적자 · 이력 8분기 미만 · EPS 분기 늦음 · 원장 없음은 — (해당 없음, 감점 아님). 추천필터 "싼 수주"는 50% 이하. 과거 검증(둔화 뺀 표본)에서 싼 쪽 ⅓이 비싼 쪽보다 앞섰다 — 표본 안 값. 백테스트 per_pct 는 공시일 종가 기준, 화면은 마지막 종가 기준(둘 다 최근 40분기 창)';
 
 const SYN_COLS = {
   '개요': [
@@ -13330,13 +13330,13 @@ const SYN_COLS = {
     {k:'rs', t:'RS', v:r=>r.rs, f:r=>r.rs===null?'—':String(r.rs), tip:'이 목록 안에서의 1년 주가 수익률 백분위(0~99)'},
     {k:'gap', t:'반영 갭', v:r=>r.gap, f:r=>fx(r.gap,0,'%p'), c:r=>clsv(r.gap), tip:'잔고 1년 증가율 − 주가 1년 수익률(%p, 둘 다 300%에서 자름)'},
     {k:'lead', t:'잔고 − 매출', v:r=>r.lead, f:r=>fx(r.lead,0,'%p'), c:r=>clsv(r.lead), tip:'잔고 1년 증가율 − 4분기 합 매출 1년 변화(%p) — 잔고가 매출보다 얼마나 빨리 느나. 추천필터 "싼 수주"는 15%p 이상'},
-    {k:'per', t:'PER', v:r=>r.per>0?r.per:null, f:r=>r.per===null||r.per===undefined?'—':(r.per>0?r.per.toFixed(1)+'배':'적자')+(r.per_date&&r.per_date.length>=8?' ('+r.per_date.slice(4,6)+'/'+r.per_date.slice(6,8)+')':''), tip:SYN_PER_TIP},
+    {k:'per', t:'PER', v:r=>r.per>0?r.per:null, f:r=>r.per===null||r.per===undefined?'—':(r.per>0?r.per.toFixed(1)+'배':'적자')+(r.per_date&&r.per_date.length>=8?' ('+r.per_date.slice(4,6)+'/'+r.per_date.slice(6,8)+(r.per_q?' · '+r.per_q.slice(2):'')+')':''), tip:SYN_PER_TIP},
     {k:'per_pct', t:'PER 자기 역사 %', v:r=>r.per_pct, f:r=>r.per_pct==null?'—':Math.round(r.per_pct)+'%'+(r.per_med?' (중앙 '+r.per_med.toFixed(0)+'배)':''), c:r=>'num'+(r.per_pct==null?'':(r.per_pct<=35?' pos':(r.per_pct>=65?' neg':''))), tip:SYN_PERPCT_TIP},
     {k:'capbl_pct', t:'시총/잔고 업종 %', v:r=>r.capbl_pct, f:r=>r.capbl_pct==null?'—':Math.round(r.capbl_pct)+'%', tip:'시가총액 ÷ 수주잔고의 같은 업종 안 백분위(믿을 수 있는 회사 3곳↑일 때만) — 낮을수록 잔고에 비해 시총이 작다. 사이클 지표(적자 · 저마진 산업을 같이 잡는다), 등급 근거 아님 · 점수 · 필터 · 주목 종목에 안 쓴다'},
     {k:'per_filed', t:'PER(접수일)', v:r=>r.per_filed>0?r.per_filed:null, f:r=>r.per_filed===null||r.per_filed===undefined?'—':(r.per_filed>0?r.per_filed.toFixed(1)+'배':'적자'), tip:'마지막 보고서 접수일 주가 ÷ 그때 최근 4분기 주당이익 — 펼친 행의 "PER(접수일 주가)" 문장과 같은 값. 오늘 PER 과 다를 수 있다'},
   ],
   '계약·연결': [
-    {k:'nc', t:'새 수주 공시', v:r=>(r.new_contracts||[]).length, f:r=>(r.new_contracts||[]).length?(r.new_contracts.length+'건'):'—'},
+    {k:'nc', t:'새 수주 공시', tip:'잔고 기준일(분기말) 뒤 체결된 단일판매·공급계약 공시 수 — 아직 잔고 숫자에 안 든 계약', v:r=>(r.new_contracts||[]).length, f:r=>(r.new_contracts||[]).length?(r.new_contracts.length+'건'):'—'},
     {k:'new_pct', t:'연매출 대비', v:r=>r.new_pct, f:r=>r.new_pct?r.new_pct.toFixed(1)+'%':'—'},
     {k:'party', t:'주요 발주처', w:true, cell:r=>{
       const td=el('td','synwide');
@@ -13368,13 +13368,7 @@ function synTable(rows){
   if(!rows.length) return el('div','empty','조건을 통과한 회사가 없습니다. 필터를 풀어 보세요.');
   const cols=SYN_COLS[S.synCols]||SYN_COLS['개요'];
   const sort=S.synSort;
-  const col=cols.find(c=>c.k===sort.key);
-  const val=r=> sort.key==='score' ? r.score : (col&&col.v ? col.v(r) : r.score);
-  rows=rows.slice().sort((a,b)=>{
-    const x=val(a), y=val(b);
-    if(x===null||x===undefined) return 1; if(y===null||y===undefined) return -1;
-    return (x<y?-1:x>y?1:0)*sort.dir;
-  });
+  rows=synSortRows(rows, cols, sort);
   const wrap=el('div','tblwrap');
   const t=el('table','tbl syntbl');
   const hr=el('tr');
@@ -13523,7 +13517,9 @@ function synDetail(r){
   if(!c3.querySelector('.synconn')) c3.appendChild(el('div','dim','이어 볼 상장 거래상대나 같은 업종 회사가 목록에 없다.'));
   const nc=r.new_contracts||[];
   if(nc.length){
-    c3.appendChild(el('h5',null,'보고서 뒤 수주 공시'));
+    const cf=r.contracts_from, cv=r.contracts_cover, md=x=>x&&x.length>=8?x.slice(4,6)+'/'+x.slice(6,8):'';
+    c3.appendChild(el('h5',null,cf?'잔고 기준일('+md(cf)+') 뒤 수주 공시':'보고서 뒤 수주 공시'));
+    c3.appendChild(el('small','dim','체결일(없으면 공시일)이 잔고 기준일 뒤인 단일판매·공급계약 — 아직 잔고 숫자에 안 든 계약'+(cf&&cv&&cv>cf?' · 공시 목록이 '+md(cv)+'부터라 그 앞은 빠졌을 수 있다':'')));
     nc.forEach(c=>{
       const d=c.date||''; const it=el('div','secitem');
       it.appendChild(el('b',null,d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6)));
@@ -14565,6 +14561,27 @@ function drkNow(R, now, lastD, K, d){
   big(dPct(now.s,0), sg(now.s), M+' 증가율', '최근 반년 · 1년 전 같은 때보다'+(s2!==null?' · 반년 전 '+dPct(s2,0)+' → 지금 '+dPct(now.s,0)+' ('+dPp(now.a,1)+')':''),
     '분기 '+M+'의 1년 전 대비 증가율을 최근 두 분기 평균한 값. 반년 전(두 분기 앞)보다 ±3%p 넘게 움직이면 흐름 오름 · 내림');
   big(dNum(now.m)?now.m.toFixed(1)+'%':'—', '', '영업이익률', M==='매출' ? '최근 1년(TTM)'+(dNum(now.mD4)?' · 1년 전보다 '+dPp(now.mD4,1):'') : '매출이 없는 회사(영업이익 기준) — 재지 않음', '최근 4분기 영업이익 ÷ 최근 4분기 매출');
+// 정렬 열이 지금 열 묶음에 없으면(묶음을 바꾼 뒤) 방향을 물려받지 않고 점수 높은 순 — 예전엔 점수로 떨어지면서 오름차순을 그대로 써
+// 점수 낮은 순으로 떴는데 화살표가 없어 알 수 없었다(2026-11-22 감사 C17). 빈 값은 방향과 상관없이 맨 뒤. tests/test_시너지_정렬.py
+function synSortRows(rows, cols, sort){
+  const col=cols.find(c=>c.k===sort.key && c.v);
+  const val=col ? col.v : (r=>r.score);
+  const dir=col ? sort.dir : -1;
+  const blank=v=>v===null||v===undefined;
+  return rows.slice().sort((a,b)=>{
+    const x=val(a), y=val(b);
+    if(blank(x)) return blank(y)?0:1; if(blank(y)) return -1;
+    return (x<y?-1:x>y?1:0)*dir;
+  });
+}
+
+// '값 모름' — 점수는 있는데 값(PER 자기 역사)이 빈칸이라 50(중간)으로 센 행(2026-11-23). 식은 그대로, 표시만:
+// 적자 회사가 수주 · 여지만으로 위에 오른 것(아바코 · 대우건설 · 필에너지)을 가격 대비 가치를 잰 순위로 읽지 않게. tests/test_시너지_정렬.py
+function synValTag(r){
+  if(r.score===null||r.score===undefined||(r.per_pct!==null&&r.per_pct!==undefined)) return null;
+  return {text:'값 모름', title:'PER 자기 역사가 없다 — '+(r.per_why||'적자 · 이력 짧음')+'. 값 칸을 50(중간)으로 셌다: 가격 대비 가치를 못 잰 채 수주 · 여지로 오른 순위다.'};
+}
+
   big(dPct(now.px4,0), sg(now.px4), '주가 1년', '공시일 종가 기준'+(dNum(now.eps4)?' · 같은 기간 이익(EPS) '+dPct(now.eps4,0):''),
     '이 분기 공시일 종가를 1년 전 같은 분기 공시일 종가와 견줌(네이버 수정주가). 이익 = 4분기 EPS(분할 보정)');
   nw.appendChild(bigs);
@@ -14621,6 +14638,7 @@ function drkSec(key, title, sum, build){
   const ensure=()=>{ if(built) return; built=true; const x=build(); if(x) body.appendChild(x);
     // 안에 든 제목 줄(spIdeasH)은 칸 제목과 겹친다 — 꼬리표(em)만 작은 글씨로 남긴다
     body.querySelectorAll(':scope > .spIdeasH, :scope > * > .spIdeasH').forEach(h=>{ const em=h.querySelector('em'); h.replaceWith(el('div','drkSubNote',em?em.textContent:'')); }); };
+    { const vt=synValTag(r); if(vt){ const v=el('span','tag',vt.text); v.title=vt.title; nm.appendChild(v); } }
   const set=on=>{ sec.classList.toggle('open',on); h.setAttribute('aria-expanded',on?'true':'false');
     if(on){ ensure(); body.querySelectorAll('.drkStackWrap').forEach(w=>{ if(w.drkRefresh) w.drkRefresh(); }); } };   // 접힌 동안 미룬 깊은 판을 지금 그린다
   h.onclick=()=>{ const on=!sec.classList.contains('open'), o=lsGet('drkOpen',{}); o[key]=on; lsSet('drkOpen',o); set(on); };

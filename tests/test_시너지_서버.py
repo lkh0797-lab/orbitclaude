@@ -114,14 +114,18 @@ def env(monkeypatch, tmp_path):
           "quarter": "2026Q2", "접수일": "20260814", "매출YoY": 10.0, "매출가속": 1.0, "영업이익률": 5.0, "마진변화": 0.5}
     monkeypatch.setattr(SRV, "screen_row", lambda c_: dict(sr))
     land = {"decide": {"per": 20.0, "pct": 35.0, "date": "20261014"}, "band": {"lo": 10.0, "mid": 25.0, "hi": 40.0, "n": 30}}
-    monkeypatch.setattr(SRV, "_land_read", lambda code: copy.deepcopy(land))
-    return {"c": c, "sr": sr, "land": land}
+    monkeypatch.setattr(SRV, "_land_read", lambda code: copy.deepcopy(land))     # 2026-11-23 부터 값은 풍경을 안 읽는다 — 남겨 두고 안 쓰는지 본다
+    pts = [{"label": "202%dQ%d" % (4 + i // 4, i % 4 + 1), "PER_TTM": 10.0 + i, "품질": []} for i in range(10)]   # 2024Q1..2026Q2
+    now = {"per": 13.0, "pct": 40.0, "date": "20261120", "eps_label": "2026Q2", "reason": None}
+    monkeypatch.setattr(SRV, "_druck_read", lambda code: {"points": copy.deepcopy(pts), "split_after": []})
+    monkeypatch.setattr(SRV, "_druck_now", lambda code, d: dict(now))
+    return {"c": c, "sr": sr, "land": land, "now": now}
 
 
-def test_syn_row_fills_per_from_landscape_lead_and_clipped_gap(env):
+def test_syn_row_fills_per_from_ledger_lead_and_clipped_gap(env):
     r = SRV._syn_row(_b(), {}, {}, {})
-    assert r["per"] == 20.0 and r["per_pct"] == 35.0 and r["per_med"] == 25.0      # 오늘 주가 PER(풍경)
-    assert r["per_date"] == "20261014"                                              # 그 PER 의 주가 날짜 = 풍경 계산일(2026-10-15 리뷰)
+    assert r["per"] == 13.0 and r["per_pct"] == 40.0 and r["per_med"] == 15.0      # 지금 PER(가속도 원장 + 마지막 종가) — 풍경 20 · 35 아님
+    assert r["per_date"] == "20261120" and r["per_q"] == "2026Q2" and r["per_why"] is None   # 주가 날짜 · EPS 분기(2026-11-23 감사 C02)
     assert r["per_filed"] == 12.0                                                   # 접수일 PER 은 따로
     assert r["lead"] == pytest.approx(400.0 - 25.0)                                 # 잔고 1년 − 4분기 합 매출 1년(+25%)
     assert r["gap"] == pytest.approx(300.0 - 300.0)                                 # 양쪽 300 으로 자름(주가 +450% 도)
@@ -137,14 +141,18 @@ def test_syn_row_window_12_and_stale_report(env, monkeypatch):
     assert not r["reliable"] and "묵었다" in r["why_not"]
 
 
-def test_syn_row_without_landscape_has_no_per(env, monkeypatch):
-    monkeypatch.setattr(SRV, "_land_read", lambda code: None)
+def test_syn_row_without_ledger_has_no_per(env, monkeypatch):
+    monkeypatch.setattr(SRV, "_druck_read", lambda code: None)
     r = SRV._syn_row(_b(), {}, {}, {})
-    assert r["per"] is None and r["per_pct"] is None and r["per_med"] is None and r["per_date"] is None
+    assert r["per"] is None and r["per_pct"] is None and r["per_med"] is None and r["per_why"]
     assert r["per_filed"] == 12.0 and r["reliable"]
-    monkeypatch.setattr(SRV, "_land_read", lambda code: {"v": 1, "error": "짧은 이력", "nsig": "x"})     # 부정 캐시
+
+
+def test_syn_row_blanks_value_when_eps_quarter_lags(env, monkeypatch):
+    env["sr"]["quarter"] = "2026Q3"                       # 수주 · 여지는 3분기인데 EPS 는 2분기까지
+    monkeypatch.setattr(SRV, "screen_row", lambda c_: dict(env["sr"]))
     r = SRV._syn_row(_b(), {}, {}, {})
-    assert r["per"] is None and r["per_pct"] is None
+    assert r["per"] is None and r["per_pct"] is None and "2026Q2" in r["per_why"]
 
 
 # ---------------------------------------------------------------- forward 기록
@@ -160,7 +168,7 @@ def test_forward_writes_daily_file_with_spec_fields(monkeypatch, tmp_path):
         d = json.load(fh)
     assert d["spec"] == SRV.SYN_SPEC and "loss4" in d["spec"] and d["at"] > 0 and d["n"] == 2
     a, b = d["rows"]
-    assert set(a) == {"code", "name", "reliable", "stage", "score", "btb", "backlog_yoy", "lead", "per", "per_pct", "per_date", "cheap", "loss4", "n_flags",
+    assert set(a) == {"code", "name", "reliable", "stage", "score", "btb", "backlog_yoy", "lead", "per", "per_pct", "per_date", "per_q", "cheap", "loss4", "n_flags",
                       "p_su", "cover_chg"}          # p_su · cover_chg — 신호판 탭의 수주 신호 재료(2026-10-20, 출력 꼴만)
     assert a["cheap"] is True and a["n_flags"] == 1 and a["per_pct"] == 30.0 and a["p_su"] is None and a["cover_chg"] is None
     assert a["per_date"] == "20261013" and b["per_date"] is None                 # per · per_pct 의 주가 날짜(풍경 계산일) — 채점 기준(2026-10-15)
@@ -264,3 +272,63 @@ def test_backtest_m1_label_rules():
     flat = [dict(r, ex12m=rnd.uniform(-5, 5)) for r in rows]
     assert BT.m1_test(flat, "score")["label"] == "근거 약함"
     assert BT._RISK_FROM == "20131231"                                     # 공시 목록 캐시가 2013Q1 부터 — 12개월 창이 다 드는 첫 날
+
+
+# ---------------------------------------------------------------- 새 수주 공시 — 분기말 뒤(2026-11-23 감사 X05)
+def _line(rcept, dt_, code, nm):
+    return {"rcept_no": rcept, "rcept_dt": dt_, "corp_code": "0", "corp_name": "가짜", "stock_code": code, "corp_cls": "Y", "report_nm": nm, "flr_nm": "가짜"}
+
+
+def test_order_feed_reads_disclosure_lists_from_since(monkeypatch, tmp_path):
+    monkeypatch.setattr(SRV, "CACHE_DIR", str(tmp_path))
+    d = os.path.join(str(tmp_path), "공시목록"); os.makedirs(d)
+    rows = [_line("20261002000001", "20261002", "000001", "단일판매ㆍ공급계약체결"),
+            _line("20261003000001", "20261003", "000001", "[기재정정]단일판매ㆍ공급계약체결"),      # 정정은 뺀다
+            _line("20261004000001", "20261004", "000001", "단일판매ㆍ공급계약해지"),              # 해지는 대형수주 아님
+            _line("20260920000001", "20260920", "000001", "단일판매ㆍ공급계약체결")]              # since 앞
+    with open(os.path.join(d, "I_2026Q4.jsonl"), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(json.dumps(r, ensure_ascii=False) for r in rows[:3]))
+    with open(os.path.join(d, "I_2026Q3.jsonl"), "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(rows[3], ensure_ascii=False))
+    by, cover = SRV._syn_order_feed("20260930", today="20261123")
+    assert [x["rcept"] for x in by["000001"]] == ["20261002000001"]
+    assert cover == "20260701"                          # 읽은 첫 분기 파일의 시작
+    assert by["000001"][0]["url"].endswith("20261002000001") and by["000001"][0]["report"].startswith("단일판매")
+
+
+def test_order_feed_none_without_lists(monkeypatch, tmp_path):
+    monkeypatch.setattr(SRV, "CACHE_DIR", str(tmp_path))
+    assert SRV._syn_order_feed("20260930", today="20261123") == (None, None)
+
+
+def test_syn_row_lists_contracts_after_period_end_by_signing_date(env, monkeypatch):
+    b = _b(last_rcept="20261113000001")
+    b["points"][-1]["stamp"] = "2026-09"                 # 잔고 기준일 09-30 · 접수 11-13
+    good = {"000001": [
+        {"rcept": "R1", "date": "20261020", "report": "단일판매ㆍ공급계약체결", "url": "u1"},   # 분기말 뒤 · 접수 전 — 예전엔 빠졌다
+        {"rcept": "R2", "date": "20261002", "report": "단일판매ㆍ공급계약체결", "url": "u2"},   # 공시는 10-02 지만 체결 09-29 — 잔고에 이미
+        {"rcept": "R3", "date": "20260925", "report": "단일판매ㆍ공급계약체결", "url": "u3"}]}  # 분기말 전
+    det = {"R1": {"amount": 5.0e9, "signed": "2026-10-19", "party": "갑"}, "R2": {"amount": 1.0e9, "signed": "2026-09-29"},
+           "R3": {"amount": 1.0e9, "signed": "2026-09-24"}}
+    monkeypatch.setattr(SRV.SYN, "contract", lambda key, rc: dict(det[rc]))
+    monkeypatch.setattr(SRV, "_listed_names", lambda: {})
+    r = SRV._syn_row(b, good, {}, {})
+    assert [x["url"] for x in r["new_contracts"]] == ["u1"]
+    assert r["contracts_from"] == "20260930"
+    assert r["new_pct"] == pytest.approx(5.0e9 / 1.0e11 * 100)
+
+
+def test_run_synergy_stores_rows_with_disclosure_feed(env, monkeypatch):
+    """공시 목록 경로(40일 훑기 안 함)로 끝까지 돌아 rows 를 남긴다 — 2026-11-23 첫 배포 때 raw 가 없어 저장 직전 NameError 로 결과를 버렸다."""
+    b = _b()
+    monkeypatch.setattr(SRV, "backlog_view", lambda *a, **k: None)
+    monkeypatch.setitem(SRV.BACKLOG, "running", False)
+    monkeypatch.setitem(SRV.BACKLOG, "rows", [b])
+    monkeypatch.setattr(SRV, "_syn_order_feed", lambda since, today=None: ({}, "20260701"))
+    monkeypatch.setattr(SRV, "_syn_forward", lambda rows, day=None: None)
+    monkeypatch.setattr(SRV, "_syn_risk_flags", lambda code: [])
+    monkeypatch.setitem(SRV.INDEX, "companies", [env["c"]])
+    monkeypatch.setitem(SRV.SYNERGY, "rows", [])
+    SRV._run_synergy()
+    assert [r["code"] for r in SRV.SYNERGY["rows"]] == ["000001"]
+    assert SRV.SYNERGY["rows"][0]["contracts_cover"] == "20260701" and SRV.SYNERGY["running"] is False

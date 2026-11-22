@@ -2857,7 +2857,7 @@ def _syn_forward(rows, day=None):
     day = day or dt.date.today().strftime("%Y%m%d")
     out = [{"code": r.get("code"), "name": r.get("name"), "reliable": bool(r.get("reliable")), "stage": r.get("stage"),
             "score": r.get("score"), "btb": r.get("btb"), "backlog_yoy": r.get("backlog_yoy"), "lead": r.get("lead"),
-            "per": r.get("per"), "per_pct": r.get("per_pct"), "per_date": r.get("per_date"),
+            "per": r.get("per"), "per_pct": r.get("per_pct"), "per_date": r.get("per_date"), "per_q": r.get("per_q"),
             "cheap": bool(r.get("cheap")), "loss4": bool(r.get("loss4")),
             "n_flags": len(r.get("flags") or []),
             # 신호판 탭(2026-10-20)이 메모리 결과가 없을 때 읽는 수주 재료 — 수주 부분 점수 · 잔고/연매출 1년 변화(출력 꼴만, 점수 식은 그대로)
@@ -2872,6 +2872,39 @@ def _syn_risk_flags(code):
     s12 가 없으면(옛 파일 · 12개월 안 해당 공시 없음) []."""
     d = _disc_risk() or {}
     return SYN.risk_flags((d.get("s12") or {}).get(code) or {})
+
+
+def _syn_order_feed(since, today=None):
+    """대형수주 공시(호재.classify 가 '대형수주' · 정정 뺌) — 매일 모이는 .cache/공시목록/I_YYYYQn.jsonl 에서 since(YYYYMMDD) 뒤 것만.
+    → ({종목코드: [GOOD.scan 과 같은 꼴]}, 읽은 첫 분기 파일의 시작일) · 파일이 하나도 없으면 (None, None)(부르는 쪽이 40일 훑기로 물러난다).
+    2026-11-23(감사 X05): 40일 훑기는 잔고 기준일(분기말)까지 못 닿아 분기말 ~ 보고서 접수 사이 계약이 잔고에도 목록에도 없었다."""
+    today = today or dt.date.today().strftime("%Y%m%d")
+    d0 = os.path.join(CACHE_DIR, "공시목록")
+    y, q = int(since[:4]), (int(since[4:6]) - 1) // 3 + 1
+    ty, tq = int(today[:4]), (int(today[4:6]) - 1) // 3 + 1
+    out, cover, seen = {}, None, set()
+    while (y, q) <= (ty, tq):
+        path = os.path.join(d0, "I_%dQ%d.jsonl" % (y, q))
+        if os.path.exists(path):
+            cover = cover or "%d%02d01" % (y, (q - 1) * 3 + 1)
+            with open(path, encoding="utf-8") as fh:
+                for ln in fh:
+                    try:
+                        x = json.loads(ln)
+                    except Exception:
+                        continue
+                    nm = (x.get("report_nm") or "").strip()
+                    rc, code = x.get("rcept_no"), (x.get("stock_code") or "").strip()
+                    if not code or rc in seen or (x.get("rcept_dt") or "") <= since or GOOD.AMEND_RE.match(nm):
+                        continue
+                    kind, cat = GOOD.classify(nm)[:2]
+                    if kind != "good" or cat != "대형수주":
+                        continue
+                    seen.add(rc)
+                    out.setdefault(code, []).append({"code": code, "rcept": rc, "date": x.get("rcept_dt"), "report": nm, "category": cat,
+                                                     "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=" + rc})
+        y, q = (y + 1, 1) if q == 4 else (y, q + 1)
+    return (out, cover) if cover else (None, None)
 
 
 def _syn_row(b, good_by, bad_by, twins):      # bad_by — 2026-10-20 v3 부터 안 쓴다(위험 표지는 _syn_risk_flags). 부르는 모양만 그대로
@@ -2897,13 +2930,18 @@ def _syn_row(b, good_by, bad_by, twins):      # bad_by — 2026-10-20 v3 부터 
     if cap and ps.get("since_snap"):
         cap = cap * ps["since_snap"]
 
-    # 마지막 정기보고서 이후 새로 공시된 수주 계약
+    # 잔고 기준일(분기말) 뒤 새 수주 계약 — 체결일(없으면 공시일)이 기준일 뒤인 것만. 예전엔 보고서 접수일로 잘라
+    # 분기말 ~ 접수 사이 계약(대우건설 2.455조 등)이 잔고에도 목록에도 없었다(2026-11-22 감사 X05)
     last_rep = (b["points"][-1].get("rcept") or "")[:8]
+    cut = SYN.period_end(b["points"][-1].get("stamp")) or last_rep
     news = []
     for x in good_by.get(b["code"], []):
-        if x["date"] <= last_rep:
+        if x["date"] <= cut:
             continue
         ci = SYN.contract(FIN.API_KEY, x["rcept"]) or {}
+        sg = (ci.get("signed") or "").replace("-", "")
+        if len(sg) == 8 and sg <= cut:
+            continue
         # 계약상대가 상장사면 이어 준다 — 발주하는 쪽의 투자 사이클을 따라가기 위해
         pc = _listed_names().get(_norm_corp(ci.get("party") or ""))
         news.append(dict(ci, date=x["date"], report=x["report"], url=x["url"],
@@ -2935,11 +2973,15 @@ def _syn_row(b, good_by, bad_by, twins):      # bad_by — 2026-10-20 v3 부터 
         (tr.get("last_method") or "?", (last / tr["prev_value"]) if tr.get("prev_value") else 0) if tr.get("last_switch") else None,
         sure, len(win), cover, fresh_days)
     reliable = why_not is None
-    # 오늘 주가 PER · 자기 역사 백분위 · 띠 중앙 — 풍경 캐시(.cache/landscape, 새 호출 없음). 풍경이 없거나 짧은 이력(부정 캐시)이면
-    # None(해당 없음 — 감점 아님). 풍경 pct 는 띠 전체 창, 백테스트 per_pct 는 최근 40분기 창(스펙 '재료' — 화면 각주).
-    land = _land_read(b["code"]) or {}
-    dec = land.get("decide") or {}
-    band = land.get("band") or {}
+    # 값 입력 — 지금 PER(마지막 종가 ÷ 최신 4분기 지배 EPS, DRK.now_per) · 자기 역사 자리(최근 40개 · 8개↑) · 중앙(시너지.value_now).
+    # 2026-11-23(감사 C02): 예전엔 풍경 캐시를 그대로 옮겼다 — 다시 그리는 길이 없어 10-22 에 굳은 10-21 주가 ÷ 2분기 EPS 가 '지금 PER' 로 보였다.
+    # 가속도 원장은 분기 보고서마다 새로 쌓이고 주가는 하루 캐시라 볼 때마다 새 값이다. EPS 분기가 행 분기와 다르면 비운다(per_why).
+    try:
+        dd_ = _druck_read(b["code"])
+        val = SYN.value_now((dd_ or {}).get("points") or [], _druck_now(b["code"], dd_) if dd_ else None, sr.get("quarter"))
+    except Exception as e:
+        val = SYN.value_now([], None, sr.get("quarter"))
+        val["per_why"] = "PER 계산 실패: %s" % _no_secret(str(e))
     # 4분기 합 매출 1년 변화(%) — '잔고 − 매출 선행'(lead)의 매출 쪽. 백테스트 rev4_yoy 와 같은 뜻
     rev4_prev = sr.get("매출_TTM_1년전")
     rev4_yoy = ((rev / rev4_prev - 1) * 100) if (rev and rev4_prev and rev4_prev > 0) else None
@@ -2958,11 +3000,10 @@ def _syn_row(b, good_by, bad_by, twins):      # bad_by — 2026-10-20 v3 부터 
         "loss4": bool((sr.get("영업이익_TTM") is not None and sr["영업이익_TTM"] <= 0)
                       or (sr.get("순이익_TTM") is not None and sr["순이익_TTM"] <= 0)),
         "margin_delta": None if sr.get("이익률_비정상") else sr.get("마진변화"),
-        # PER 은 오늘 주가 기준(풍경 decide.per — 표 'PER' 열 · 단계 PER≥40 규칙), 접수일 주가 PER 은 per_filed(reasons 문장이 쓴다, 감사 #14).
-        # per_pct = PER 자기 역사 백분위(낮을수록 싸다, '싼 수주' perPctMax 가 읽는다), per_med = 자기 역사 띠 중앙
-        "per": dec.get("per"), "per_filed": sr.get("PER_TTM"), "per_pct": dec.get("pct"), "per_med": band.get("mid"),
-        # per · per_pct 의 주가 날짜 = 풍경 계산일(decide.date, 주가 시계열 마지막 날 — 오늘이 아니라 며칠 전일 수 있다). forward 가 같이 남긴다(2026-10-15 리뷰)
-        "per_date": dec.get("date"),
+        # PER 은 마지막 종가 기준(표 'PER' 열 · 단계 PER≥40 규칙), 접수일 주가 PER 은 per_filed(reasons 문장이 쓴다, 감사 #14).
+        # per_pct = PER 자기 역사 백분위(낮을수록 싸다, '싼 수주' perPctMax 가 읽는다), per_med = 같은 창 중앙.
+        # per_date = 그 주가 날짜 · per_q = EPS 분기 · per_why = 비운 까닭. forward 가 per_date · per_q 를 같이 남긴다
+        "per_filed": sr.get("PER_TTM"), **val,
         "quarter": sr.get("quarter"),
         "price": pnow, "price_1y": p1y, "price_3m": p3m, "price_1m": ps.get("p1m"),
         "dd52": ps.get("dd52"), "cap": cap, "market": u.get("market"), "cap_rank": u.get("rank"),
@@ -2973,7 +3014,7 @@ def _syn_row(b, good_by, bad_by, twins):      # bad_by — 2026-10-20 v3 부터 
         "gap": SYN.gap_of(yoy, p1y),
         # 잔고 − 매출 선행(%p) — 잔고 1년 증가율 − 4분기 합 매출 1년 변화(시너지.lead_of, '싼 수주' leadMin 이 읽는다)
         "lead": SYN.lead_of(yoy, rev4_yoy), "rev4_yoy": rev4_yoy, "fresh_days": fresh_days,
-        "new_contracts": news[:8], "new_pct": new_pct,
+        "new_contracts": news[:8], "new_pct": new_pct, "contracts_from": cut,
         "flags": flags, "reliable": reliable,
         "verified": verified, "explicit": explicit, "n_pts": len(win),
         "same_as": twins.get(b["code"], []),
@@ -2999,11 +3040,18 @@ def _run_synergy():
         # 2) 최근 수주 공시(악재는 2026-10-20 v3 부터 공시위험.json 12개월 셈 — _syn_risk_flags)
         with SYNERGY_LOCK:
             SYNERGY["phase"] = "최근 %d일 공시 훑는 중" % SYN_WINDOW
-        raw = GOOD.scan(FIN.API_KEY, SYN_WINDOW, False, 3600) if GOOD else {}
-        good_by = {}
-        for x in raw.get("good", []):
-            if x.get("category") == "대형수주" and x.get("code"):
-                good_by.setdefault(x["code"], []).append(x)
+        # 잔고 기준일 가운데 가장 이른 날부터 — 매일 모이는 공시 목록(.cache/공시목록). 없으면 예전처럼 40일 훑기(cover = 훑은 첫날)
+        ends = [SYN.period_end(b_["points"][-1].get("stamp")) for b_ in bl if b_.get("points")]
+        since = min([e for e in ends if e] or [(dt.date.today() - dt.timedelta(days=SYN_WINDOW)).strftime("%Y%m%d")])
+        good_by, cover = _syn_order_feed(since) if GOOD else (None, None)
+        raw = {}                        # 40일 훑기 결과(물러날 때만) — 아래 scanned 가 읽는다
+        if good_by is None:
+            raw = GOOD.scan(FIN.API_KEY, SYN_WINDOW, False, 3600) if GOOD else {}
+            good_by = {}
+            for x in raw.get("good", []):
+                if x.get("category") == "대형수주" and x.get("code"):
+                    good_by.setdefault(x["code"], []).append(x)
+            cover = (dt.date.today() - dt.timedelta(days=SYN_WINDOW)).strftime("%Y%m%d")
         # 지주사·자회사가 같은 잔고를 적은 쌍 (원 단위까지 같을 때만)
         twins = {}
         for b in bl:
@@ -3018,6 +3066,7 @@ def _run_synergy():
             try:
                 r = _syn_row(b, good_by, {}, twins)
                 if r:
+                    r["contracts_cover"] = cover          # 공시를 읽은 첫날 — contracts_from 보다 늦으면 화면이 '그 앞은 빠졌을 수 있다'
                     rows.append(r)
             except Exception as e:
                 print("시너지 %s 실패: %s" % (b.get("code"), e), flush=True)

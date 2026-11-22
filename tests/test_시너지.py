@@ -295,3 +295,91 @@ def test_explain_room_text_does_not_promise_a_rise():
 def test_rank_wording():
     assert SYN._rank(96.0) == "큰 순 상위 4%" and SYN._rank(10.0) == "작은 순 상위 10%"
     assert SYN._rank(99.9) == "큰 순 상위 1%" and SYN._rank(0.2) == "작은 순 상위 1%"
+
+
+# ---- 주가 재보정(2026-11-23, 감사 C18) — 2026-09-14 부터 캐시는 KRX+NXT 통합 종가라 상 · 하한가 날도 ±31% 를 넘는다
+def _series(start_px, moves):
+    """moves = [(날짜, 그날 종가)] — 앞에 2026-09-01.. 평일 10개를 start_px 로 깔고 붙인다."""
+    ds = ["202609%02d" % d for d in (1, 2, 3, 4, 7, 8, 9, 10, 11, 14)]
+    px = {d: start_px for d in ds}
+    px.update(dict(moves))
+    return px
+
+
+def test_adjusted_keeps_limit_up_on_integrated_close():
+    px = _series(29050.0, [("20261111", 38250.0)])          # 티엘비 11-11 ×1.3167
+    ds = sorted(px)
+    assert SYN._adjusted(px, ds) == [px[d] for d in ds]
+
+
+def test_adjusted_keeps_limit_down_on_integrated_close():
+    px = _series(2380.0, [("20261116", 1635.0)])            # HLB테라퓨틱스 ×0.687
+    ds = sorted(px)
+    assert SYN._adjusted(px, ds) == [px[d] for d in ds]
+
+
+def test_adjusted_still_fixes_a_real_split_after_regime():
+    px = _series(10000.0, [("20261020", 2000.0)])           # 5:1 분할이 보정 안 된 채 남은 경우
+    ds = sorted(px)
+    adj = SYN._adjusted(px, ds)
+    assert adj[0] == 2000.0 and adj[-1] == 2000.0
+
+
+def test_adjusted_old_regime_band_unchanged():
+    px = {"201801%02d" % d: 1000.0 for d in range(2, 12)}
+    px["20180112"] = 1350.0                                  # 옛 구간은 ×1.35 도 사건으로 본다(전과 같다)
+    ds = sorted(px)
+    assert SYN._adjusted(px, ds)[0] == 1350.0
+
+
+def test_price_stats_limit_up_does_not_rewrite_history():
+    px = _series(30000.0, [("20261015", 30000.0), ("20261110", 29050.0), ("20261111", 38250.0)])
+    st = SYN.price_stats(px, "20260901")
+    assert abs(st["since_snap"] - 38250.0 / 30000.0) < 1e-9
+
+
+# ---- 값 입력(2026-11-23, 감사 C02) — 풍경 캐시 대신 가속도 원장 + 지금 PER(DRK.now_per). EPS 분기가 행 분기와 다르면 비운다
+def _pts(pers, last_label="2026Q3"):
+    y, q = int(last_label[:4]), int(last_label[5])
+    out = []
+    for i, v in enumerate(reversed(pers)):
+        qq, yy = q - i, y
+        while qq <= 0:
+            qq += 4; yy -= 1
+        out.append({"label": "%dQ%d" % (yy, qq), "PER_TTM": v, "품질": []})
+    return list(reversed(out))
+
+
+def test_value_now_takes_now_per_and_median():
+    pts = _pts([10, 12, 14, 16, 18, 20, 22, 24, 26])
+    now = {"per": 15.0, "pct": 44.4, "date": "20261120", "eps_label": "2026Q3", "reason": None}
+    v = SYN.value_now(pts, now, "2026Q3")
+    assert v == {"per": 15.0, "per_pct": 44.4, "per_med": 18, "per_date": "20261120", "per_q": "2026Q3", "per_why": None}
+
+
+def test_value_now_blanks_when_eps_quarter_lags_row():
+    pts = _pts([10] * 9, "2026Q2")
+    now = {"per": 9.0, "pct": 0.0, "date": "20261120", "eps_label": "2026Q2", "reason": None}
+    v = SYN.value_now(pts, now, "2026Q3")
+    assert v["per"] is None and v["per_pct"] is None and "2026Q2" in v["per_why"]
+
+
+def test_value_now_loss_or_short_history_is_blank_with_reason():
+    now = {"per": None, "pct": None, "date": "20261120", "eps_label": "2026Q3", "reason": "적자(최근 4분기 EPS 합 ≤ 0)"}
+    v = SYN.value_now(_pts([10] * 9), now, "2026Q3")
+    assert v["per"] is None and v["per_pct"] is None and v["per_why"].startswith("적자")
+    short = {"per": 12.0, "pct": None, "date": "20261120", "eps_label": "2026Q3", "reason": None}
+    v = SYN.value_now(_pts([10, 11, 12]), short, "2026Q3")
+    assert v["per"] == 12.0 and v["per_pct"] is None and v["per_med"] is None and "8" in v["per_why"]
+
+
+def test_value_now_without_ledger():
+    v = SYN.value_now([], None, "2026Q3")
+    assert v["per"] is None and v["per_pct"] is None and v["per_why"]
+
+
+def test_period_end_of_stamp():
+    assert SYN.period_end("2026-09") == "20260930"
+    assert SYN.period_end("2025-12") == "20251231"
+    assert SYN.period_end("2024-02") == "20240229"
+    assert SYN.period_end(None) is None and SYN.period_end("x") is None

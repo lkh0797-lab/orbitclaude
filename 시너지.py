@@ -147,14 +147,21 @@ def contract(api_key, rcept):
 
 
 # ---------------------------------------------------------------- 주가
+INTEGRATED_FROM = "20260914"        # 이날 종가부터 네이버 캐시 = KRX+NXT 통합 종가(2026-11-22 감사 C18)
+INTEGRATED_BAND = (0.62, 1.45)      # 통합 종가 기준 상 · 하한가는 ±30% 를 몇 % 넘는다(실측 ×0.687 ~ ×1.353)
+
+
 def _adjusted(prices, ds):
     """액면분할·병합 보정. 하루 가격제한폭(±30%)을 넘는 움직임은 시장이 아니라
     주식 수가 바뀐 것이다. 그 앞의 가격을 비율만큼 고쳐 이어 붙인다.
-    상장 직후 5거래일은 제한폭이 달라 건드리지 않는다."""
+    상장 직후 5거래일은 제한폭이 달라 건드리지 않는다.
+    INTEGRATED_FROM 뒤 날은 통합 종가라 KRX 종가 기준 상 · 하한가가 ±31% 를 넘는다 — 그 날은 INTEGRATED_BAND 밖만 사건으로 본다
+    (예전엔 티엘비 11-11 상한가 ×1.317 을 분할로 읽어 1개월 −20% · 시총 7,410억으로 보였다; 실제 +5% · 9,756억). 그 앞 날은 전과 같다."""
     adj = [prices[d] for d in ds]
     for i in range(len(ds) - 1, 5, -1):
         a, b = adj[i - 1], adj[i]
-        if a and b and not (0.69 <= b / a <= 1.31):
+        lo, hi = INTEGRATED_BAND if ds[i] >= INTEGRATED_FROM else (0.69, 1.31)
+        if a and b and not (lo <= b / a <= hi):
             k = b / a
             for j in range(i):
                 adj[j] *= k
@@ -227,12 +234,52 @@ def _pct_rank(vals):
 def per_pct_at(entries, t):
     """시점 t 에 이미 접수된 분기 줄 중 마지막 줄의 PER 자기 역사 백분위.
     entries = [(접수일 'YYYYMMDD', per_pct), …] (순서 무관). 접수일 ≤ t 인 줄만 본다 — 미래 분기는 안 본다.
-    서버는 풍경 캐시(오늘)를, 백테스트는 분기 패널(과거)을 이 규칙으로 붙인다."""
+    백테스트가 분기 패널(과거)을 이 규칙으로 붙인다(서버는 2026-11-23 부터 value_now)."""
     best = None
     for filed, pct in entries or ():
         if filed and filed <= t and (best is None or filed > best[0]):
             best = (filed, pct)
     return best[1] if best else None
+
+
+VALUE_WIN, VALUE_MIN = 40, 8        # 자기 역사 창 — 'cut' 아닌 양수 PER_TTM 마지막 40개 · 8개 이상(DRK.now_per · 백테스트와 같다)
+
+
+def value_now(points, now, row_q):
+    """값(PER 자기 역사) 입력 — 가속도 원장 points + DRK.now_per 결과 now(마지막 종가 ÷ 최신 4분기 지배 EPS) + 행의 실적 분기 row_q.
+    2026-11-23(감사 C02): 예전엔 풍경 캐시(10-22 에 굳은 10-21 주가 ÷ 2분기 EPS)를 그대로 옮겼다. 이제 볼 때마다 새로 셈한다.
+    EPS 분기가 row_q 와 다르면(수주 · 여지는 새 분기, PER 은 옛 분기) per · per_pct 를 비운다. 적자 · 분할 직후 등은 now 의 reason.
+    per_med = 같은 창의 중앙값. per_why = 비운 까닭(화면 풍선 · 해석 문장). 돌려주는 키는 _syn_row 가 행에 그대로 붙인다."""
+    out = {"per": None, "per_pct": None, "per_med": None, "per_date": (now or {}).get("date"),
+           "per_q": (now or {}).get("eps_label"), "per_why": None}
+    if not now:
+        out["per_why"] = "가속도 원장 없음"
+        return out
+    if now.get("per") is None:
+        out["per_why"] = now.get("reason") or "PER 없음"
+        return out
+    if row_q and now.get("eps_label") != row_q:
+        out["per_why"] = "EPS 가 %s 까지 — 실적 분기 %s 와 달라 비움" % (now.get("eps_label"), row_q)
+        return out
+    hist = [p["PER_TTM"] for p in points or () if (p.get("PER_TTM") or 0) > 0 and "cut" not in (p.get("품질") or [])][-VALUE_WIN:]
+    out["per"] = now["per"]
+    if len(hist) < VALUE_MIN or now.get("pct") is None:
+        out["per_why"] = "PER 이력 %d개 — 8개 미만이라 자기 역사 자리 없음" % len(hist)
+        return out
+    s = sorted(hist)
+    out["per_pct"] = now["pct"]
+    out["per_med"] = s[len(s) // 2]
+    return out
+
+
+def period_end(stamp):
+    """보고서 기간 'YYYY-MM' → 그달 마지막 날 'YYYYMMDD'(잔고 기준일). 모양이 다르면 None."""
+    try:
+        y, m = (int(x) for x in str(stamp).split("-"))
+        nxt = dt.date(y + (m == 12), m % 12 + 1, 1)
+    except Exception:
+        return None
+    return (nxt - dt.timedelta(days=1)).strftime("%Y%m%d")
 
 
 def date_pct(rows, key="_s", tkey="t", min_n=6):
@@ -499,7 +546,7 @@ def explain(r):
     # 값 — 자기 과거 PER 가운데 지금 자리, 목록 안에서 그 자리를 다시 줄 세움
     pp, per, pmed = r.get("per_pct"), r.get("per"), r.get("per_med")
     if pp is None:
-        l_val = "50점(빈칸) — PER 자기 역사가 없다(순손실 · 이력 짧음 · 풍경 없음) — 중간으로 셈"
+        l_val = "50점(빈칸) — PER 자기 역사가 없다(%s) — 중간으로 셈" % (r.get("per_why") or "순손실 · 이력 짧음 · 원장 없음")
     else:
         now = ("지금 PER %.1f배%s — " % (per, ("(자기 과거 중앙 %.1f배)" % pmed) if pmed else "")) if per and per > 0 else ""
         ab = ", 자기 과거보다 싸다" if pp <= 30 else (", 자기 과거보다 비싸다" if pp >= 70 else "")
