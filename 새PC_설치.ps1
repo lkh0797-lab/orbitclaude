@@ -151,7 +151,11 @@ if ($Schedule -and -not $CheckOnly) {
     Register-ScheduledTask -TaskName GiupChujeok_Viewer -Action $aV -Trigger @((New-ScheduledTaskTrigger -Daily -At '00:05'), $tLogon) -Principal $pr -Settings $st -Force | Out-Null
     Register-ScheduledTask -TaskName GiupChujeok_Collect -Action $aC -Trigger (New-ScheduledTaskTrigger -Daily -At '00:10') -Principal $pr -Settings $st -Force | Out-Null
     Register-ScheduledTask -TaskName GiupChujeok_Audit -Action $aA -Principal $pr -Settings $stA -Force | Out-Null
-    $Ok.Add("예약 작업 등록: GiupChujeok_Viewer(매일 00:05 + 로그인 1분 뒤) · GiupChujeok_Collect(매일 00:10) · GiupChujeok_Audit(손으로)")
+    # 급등 일지 20:20 기록 — 평일 20:15 에 PC 를 절전에서 깨워 기록이 끝날 때까지 잡아 둔다(2026-11-24, 11-23 이 절전으로 빠졌다). 완전히 꺼진 PC 는 못 깨운다.
+    $stW = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -WakeToRun -ExecutionTimeLimit (New-TimeSpan -Hours 3) -MultipleInstances IgnoreNew
+    $aW = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $Base '급등_깨우기.ps1') + '"') -WorkingDirectory $Base
+    Register-ScheduledTask -TaskName GiupChujeok_SurgeWake -Action $aW -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At '20:15') -Principal $pr -Settings $stW -Force | Out-Null
+    $Ok.Add("예약 작업 등록: GiupChujeok_Viewer(매일 00:05 + 로그인 1분 뒤) · GiupChujeok_Collect(매일 00:10) · GiupChujeok_Audit(손으로) · GiupChujeok_SurgeWake(평일 20:15 절전에서 깨움)")
     Start-ScheduledTask -TaskName GiupChujeok_Viewer
     $Ok.Add("뷰어 시작 — 잠시 뒤 http://127.0.0.1:8765 (차트 발굴 자동 스캔은 뷰어가 평일 20:15 에 띄운다)")
 }

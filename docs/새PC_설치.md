@@ -33,13 +33,13 @@
    ```
    powershell -ExecutionPolicy Bypass -File .\새PC_설치.ps1 -Schedule
    ```
-   예약 작업 셋을 만든다 — 뷰어(매일 00:05 + 로그인 1분 뒤), 수집(매일 00:10), 점검(손으로). 뷰어가 저평가(06:30) · 차트 발굴 스캔(평일 20:15) · 수출 추적 갱신을 알아서 띄운다. 브라우저로 `http://127.0.0.1:8765`.
+   예약 작업 넷을 만든다 — 뷰어(매일 00:05 + 로그인 1분 뒤), 수집(매일 00:10), 점검(손으로), 급등 일지 깨우기(평일 20:15, 절전 중인 PC 를 깨워 20:20 기록을 보장 — 완전히 꺼진 PC 는 못 깨운다). 뷰어가 저평가(06:30) · 차트 발굴 스캔(평일 20:15) · 수출 추적 갱신을 알아서 띄운다. 브라우저로 `http://127.0.0.1:8765`.
 6. **텔레그램**(리포트 탭, 필요할 때만) — 터미널에서 `python 도구\텔레그램_로그인.py`, 전화번호 · 코드는 직접 넣는다.
 
 ## 두 PC 를 같이 쓸 때 — 지킬 것
 
 - **자동 작업(-Schedule)은 한 PC 에서만.** 두 PC 가 같은 드라이브 폴더에 캐시를 동시에 쓰면 서로 덮고(드라이브가 `파일 (1).json` 같은 충돌 사본을 만든다) DART 하루 한도(약 2만 건)를 둘이 나눠 쓴다.
-  - 옮겨 가는 거라면 옛 PC 에서: `Disable-ScheduledTask GiupChujeok_Viewer; Disable-ScheduledTask GiupChujeok_Collect`
+  - 옮겨 가는 거라면 옛 PC 에서: `Disable-ScheduledTask GiupChujeok_Viewer; Disable-ScheduledTask GiupChujeok_Collect; Disable-ScheduledTask GiupChujeok_SurgeWake`
 - **뷰어도 한 번에 한 PC.** 다른 PC 에서 볼 때는 `기업추적_조회.bat`(조회 전용 — 아래 「보기만 할 때」)으로 연다. 그 PC 에서 `기업추적_뷰어.bat`(메인 뷰어)을 띄우면 캐시를 같이 쓰게 된다.
 - **git 커밋 · 푸시도 한 PC 에서.** `.git` 폴더도 드라이브로 동기화되는데, 두 PC 가 동시에 건드리면 저장소가 깨질 수 있다. 다른 PC 에서 고쳤으면 동기화가 끝난 뒤(드라이브 아이콘 확인) 다른 PC 에서 이어 작업한다.
 - 시험 서버는 `python -X utf8 서버.py --port 8766 --no-auto` (자동 작업 없이).
