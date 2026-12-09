@@ -218,6 +218,12 @@ def test_followers_pearson_and_sample_count():
     flat = {n: 10 * (1.05 ** (n - 8000)) for n in range(8000, 8030)}
     assert F.followers(flat, {"x": flat})[0]["r"] is None
     assert F.followers({8000: 1, 8001: 2}, {"x": {8000: 1, 8001: 2}})[0]["r"] is None     # 표본 모자람
+    # 숫자 열에 빈 해가 있으면 옛 분기를 끌어오지 않는다 — 표본은 주가 마지막 분기에서 24분기(달력) 안만(LS EPS 2013~2016 + 2024~2026 을 섞던 것)
+    gap = {n: v for n, v in up.items() if n < 8010 or n >= 8022}
+    g = F.followers(px, {"빈 해": gap})[0]
+    assert g["n"] == 8 and abs(g["r"] - 1.0) < 1e-6          # 1년 변화가 있는 8004~8009 · 8026~8029 중 8029 에서 24분기 안(8006~)만 — 첫 판은 10개
+    fd = F.follow_detail(px, gap, "빈 해")
+    assert [p["q"] for p in fd["pts"]] == ["%dQ%d" % (k // 4, k % 4 + 1) for k in list(range(8006, 8010)) + list(range(8026, 8030))]
 
 
 def test_drivers_rules_direction_and_basis():
@@ -263,6 +269,130 @@ def test_drivers_merge_materials_of_same_commodity():
     odd = F.drivers(materials=[{"item": "모터"}, {"item": "모터"}, {"item": "구리"}, {"item": "베어링"}, {"item": "강판"}, {"item": "볼트"}, {"item": "알루미늄"}])
     assert [r["factor"] for r in odd] == ["원재료 '모터' 가격 ↑", "구리 가격 ↑", "원재료 '베어링' 가격 ↑", "철강·철광석 가격 ↑"]
     assert odd[0]["why"].startswith("주요 원재료 — ")                           # 이름이 이미 요인에 있으면 다시 적지 않는다
+
+
+LS_MATS = [  # 엘에스일렉트릭(010120) 2025 사업보고서 원재료 표 꼴 — 부문 표 셋 + 종속회사 표, 금액은 백만원
+    {"item": "은, 동, 철, 알루미늄, 전기강판 등", "pct": 9.62, "amt": 191483.0, "segment": "전력"},
+    {"item": "MAIN Ass'y, PCB Ass'y, CT, PT, 초고압변압기 부품 등", "pct": 90.38, "amt": 1798345.0, "segment": "전력"},
+    {"item": "동", "pct": 1.49, "amt": 3094.0, "segment": "자동화"},
+    {"item": "PCB Ass'y 등 원재료 외", "pct": 98.51, "amt": 204517.0, "segment": "자동화"},
+    {"item": "전기동 등", "pct": 89.3, "amt": 343405.0, "segment": "금속"},
+    {"item": "STS Plate 등", "pct": 10.7, "amt": 41109.0, "segment": "금속"},
+    {"item": "MAIN ASS'Y,TOTAL 4P,UTD250", "pct": 68.4, "amt": 42449.0, "segment": "전력"},
+    {"item": "동", "pct": 31.6, "amt": 19609.0, "segment": "전력"},
+]
+
+
+def test_commodity_single_char_basket_and_parts():
+    assert F.commodity_of("동") == "구리" and F.commodity_of("동 등") == "구리" and F.commodity_of("동(Cu)") == "구리"
+    assert F.commodity_of("구동") is None and F.commodity_of("동력") is None and F.commodity_of("철도") is None and F.commodity_of("금속") is None
+    assert F.commodity_of("STS Plate 등") == "철강·철광석" and F.commodity_of("costs") is None
+    assert F.commodities_of("은, 동, 철, 알루미늄, 전기강판 등") == ["귀금속", "구리", "철강·철광석", "알루미늄"]
+    assert F.is_part("MAIN Ass'y, PCB Ass'y, CT, PT, 초고압변압기 부품 등") and F.is_part("PCB Ass'y 등 원재료 외")
+    assert not F.is_part("동 부품") and not F.is_part("구리") and not F.is_part("모터")            # 원자재가 먼저면 원자재 · 부품 낱말이 없으면 부품 아님
+    # 모듈 · 센서 · 칩 · 패널 · 외주 가공은 부품, 포스코엠텍 '외주링'(포장 고리) · 'wood chips' 는 아니다
+    assert F.is_part("Bonder Modules") and F.is_part("Camera Module") and F.is_part("이미지 센서") and F.is_part("Driver ICs") and F.is_part("LCD 패널")
+    assert F.is_part("외주가공") and F.is_part("외주") and not F.is_part("외주링") and not F.is_part("wood chips") and not F.is_part("Electric")
+    assert F.is_part("용역") and F.is_part("기계구조물, 원재료가공 등")                       # 다우기술 '용역' · 쎄트렉아이 '기계구조물' — 시세 있는 원자재가 아니다
+    # 영문 원자재 이름은 낱말 경계 안에서만 — Polaprezinc 의 zinc · 표의 대문자 CU · AL
+    assert F.commodity_of("Polaprezinc") is None and F.commodity_of("CU") == "구리" and F.commodity_of("AL") == "알루미늄" and F.commodity_of("zinc ingot") == "아연"
+    assert F.commodity_of("전력케이블") is None and F.commodity_of("전력") == "전력" and F.commodity_of("실리콘") is None and F.commodity_of("폴리실리콘") == "반도체·웨이퍼"
+
+
+LS_TEXT = "나. 주요 원재료 등의 현황\n(단위 : 백만원, %)\n" + "\n".join(        # LS_MATS 가 나온 「사업의 내용」 꼴 — 표 앞 단위 줄
+    "%s\t%s\t%s\t%s" % (m["segment"], m["item"], format(int(m["amt"]), ","), m["pct"]) for m in LS_MATS) + "\n다. 생산 및 설비\n"
+
+
+def test_unit_of_reads_report_unit_line():
+    assert F.unit_of("백만원, %") == 1e6 and F.unit_of("백만원/%") == 1e6 and F.unit_of("천원") == 1e3 and F.unit_of("억원") == 1e8 and F.unit_of("원") == 1.0
+    assert F.unit_of("VND억") == "fx" and F.unit_of("천USD") == "fx" and F.unit_of("USD") == "fx" and F.unit_of("천원,천USD") == "mixed"
+    assert F.unit_of("원/Kg") == "price" and F.unit_of("원,USD/개") == "price" and F.unit_of("톤") is None and F.unit_of("") is None
+    # 표가 여럿이면 표마다 단위(고려아연: 백만원 · VND억) — 작은 금액 줄(찾지 않는다)은 앞 줄 단위를 잇는다
+    txt = "가. 주요 원재료 현황\n(단위 : 백만원)\n동\t1,234,567\n아연\t2,345,678\n베트남 법인\n(단위 : VND억)\n아연광\t345,678\n기타\t12\n"
+    rows = [{"item": "동", "amt": 1234567.0}, {"item": "아연", "amt": 2345678.0}, {"item": "아연광", "amt": 345678.0}, {"item": "기타", "amt": 12.0}]
+    u = F.mat_units(txt, rows)
+    assert [x["unit"] for x in u] == [1e6, 1e6, None, None] and [x["unit_txt"] for x in u] == ["백만원", "백만원", "VND억", "VND억"]
+    assert all(x["unit"] is None for x in F.mat_units("주요 원재료 현황\n동 1,234,567\n", rows[:1]))            # 단위 줄 없음 — 어림하지 않는다
+    # 단위가 섞이면(외화 표) 금액으로 줄 세우지 않고 몫도 적지 않는다
+    mixed = F.drivers(materials=[dict(r, pct=None, segment=None) for r in rows], op_ttm=1e12, rev_ref=5e12, mat_months=12, mat_text=txt)
+    assert all("impact" not in r and "share" not in r for r in mixed)
+    # 단가 표('원/Kg')의 줄은 뺀다
+    price_txt = "주요 원재료 현황\n(단위 : 원/Kg)\n동\t12,345\n"
+    assert F.drivers(materials=[{"item": "동", "amt": 12345.0}], mat_text=price_txt) == []
+    # 금액 없는 줄이 섞여도(단위도 없다) 조립이 멈추지 않는다 — 첫 판은 0 × None(케이티앤지 · KBI메탈) · 아주 작은 몫은 '0.1% 미만'
+    t2 = "가. 주요 원재료 현황\n(단위 : 백만원)\n동\t1,234,567\n아연\t2,345,678\n강판\t345,678\n니켈\t456,789\n"
+    m2 = [{"item": "동", "amt": 1234567.0}, {"item": "아연", "amt": 2345678.0}, {"item": "강판", "amt": 345678.0}, {"item": "니켈", "amt": 456789.0}, {"item": "구리"}]
+    cu = next(r for r in F.drivers(materials=m2, op_ttm=1e12, rev_ref=1e13, mat_months=12, mat_text=t2) if r["factor"] == "구리 가격 ↑")
+    assert abs(cu["impact"]["won"] - 1234567e6 * 0.1) < 1 and "원재료 표 2줄을 한 요인으로 묶었다" in cu["note"]
+    tiny = next(r for r in F.drivers(materials=m2, op_ttm=1e17, rev_ref=1e13, mat_months=12, mat_text=t2) if r["factor"] == "구리 가격 ↑")
+    assert "영업이익의 0.1% 미만" in tiny["why"] and tiny["strength"] == 1
+
+
+def test_clean_materials_drops_totals_headers_and_repeats():
+    mats = [{"item": "부품", "amt": 100.0, "pct": 40.0, "segment": "A"}, {"item": "강판", "amt": 150.0, "pct": 60.0, "segment": "A"},
+            {"item": "부품", "amt": 250.0, "pct": 100.0, "segment": "A"},            # 합계 줄이 앞 품목 이름을 물려받았다(쎄트렉아이) — 앞 두 줄 합과 같다
+            {"item": "원재료계", "amt": 250.0, "segment": "A"}, {"item": "(단위 : 백만원)", "segment": "A"}, {"item": "(주1)", "segment": "A"},
+            {"item": "㈜포스코", "amt": 10.0, "segment": "A"}, {"item": "비율", "segment": "A"}, {"item": "동", "amt": 99.0, "price": True, "segment": "A"},
+            {"item": "기타", "pct": 100.0, "segment": "B"}, {"item": "구리", "pct": 55.0, "segment": "B"}, {"item": "아연", "pct": 45.0, "segment": "B"},   # 부문 합 줄(LG전자 '기타 100%')
+            {"item": "발전기", "pct": 100.0, "segment": "D"}, {"item": "발전기", "pct": 100.0, "segment": "D"}, {"item": "발전기", "pct": 100.0, "segment": "D"},  # 기간 셋(지엔씨에너지)
+            {"item": "NCM外", "pct": 99.5, "segment": "E"},                                 # 홀로 99.5%(엘앤에프)는 남는다
+            {"item": "자재명", "amt": 2025.0, "segment": "C"}, {"item": "동", "amt": 9500.0, "segment": "C"}]   # 해가 적힌 머리 줄 — 그 뒤는 가격 추이 표
+    got = [(m["segment"], m["item"]) for m in F.clean_materials(mats)]
+    assert got == [("A", "부품"), ("A", "강판"), ("B", "구리"), ("B", "아연"), ("D", "발전기"), ("E", "NCM外")]
+
+
+def test_drivers_materials_by_amount_impact_and_parts():
+    kw = dict(op_ttm=6.683e11, rev_ttm=6.356e12, rev_ref=4.966e12, mat_months=12, mat_text=LS_TEXT, mat_year=2025, ttm_year=2026, mat_src="2025 사업보고서")
+    rows = F.drivers(materials=LS_MATS, **kw)
+    facs = [r["factor"] for r in rows]
+    # 원재료 표 매입 합계 중 몫으로 줄 세워 넷 — 부품(77%)은 넷 안이되 시세 있는 원자재 아래, 전기동(첫 판은 다섯째로 빠졌다)이 맨 위
+    assert facs == ["구리 가격 ↑", "원자재 묶음(귀금속 · 구리 · 철강 · 알루미늄) 가격 ↑", "철강·철광석 가격 ↑", "구매 부품 · 조립품 단가 ↑"]
+    cu, basket, part = rows[0], rows[1], rows[3]
+    assert cu["strength"] == 2 and cu["impact"]["op_pct"] == 5.5 and "366억" in cu["why"] and "전기동 등 · 동" in cu["why"]
+    assert "원재료 표 매입 합계의 14%" in cu["why"] and "2025 사업보고서 표 · 단위 백만원(보고서 단위 줄) · 연간" in cu["note"] and cu["basis"] == "공시 숫자"
+    assert basket["strength"] == 1 and "나누지 않았다" in basket["why"]
+    assert part["strength"] == 1 and "impact" not in part and "77%" in part["why"] and "협력사" in part["why"]
+    assert all(r["up"] == -1 for r in rows)
+    # 단위 줄을 못 읽으면 금액 영향은 비우고 몫으로 세기(첫 판은 매출과 견줘 어림했다 — 백만원 표가 억원으로 읽혀 100배)
+    nou = F.drivers(materials=LS_MATS, op_ttm=6.683e11, rev_ref=4.966e12, mat_months=12)
+    assert all("impact" not in r for r in nou) and nou[0]["strength"] == 2 and "늘어난다" not in nou[0]["why"] and "단위를 못 읽었다" in nou[0]["note"]
+    # 반기(6개월 누적) 표는 1년으로 늘린다
+    half = F.drivers(materials=LS_MATS, **dict(kw, rev_ref=4.966e12 / 2, mat_months=6))
+    assert abs(half[0]["impact"]["won"] - 366108e6 * 2 * 0.1) < 1 and half[0]["impact"]["op_pct"] == 11.0 and "6개월" in half[0]["note"]
+    # 적자 회사는 매출에 견주고 그렇다고 적는다
+    loss = F.drivers(materials=LS_MATS, **dict(kw, op_ttm=-1e10))
+    assert loss[0]["impact"]["op_pct"] is None and "매출의 0.6%" in loss[0]["why"] and "적자라 매출에 견줬다" in loss[0]["why"] and loss[0]["strength"] == 2
+    # 표가 최근 4분기보다 두 해 넘게 낡았으면 금액 영향을 비우고 세기 1
+    old = F.drivers(materials=LS_MATS, **dict(kw, mat_year=2022))
+    assert all("impact" not in r for r in old) and old[0]["strength"] == 1 and "오래됐다" in old[0]["note"]
+    # 표 합이 같은 기간 매출의 1.5배를 넘으면 단위를 믿지 않는다
+    big = F.drivers(materials=LS_MATS, **dict(kw, rev_ref=1e12))
+    assert all("impact" not in r for r in big) and "단위가 의심스럽다" in big[0]["note"]
+
+
+def test_drivers_materials_pct_path_and_dairy():
+    # 금액이 없으면 부문 표 안 비중 — 부문 합이 105%를 넘으면 비중 칸을 못 믿는다 · 한 부문 몫은 100% 상한
+    assert F.drivers(materials=[{"item": "강판", "pct": 70, "segment": "A"}, {"item": "열연", "pct": 60, "segment": "A"}])[0]["basis"] == "공시 문장"
+    cap = F.drivers(materials=[{"item": "강판", "pct": 60, "segment": "A"}, {"item": "열연", "pct": 44, "segment": "A"}])
+    assert "(매입의 100%)" in cap[0]["why"] and cap[0]["strength"] == 3
+    # 유업체의 '원유'는 우유 · 매입 출처 줄('국내')은 요인이 아니다
+    milk = F.drivers(materials=[{"item": "원유", "pct": 60, "segment": "유가공"}, {"item": "국내", "pct": 40, "segment": "유가공"}])
+    assert [r["factor"] for r in milk] == ["우유·축산 가격 ↑"]
+    assert F.drivers(materials=[{"item": "원유", "pct": 60, "segment": "정유"}])[0]["factor"] == "유가·나프타 가격 ↑"
+
+
+def test_drivers_customers_generic_country_and_self():
+    cust = [{"name": "LS ELECTRIC AMERICA INC.", "pct": 31.2, "country": "해외"}, {"name": "원광산전(주)", "pct": 3.1, "country": "한국"},
+            {"name": "TSB", "pct": 2.7, "country": "해외"}]
+    regs = [{"name": "국내", "n": 60}, {"name": "미국", "n": 26}, {"name": "베트남", "n": 20}]
+    row = next(r for r in F.drivers(customers=cust, regions_=regs, self_names=["엘에스일렉트릭", "LS ELECTRIC"]) if "관세" in r["factor"])
+    assert row["factor"] == "미국 쪽 관세 · 규제 · 경기 악화" and "미국 31%(자기 현지 법인 경유)" in row["why"]
+    assert "비중 해외" not in row["why"] and "한국 3%" not in row["why"] and "TSB" not in row["why"] and row["strength"] == 3
+    plain = next(r for r in F.drivers(customers=cust, regions_=regs) if "관세" in r["factor"])
+    assert "미국 31%" in plain["why"] and "경유" not in plain["why"]
+    assert F.is_self_name("LS ELECTRIC AMERICA INC.", ["LS ELECTRIC"]) and not F.is_self_name("LG Display", ["LG"])     # 두 글자 이름은 안 본다
+    line = F.summary_line("엘에스일렉트릭", [], [{"name": "LS ELECTRIC AMERICA INC.", "kind": "named", "self": True}, {"name": "한국전력공사", "kind": "named"}])
+    assert "주요 고객 한국전력공사" in line and "AMERICA" not in line
 
 
 def test_summary_line_and_josa():
