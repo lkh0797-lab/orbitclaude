@@ -301,9 +301,10 @@ def test_evidence_links_only_with_http_scheme(ui):
 
 
 def test_source_text_contrast_and_narrow_touch_size(ui):
-    """ui-4 — 출처 글은 11.5px · AA 4.5:1(라이트 · 다크), 좁은 폭에서 링크 단추는 24px 높이 · 24px 이상 폭 · 사이 8px."""
-    assert ui["srcLight"]["size"] == "11.5px" and ui["srcLight"]["ratio"] >= 4.5, ui["srcLight"]
-    assert ui["srcDark"]["size"] == "11.5px" and ui["srcDark"]["ratio"] >= 4.5, ui["srcDark"]
+    """ui-4 — 출처 글은 글자 크기 토큰 --fs-3(12px, 디자인 1단계 c0070e8 부터 — 전엔 11.5px) · AA 4.5:1(라이트 · 다크),
+    좁은 폭에서 링크 단추는 24px 높이 · 24px 이상 폭 · 사이 8px."""
+    assert ui["srcLight"]["size"] == "12px" and ui["srcLight"]["ratio"] >= 4.5, ui["srcLight"]
+    assert ui["srcDark"]["size"] == "12px" and ui["srcDark"]["ratio"] >= 4.5, ui["srcDark"]
     assert ui["srcDark"]["color"] != ui["srcLight"]["color"]            # 다크 토큰이 실제로 붙었다
     assert ui["narrowLnk"] and all(w >= 24 and h == 24 for w, h in ui["narrowLnk"]) and ui["narrowGap"] == "8px"
     assert set(ui["wideLnk"]) == {18}                                   # 넓은 폭은 전처럼 18px

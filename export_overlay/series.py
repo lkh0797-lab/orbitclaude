@@ -475,7 +475,8 @@ def fit(pairs: list[tuple[str, float, float]]) -> Fit | None:
     ys = [_log_change(b) for _, _, b in pairs]
     mx, my = sum(xs) / n, sum(ys) / n
     sxx = sum((x - mx) ** 2 for x in xs)
-    if sxx == 0:
+    # 퍼짐은 값의 폭으로 본다: 수출 값이 모두 같아도 평균의 반올림 탓에 sxx 가 0 이 아니라 1e-32 쯤 남는다(2026-12-10 시험 실패)
+    if sxx <= 0 or max(xs) - min(xs) <= 1e-12 * max(1.0, abs(mx)):
         return None
     slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
     intercept = my - slope * mx
