@@ -640,8 +640,8 @@ def year_table(fs_q1="CFS", fs_q4="CFS"):
             (2024, 4): mk_q(460, op=40, capex=20, fs=fs_q4, 재고자산=460, 매출채권=230)}
 
 
-def test_version_is_6():
-    assert DRK.VERSION == 6
+def test_version_is_7():
+    assert DRK.VERSION == 7
 
 
 def test_q4_derived_value_and_restated_yoy(monkeypatch):
@@ -1675,6 +1675,26 @@ def test_cumulative_written_in_quarter_column_is_differenced(monkeypatch):
     first = {(2018, 2): mk_q(9.0e11, cum=9.0e11), (2018, 3): mk_q(1.0e12, cum=1.9e12)}   # 분할 신설 회사의 첫 반기 — 앞 분기 원장이 없다
     pts = run_series(monkeypatch, first, [2018])
     assert pts[0]["label"] == "2018Q2" and pts[0]["매출액"] == 9.0e11 and pts[0]["품질"] == [] and pts[1]["매출액"] == 1.0e12
+
+
+def test_cumulative_in_quarter_column_on_financials_judged_by_operating_income(monkeypatch):
+    """흥국화재 2026(별도) — 매출 줄이 없는 금융사의 반기 · 3분기 보고서도 3개월 칸 = 누적(영업이익 333.65억 · −565.36억)이었다.
+    v6 까지는 매출 줄로만 가려 누적이 그대로 남았다(2026-12-10 DART 주요계정 대조로 찾음) — 매출 줄이 없으면 영업이익 줄로 가려
+    앞 분기 누적을 뗀다. 값은 실제 원장 그대로이고, 뗀 값은 DART 주요계정의 3개월 값과 같다."""
+    M = 1e6
+
+    def fin(op, ni, eps):
+        return mk_q(None, fs="OFS", op=op * M, ni=ni * M, EPS=eps,
+                    **{"영업이익_누적": op * M, "지배순이익_누적": ni * M, "당기순이익": ni * M, "당기순이익_누적": ni * M, "EPS_누적": eps})
+    t = {(2026, 1): fin(-2_140, -664, -88.0), (2026, 2): fin(33_365, 26_167, 208.0), (2026, 3): fin(-56_536, -42_654, -927.0)}
+    by = {p["label"]: p for p in run_series(monkeypatch, t, [2026])}
+    assert by["2026Q1"]["영업이익"] == -2_140 * M
+    q2, q3 = by["2026Q2"], by["2026Q3"]
+    assert q2["영업이익"] == pytest.approx(35_505 * M) and q2["당기순이익"] == pytest.approx(26_831 * M) and q2["EPS"] == pytest.approx(296.0)
+    assert q3["영업이익"] == pytest.approx(-89_901 * M) and q3["지배순이익"] == pytest.approx(-68_821 * M) and q3["EPS"] == pytest.approx(-1_135.0)
+    assert q2["매출액"] is None and q2["품질"] == [] and q3["품질"] == []
+    ok = {(2026, 1): fin(-2_140, -664, -88.0), (2026, 2): mk_q(None, fs="OFS", op=35_505 * M, **{"영업이익_누적": 33_365 * M})}
+    assert {p["label"]: p for p in run_series(monkeypatch, ok, [2026])}["2026Q2"]["영업이익"] == 35_505 * M    # 3개월 ≠ 누적 — 그대로
 
 
 # ---------------------------------------------------------------- F7 — 보고서 하나가 통째로 ×1e6
