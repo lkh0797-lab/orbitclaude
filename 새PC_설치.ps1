@@ -6,7 +6,7 @@
   powershell -ExecutionPolicy Bypass -File .\새PC_설치.ps1              # 파이썬 패키지 · Tech 가상환경 설치 + 점검
   powershell -ExecutionPolicy Bypass -File .\새PC_설치.ps1 -Schedule    # + 예약 작업 3개 등록(이 PC 에서 자동으로 돌릴 때만)
 
-비밀값(.env · KIS 키)은 값을 읽어 화면에 내지 않는다 — 키 이름과 '있다/없다'만 적는다.
+비밀값(키 파일 · .env · KIS 키)은 값을 읽어 화면에 내지 않는다 — 키 이름과 '있다/없다'만 적는다.
 두 PC 가 같은 구글 드라이브 폴더로 동시에 자동 작업(뷰어 · 수집)을 돌리면 캐시가 서로 덮이고 DART 하루 한도를 같이 쓴다 — 한 PC 에서만 -Schedule.
 #>
 param([switch]$CheckOnly, [switch]$Schedule)
@@ -108,18 +108,16 @@ if (Test-Path $cfgPath) {
         if ($l -and -not $l.StartsWith('#') -and $l.Contains('=')) { $cfg[$l.Substring(0, $l.IndexOf('=')).Trim()] = $l.Substring($l.IndexOf('=') + 1).Trim() }
     }
 }
-$keys = @(Read-Keys (Join-Path $Base '.env'))
-if ($cfg['DART_ENV_PATH']) {
-    $dp = $cfg['DART_ENV_PATH']
-    Mark (Test-Path $dp) "경로설정.txt DART_ENV_PATH → $dp"
-    if (Test-Path $dp) { $keys += @(Read-Keys $dp) }
-}
+# 키는 구글 드라이브 밖, 이 PC 의 키 파일에 둔다(2026-11-06~). 설정.py 와 같은 곳을 본다: 키 파일 → .env → 경로설정.txt 의 DART_ENV_PATH(있으면)
+$Secrets = if ($env:GIUP_SECRETS) { $env:GIUP_SECRETS } else { Join-Path $env:USERPROFILE '.secrets\기업추적.env' }
+$keys = @(Read-Keys $Secrets) + @(Read-Keys (Join-Path $Base '.env'))
+if ($cfg['DART_ENV_PATH'] -and (Test-Path $cfg['DART_ENV_PATH'])) { $keys += @(Read-Keys $cfg['DART_ENV_PATH']) }
 if ($cfg['UNIVERSE_XLSX']) {
     $ux = $cfg['UNIVERSE_XLSX']
     Mark ([bool](Get-ChildItem -Path $ux -ErrorAction SilentlyContinue)) "경로설정.txt UNIVERSE_XLSX → $ux"
 }
 if (-not $Base.StartsWith('G:\내 드라이브')) {
-    $Todo.Add("이 PC 의 구글 드라이브 경로가 'G:\내 드라이브' 가 아니다 — 경로설정.txt 의 DART_ENV_PATH · UNIVERSE_XLSX 를 이 PC 경로로 고친다")
+    $Todo.Add("이 PC 의 구글 드라이브 경로가 'G:\내 드라이브' 가 아니다 — 경로설정.txt 의 UNIVERSE_XLSX 를 이 PC 경로로 고친다")
 }
 foreach ($k in @('DART_API_KEY', 'DATA_GO_KR_KEY', 'ECOS_API_KEY', 'KOSIS_API_KEY')) {
     $has = ($keys -contains $k) -or [bool][Environment]::GetEnvironmentVariable($k)
@@ -129,6 +127,7 @@ $tg = ($keys -contains 'TELEGRAM_API_ID') -and ($keys -contains 'TELEGRAM_API_HA
 if ($tg) { $Ok.Add("키 TELEGRAM_API_ID · HASH") } else { $Todo.Add("참고: 텔레그램 키 없음 — 리포트 탭 수집만 안 된다") }
 
 # ---------------------------------------------------------------- 4) 드라이브 밖에 두는 비밀 (직접 옮긴다)
+Mark (Test-Path $Secrets) "키 파일 $Secrets — 없으면 옛 PC 의 사용자 폴더 안 .secrets 폴더를 통째로 USB 등으로 직접 복사(드라이브 · git · 메신저로 보내지 말 것)"
 $kis = Join-Path $env:USERPROFILE 'KIS\config\kis_devlp.yaml'
 Mark (Test-Path $kis) "KIS 설정 $kis — 없으면 옛 PC 의 같은 파일을 USB 등으로 직접 복사(드라이브 · git · 메신저로 보내지 말 것). 없으면 차트 발굴은 네이버 시세만으로 돈다"
 $tgs = Join-Path $env:LOCALAPPDATA '기업추적\telegram.session'

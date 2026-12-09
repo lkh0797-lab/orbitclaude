@@ -763,7 +763,8 @@ def _creds():
     import 설정
     api_id, api_hash = 설정.get("TELEGRAM_API_ID"), 설정.get("TELEGRAM_API_HASH")
     if not api_id or not api_hash:
-        raise RuntimeError(".env 에 TELEGRAM_API_ID · TELEGRAM_API_HASH 가 없습니다 — my.telegram.org 에서 받아 넣으세요.")
+        raise RuntimeError("키 파일(사용자 폴더\\.secrets\\기업추적.env)에 TELEGRAM_API_ID · TELEGRAM_API_HASH 가 없습니다 — "
+                           "my.telegram.org 에서 받아 넣으세요(구글 드라이브 안 .env 에는 넣지 마세요).")
     return int(api_id), api_hash
 
 

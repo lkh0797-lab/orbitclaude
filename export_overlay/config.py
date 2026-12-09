@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent          # 기업추적 (2026-10-2
 CACHE_DIR = ROOT / ".cache" / "export_overlay"
 OUTPUT_DIR = ROOT / ".cache" / "수출겹쳐보기"            # 만든 화면 — 뷰어가 /overlay/ 로 내준다(.cache 라 git 제외)
 LOCAL_ENV = ROOT / ".env"
-SITE_SETTINGS = ROOT / "설정.py"                        # 기업추적의 키 찾기(DART: 환경변수 → .env → D.env → DART_ENV_PATH)
+SITE_SETTINGS = ROOT / "설정.py"                        # 기업추적의 키 찾기(환경변수 → ~/.secrets/기업추적.env → .env, DART 는 D.env · DART_ENV_PATH 도)
 START_YEAR = 2015
 CUSTOMS_KEY = "DATA_GO_KR_KEY"
 DART_KEY = "DART_API_KEY"
@@ -120,25 +120,32 @@ def api_key(name: str, environ: Mapping[str, str] = os.environ, local_env: Path 
                      "KEY_FILES=<키가 든 파일 경로;...> 를 적으세요.")
 
 
-def site_dart_key(settings: Path = SITE_SETTINGS) -> str:
-    """기업추적 `설정.dart_api_key()` — 수집기 · 뷰어와 같은 곳에서 DART 키를 찾는다. 못 찾거나 읽지 못하면 ''."""
+def site_key(name: str, settings: Path = SITE_SETTINGS) -> str:
+    """기업추적 `설정.py` 로 키 하나 — 수집기 · 뷰어와 같은 곳(환경변수 → ~/.secrets/기업추적.env → .env …)에서 찾는다.
+    DART 키는 `설정.dart_api_key()`(D.env · DART_ENV_PATH 포함). 못 찾거나 읽지 못하면 ''."""
     try:
         import importlib.util as ilu
         spec = ilu.spec_from_file_location("기업추적_설정", settings)
         mod = ilu.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        return (mod.dart_api_key() or "").strip()
+        value = mod.dart_api_key() if name == DART_KEY else mod.get(name, "")
+        return (value or "").strip()
     except Exception:
         return ""
 
 
+def site_dart_key(settings: Path = SITE_SETTINGS) -> str:
+    """기업추적 `설정.dart_api_key()` — 수집기 · 뷰어와 같은 곳에서 DART 키를 찾는다. 못 찾거나 읽지 못하면 ''."""
+    return site_key(DART_KEY, settings)
+
+
 def resolve_key(name: str) -> str:
-    """api_key, 그리고 DART 키는 없으면 기업추적 설정.py 로 한 번 더(이 패키지가 기업추적 안에 있을 때)."""
+    """api_key, 그리고 없으면 기업추적 설정.py 로 한 번 더(이 패키지가 기업추적 안에 있을 때).
+    키는 구글 드라이브 밖 ~/.secrets/기업추적.env 에 있다 — 설정.py 가 그 파일을 읽는다."""
     try:
         return api_key(name)
     except KeyMissing:
-        if name == DART_KEY:
-            value = site_dart_key()
-            if value:
-                return value
+        value = site_key(name)
+        if value:
+            return value
         raise

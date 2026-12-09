@@ -7,8 +7,9 @@
 
 찾는 순서:
   1) 환경변수
-  2) 이 폴더의 .env
-  3) 이 폴더의 경로설정.txt   (git 에 올리지 않는다)
+  2) 키 파일 ~/.secrets/기업추적.env   (구글 드라이브 밖, 이 PC에만. GIUP_SECRETS 로 경로를 바꿀 수 있다)
+  3) 이 폴더의 .env
+  4) 이 폴더의 경로설정.txt   (git 에 올리지 않는다)
 
 경로설정.txt 예시:
     DART_ENV_PATH=C:\\어딘가\\다른프로젝트\\D.env
@@ -17,6 +18,8 @@
 import os
 
 BASE = os.path.dirname(os.path.abspath(__file__))
+# API 키는 구글 드라이브로 동기화되지 않는 사용자 폴더에 둔다.
+SECRETS = os.environ.get("GIUP_SECRETS") or os.path.join(os.path.expanduser("~"), ".secrets", "기업추적.env")
 _CACHE = None
 
 
@@ -42,11 +45,12 @@ def _local():
         _CACHE = {}
         _CACHE.update(_read_kv(os.path.join(BASE, "경로설정.txt")))
         _CACHE.update(_read_kv(os.path.join(BASE, ".env")))
+        _CACHE.update(_read_kv(SECRETS))
     return _CACHE
 
 
 def get(name, default=None):
-    """환경변수 > .env > 경로설정.txt 순으로 값 하나."""
+    """환경변수 > 키 파일(~/.secrets) > .env > 경로설정.txt 순으로 값 하나."""
     v = os.environ.get(name, "").strip()
     if v:
         return v
@@ -55,7 +59,7 @@ def get(name, default=None):
 
 def env_files():
     """DART_API_KEY 가 들어있을 만한 파일 경로들. 앞에 있는 것이 우선."""
-    out = [os.path.join(BASE, ".env"), os.path.join(BASE, "D.env")]
+    out = [SECRETS, os.path.join(BASE, ".env"), os.path.join(BASE, "D.env")]
     extra = get("DART_ENV_PATH")
     if extra:
         out.append(extra)

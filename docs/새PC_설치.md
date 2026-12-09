@@ -8,8 +8,9 @@
 |---|---|---|---|
 | 코드 (기업추적 · Tech) | ✓ | ✓ | |
 | 수집 원문 `기업추적_수집/` (수십 GB) · 캐시 `.cache/` | — | ✓ | |
-| `.env` · `경로설정.txt` · `종목.txt` · `개인/`(매매 일지) | — | ✓ | |
+| `경로설정.txt` · `종목.txt` · `개인/`(매매 일지) | — | ✓ | |
 | KIS 키 `%USERPROFILE%\KIS\config\kis_devlp.yaml` | — | — | **USB 등으로 직접** |
+| 키 파일 `%USERPROFILE%\.secrets\기업추적.env` (DART · 공공데이터 · ECOS · KOSIS, 2026-11-06~) | — | — | **USB 등으로 직접** (`.secrets` 폴더째) |
 | 텔레그램 로그인 `%LOCALAPPDATA%\기업추적\telegram.session` | — | — | 새로 로그인 |
 | 파이썬 · Tech 가상환경 · 예약 작업 | — | — | 스크립트가 만든다 |
 | Claude 메모리 `%USERPROFILE%\.claude\projects\G---------Claude---\memory\` | — | — | 폴더째 복사하면 이어서 기억 |
@@ -18,10 +19,10 @@
 
 ## 순서
 
-1. **구글 드라이브 데스크톱** 설치 · 로그인 → `G:\내 드라이브\Claude` 가 보이는지. 드라이브 문자가 G: 가 아니면 `기업추적\경로설정.txt` 의 `DART_ENV_PATH` · `UNIVERSE_XLSX` 를 이 PC 경로로 고친다.
+1. **구글 드라이브 데스크톱** 설치 · 로그인 → `G:\내 드라이브\Claude` 가 보이는지. 드라이브 문자가 G: 가 아니면 `기업추적\경로설정.txt` 의 `UNIVERSE_XLSX` 를 이 PC 경로로 고친다.
    - `Claude` 폴더를 오른쪽 클릭 → **오프라인으로 사용 가능** 으로. 스트리밍 상태면 파일 수만 개를 열 때마다 내려받아 매우 느리다.
 2. **파이썬** — python.org 에서 Python 3.13 (64비트, 설치 때 'py launcher' · 'Add to PATH' 체크). 기업추적은 3.11 이상이면 32 · 64비트 모두 되고, Tech 는 64비트가 필요하다. 하나(3.13 64비트)로 둘 다 된다.
-3. **KIS 키** — 옛 PC 의 `C:\Users\<이름>\KIS\config\kis_devlp.yaml` 을 USB 로 새 PC 의 같은 자리에 복사(드라이브 · git · 메신저 금지). 없으면 차트 발굴이 네이버 시세만으로 돈다.
+3. **KIS 키 · 키 파일** — 옛 PC 의 `C:\Users\<이름>\KIS\config\kis_devlp.yaml` 과 `C:\Users\<이름>\.secrets\` 폴더를 USB 로 새 PC 의 같은 자리에 복사(드라이브 · git · 메신저 금지). KIS 가 없으면 차트 발굴이 네이버 시세만으로 돌고, 키 파일이 없으면 DART · 수출 · 거시 수집이 멈춘다.
 4. **점검 → 설치** — PowerShell 에서:
    ```
    cd "G:\내 드라이브\Claude\주식\기업추적"
