@@ -1576,6 +1576,7 @@ button.frFr{cursor:pointer}button.frFr:hover{background:rgba(255,255,255,.035)}
 .sgplate{--sg-ipo:#c9a0ff;--sg-dart:#f0b54a;--sg-news:#7fb8d8;--sg-theme:#5fb8a8;--sg-flow:#9ec27a;--sg-none:#8a8f98}
 .sgDays{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:12px 0 4px}
 .sgDays .frChip:disabled{opacity:.35;cursor:default}
+.sgDays .frChip.rest{border-style:dashed}
 .sgSel{background:rgba(255,255,255,.04);color:var(--p-ink);border:1px solid rgba(255,255,255,.14);border-radius:6px;padding:4px 6px;font:500 var(--fs-2) var(--f-num)}
 .sgTbl td.nm{text-align:left;font-family:var(--f-body);min-width:170px;white-space:normal}
 .sgTbl td.nm b{color:var(--p-hi);font-weight:600}
@@ -8290,7 +8291,7 @@ function sgMainCls(m){ return SG_MAIN_CLS[String(m||'').split(' · ')[0]]||'none
 function sgWon(v){ if(v==null||isNaN(v)) return '—'; const e=v/1e8, a=Math.abs(e); return (v<0&&a>=0.05?'−':'')+(a>=10000?(a/10000).toFixed(a>=100000?0:1)+'조':a<10?a.toFixed(1)+'억':Math.round(a).toLocaleString('ko-KR')+'억'); }
 function sgP(v,d){ if(v==null||isNaN(v)) return '—'; return (v>0?'+':v<0?'−':'')+Math.abs(+v).toFixed(d==null?1:d)+'%'; }
 function sgPx(v){ return v==null||isNaN(v)?'—':Math.round(v).toLocaleString('ko-KR'); }
-function sgRunName(m){ return m==='all'?'오늘 기록 만드는':m==='after'?'그 뒤 수익률 채우는':'요약 다시 세는'; }
+function sgRunName(m){ return m==='all'?'오늘 기록 만드는':m==='after'?'그 뒤 수익률 채우는':m==='restore'?'빠진 날 채우는':'요약 다시 세는'; }
 function sgHM(s){ s=String(s||''); return s.length>=4?s.slice(0,2)+':'+s.slice(2,4):''; }
 // 기사 링크 — 원문 주소(네이버 종목 뉴스에서 맞춘 것)가 있으면 그것, 없으면 네이버 뉴스에서 그 제목 그대로 찾는다(한투 뉴스는 주소를 주지 않는다)
 function sgNewsHref(x){ const u=String((x&&x.url)||''); if(/^https:\/\/(n\.news\.naver\.com|m\.stock\.naver\.com|news\.naver\.com)\//.test(u)) return u;
@@ -8340,11 +8341,14 @@ function sgPlate(plate, d, p){
     :'키움 순위 · 일별주가 → 공시 · 뉴스 제목 → 그 뒤 수익률 → 요약(2~6분). 오늘 기록이 이미 있으면 다시 만든다';
   b1.onclick=()=>viewSurge(p,'all');
   const b2=el('button','spFull drkAll','그 뒤 수익률 채우기'); b2.title='지난 45일 기록의 그 뒤 1 · 5 · 20 거래일 수익률 · 시장 대비 · 그 뒤 공시(키움 일봉 · DART, 1~2분)'; b2.onclick=()=>viewSurge(p,'after');
-  if(d.readonly){ b1.disabled=b2.disabled=true; b1.title=b2.title='조회 전용 — 기록은 메인 PC 에서'; }
+  const miss=d.missing||[];
+  const b3=miss.length?el('button','spFull drkAll','빠진 날 채우기 ('+miss.length+'일)'):null;
+  if(b3){ b3.title='빠진 날 '+miss.map(frDot).join(' · ')+' — 키움 일별 시세(통합 · 그날 확정값)로 회사 주식 전부를 한 번씩 훑어 같은 규칙으로 다시 만든다(15~25분, 하루 늘 때마다 몇 분 더). 두어도 뷰어가 켜져 있으면 저절로 한다.'; b3.onclick=()=>viewSurge(p,'restore'); }
+  if(d.readonly){ b1.disabled=b2.disabled=true; if(b3) b3.disabled=true; b1.title=b2.title='조회 전용 — 기록은 메인 PC 에서'; }
   const fs=el('button','spFull','⛶ 발표 모드'); fs.title='전시판만 전체 화면으로 (Esc 로 나가기)';
   fs.onclick=()=>{ if(document.fullscreenElement){ document.exitFullscreen(); return; } if(plate.requestFullscreen) plate.requestFullscreen().catch(()=>{}); };
   plate.onfullscreenchange=()=>{ const on=document.fullscreenElement===plate; plate.classList.toggle('full',on); fs.textContent=on?'발표 모드 끝내기':'⛶ 발표 모드'; };
-  tools.append(b1,b2,fs); top.appendChild(tools); plate.appendChild(top);
+  tools.append(b1,b2); if(b3) tools.appendChild(b3); tools.appendChild(fs); top.appendChild(tools); plate.appendChild(top);
   if(run.running){
     const pr=el('div','frRun'); pr.appendChild(el('b',null,sgRunName(run.running)+' 중')); pr.appendChild(el('span',null,' — 끝나면 저절로 바뀐다.'));
     plate.appendChild(pr); sgPoll(p, plate, pr, 0);
@@ -8358,13 +8362,16 @@ function sgPlate(plate, d, p){
   if(d.due&&!run.running&&!d.readonly){
     const what=d.today_rec?'확정 기록(20:10 뒤 시세)이 아직이다 — 지금 보이는 오늘 것은 임시':'기록이 아직 없다';
     plate.appendChild(el('div','frRun'+(d.auto_left?'':' bad'),'오늘('+frDot(d.today)+') '+what+' — '+(d.auto_left?'저절로 다시 해 본다('+(d.last||'23:30')+' 까지 15분마다). 바로 만들려면 "오늘 기록 만들기".'
-      :'오늘 자동 기록 시간이 지났다. 지금 "오늘 기록 만들기"를 누르지 않으면 오늘 것은 남지 않는다(순위 API 는 그날 단면만 준다).'))); }
+      :'오늘 자동 기록 시간이 지났다. 오늘 것은 일별 시세로 저절로 다시 만든다(복원 — 뷰어가 켜져 있으면 한 시간 안, 꺼져 있었으면 다음에 켜질 때). 바로 하려면 "오늘 기록 만들기".'))); }
   else if(d.closed&&!run.running) plate.appendChild(el('div','frRun','오늘('+frDot(d.today)+')은 장이 열리지 않았다(휴장) — 기록 없음.'));
+  if(miss.length&&!run.running&&!d.readonly)
+    plate.appendChild(el('div','frRun','빠진 날 '+miss.length+'일('+miss.slice(0,6).map(frDot).join(' · ')+(miss.length>6?' …':'')+') — 그날 밤 기록을 못 한 날(PC 꺼짐 · 잠 · 실패)이다. 키움 일별 시세로 저절로 다시 만든다(뷰어가 켜져 있으면 '+(d.rest_every||60)+'분 안 · 평일 19:00~'+(d.last||'23:30')+' 은 그날 기록이 먼저, 지난 '+(d.back||40)+'일 안만). 바로 하려면 "빠진 날 채우기".'));
   if(!D){
-    plate.appendChild(el('div','orbWait','아직 기록 전 — 평일 '+((d.at||[])[0]||'20:20')+' 에 그날 것을 저절로 남긴다. 키움 순위 API 는 그날 단면만 줘서 지난날은 만들 수 없다.'));
+    plate.appendChild(el('div','orbWait','아직 기록 전 — 평일 '+((d.at||[])[0]||'20:20')+' 에 그날 것을 저절로 남긴다. 놓친 날은 다음에 뷰어가 켜지면 일별 시세로 다시 만든다.'));
     plate.appendChild(sgSources()); return; }
   const hl=el('div','spHead');
   if(d.final===false) hl.appendChild(el('p','frRun bad','임시 기록('+(D.source==='naver'?'네이버':'키움')+') — '+String(D.raw_at||'').replace('T',' ').slice(5,16)+' 시세(20:10 전, NXT 애프터마켓이 아직 움직일 때)로 만들었다. 종가 · 지킴 수 · 거래대금이 확정과 다를 수 있다'+(D.date===d.today?' — 오늘 확정 기록으로 다시 만든다.':' — 그날 확정 기록을 만들지 못했다.')));
+  if(D.restored) hl.appendChild(el('p','frRun','복원 기록 — 그날 밤 기록을 놓쳐 '+String(D.restored.at||'').replace('T',' ').slice(5,16)+' 에 키움 일별 시세(통합 · 그날 확정값)로 회사 주식 '+(D.restored.scanned||'—')+'곳을 훑어 다시 만들었다. 시세 · 거래대금 · 수급은 그날 값이다. 그날 값이 아닌 것 — 부실 상태(복원한 날 목록 · 시장경보 꼬리표는 안 붙임) · 테마 구성(지금 구성, 등락률은 그날 시세로 다시 셈) · 시총 · PER · PBR(지금 값을 그날 종가로 고쳐 셈). 그 뒤 상장폐지된 종목은 빠졌을 수 있다.'));
   hl.appendChild(el('h3',null,D.headline||''));
   hl.appendChild(el('p','frSub',sgSub(D)));
   hl.appendChild(el('p','fdWhat','이 화면은 셋을 답한다 — ① 그날 장중 +20% 를 찍고 거래대금(KRX+NXT 통합)이 300억 원을 넘은 회사는 어디고, 종가까지 지켰나 ② 왜 올랐나 — 그날 · 전날의 회사 공시(DART), 회사 이름이 든 뉴스 제목, 같은 테마 다른 종목의 동반 상승, 개인 순매도(= 기관 · 외국인 · 기타법인이 산 몫)를 모아 정해진 순서로 가장 가까운 근거 하나를 고른다 ③ 쌓인 기록에서 어떤 근거의 급등이 그 뒤 1 · 5 · 20 거래일에도 이어졌나. '+
@@ -8385,7 +8392,7 @@ function sgPlate(plate, d, p){
 function sgSub(D){
   const m=D.market||{}, c=D.counts||{}, n=v=>v==null?'—':Math.round(v);
   const mk=k=>{ const x=m[k]; if(!x) return ''; return k+' '+sgP(x.flu_rt,2)+(x.rising!=null?' (오름 '+n(x.rising)+(x.upl?' · 상한 '+n(x.upl):'')+' · 내림 '+n(x.fall)+(x.lst?' · 하한 '+n(x.lst):'')+')':''); };
-  return [mk('코스피'),mk('코스닥')].filter(Boolean).join(' · ')+'. 거래대금 300억 원 넘은 '+(c.cands||0)+'곳(주식 '+(c.stocks||0)+'곳) 가운데 장중 +20% '+((c.hits||0)+(c.excluded||0))+'곳'+
+  return [mk('코스피'),mk('코스닥')].filter(Boolean).join(' · ')+'. 거래대금 300억 원 넘은 '+(c.cands||0)+(D.restored?'곳(복원 — 회사 주식만 셈)':'곳(주식 '+(c.stocks||0)+'곳)')+' 가운데 장중 +20% '+((c.hits||0)+(c.excluded||0))+'곳'+
     (c.excluded?', 부실 '+c.excluded+'곳 뺌':'')+'. 시세 '+(D.source==='naver'?'네이버':'키움')+' 통합 — 받은 때 '+String(D.raw_at||'').replace('T',' ').slice(5,16)+' · 기록 '+String(D.made||'').replace('T',' ').slice(5,16)+'.';
 }
 
@@ -8396,7 +8403,8 @@ function sgDays(days, cur, p){
   const next=el('button','frChip','뒷날 ▶'); next.type='button'; next.disabled=i<=0; next.onclick=()=>go(days[i-1].date);
   w.appendChild(prev);
   days.slice(0,30).forEach(x=>{ const b=el('button','frChip'+(x.date===cur?' on':'')); b.type='button'; b.appendChild(document.createTextNode(frDot(x.date))); b.appendChild(el('em',null,String(x.n||0)));
-    b.title=(x.headline||'')+(x.keep!=null?' (지킴 '+x.keep+')':''); b.onclick=()=>go(x.date); w.appendChild(b); });
+    b.title=(x.headline||'')+(x.keep!=null?' (지킴 '+x.keep+')':''); if(x.restored){ b.classList.add('rest'); b.title+=' · 복원(나중에 일별 시세로 다시 만든 날)'; }
+    b.onclick=()=>go(x.date); w.appendChild(b); });
   if(days.length>30){ const s=el('select','sgSel'); days.forEach(x=>{ const o=el('option',null,frDot(x.date)+' · '+(x.n||0)+'곳'); o.value=x.date; if(x.date===cur) o.selected=true; s.appendChild(o); }); s.onchange=()=>go(s.value); w.appendChild(s); }
   w.appendChild(next);
   return w;
@@ -8534,7 +8542,8 @@ function sgSources(){
   ['고르기 = 장중 고가 ÷ 기준가 − 1 ≥ 20% 그리고 거래대금(통합) ≥ 300억 원. 키움 거래대금 상위(통합)를 300억 원까지 받아 종목마다 그날 일별주가(통합)로 고가 · 기준가를 센다. 기준가 = 종가 ÷ (1 + 등락률) — 권리락 · 분할 날은 거래소가 조정한 값, 상장 첫날은 공모가. ETF · ETN 은 뺀다.',
    '빼는 것 = 키움 종목 정보의 상태 · 감리구분 · 경고 — 관리종목 · 거래정지 · 정리매매 · 투자주의환기종목, 그리고 스팩(이름 · 종목 구분에 \'스팩\' — 합병 전 껍데기라 \'왜 올랐나\'가 없다). 투자주의 · 투자경고 · 투자위험 · 단기과열은 급등에 따라붙는 시장경보라 빼지 않고 꼬리표만 단다. 스팩 · 우선주도 꼬리표.',
    '주된 근거 순서 = 신규 상장(상장일 = 그날) → 공시(전날 · 그날 DART 가운데 실적 · 계약 · 임상·허가·기술 · 인수·합병 · 주주환원만 — 지분 보고 · IR · 자금 조달 · 거래소 공시는 곁가지) → 뉴스 제목(전날 15:30 ~ 그날, 회사 이름이 든 제목 — 까닭 낱말이 있는 제목 → 같이 오른 종목을 늘어놓은 묶음 기사 → 특징주) → 테마 동반(그 종목을 뺀 같은 키움 테마 다른 종목 평균 +3% 이상(2곳↑) 또는 +10%↑ 2곳↑) → 수급(개인 순매도 ≥ 거래대금 10% — 기관 · 외국인 · 기타법인이 산 몫. 외국인 순매수는 거래소가 그날 금액으로 주지 않는다) → 근거 미상. 공시 · 뉴스를 받지 못한 날은 근거 미상을 "없음"이 아니라 "못 봄"으로 적는다.',
-   '기록 때 = 평일 20:20(NXT 애프터마켓 20:00 이 끝나 통합 고가 · 거래대금이 정해진 뒤), 못 만들었으면 21:40 에 다시. 키움 순위 API 는 그날 단면만 줘서 지난날은 다시 만들 수 없다 — 뷰어가 꺼져 있던 날은 빈 날로 남는다.',
+   '기록 때 = 평일 20:20(NXT 애프터마켓 20:00 이 끝나 통합 고가 · 거래대금이 정해진 뒤), 못 만들었으면 21:40 에, 그래도 아니면 23:30 까지 15분마다 다시.',
+   '복원 = 그날 밤 기록을 놓친 날(PC 꺼짐 · 잠 · 실패)은 뷰어가 켜져 있을 때 한 시간마다 찾아 다시 만든다(지난 40일 안). 거래대금 순위 API 는 그날 단면만 줘서, 키움 일별주가(통합 — 지난날도 줌)로 회사 주식 약 2,700곳을 한 번씩 훑어 같은 규칙으로 고른다. 날짜 칩이 점선이면 복원한 날. 뉴스를 못 받은 날(한투 뉴스 시간 초과 등)도 한 번 더 받는다.',
    '그 뒤 = 키움 일봉(수정주가)과 업종 일봉(코스피 001 · 코스닥 101)으로 기록한 날부터 45일 동안 날마다 채운다. 그 뒤 공시 = 다음 날 ~ 닷새 뒤 DART(곁가지 뺌).'
   ].forEach(x=>ul.appendChild(el('li',null,x)));
   det.appendChild(el('div','frGh','고르는 규칙 · 근거 순서')); det.appendChild(ul);
@@ -8544,6 +8553,7 @@ function sgSources(){
    '키움 테마는 140여 개 · 테마마다 4~14종목이라 많은 회사가 테마 없음으로 나온다.',
    '공시는 그 회사 것만 — 같은 업종 소식 · 정책 발표 · 해외 뉴스는 뉴스 제목에 회사 이름이 있을 때만 잡힌다.',
    '표본이 쌓이기 전 ③ 의 숫자는 흔들린다 — 묶음 20건 아래는 흐리게만 보인다.',
+   '복원한 날의 부실 상태 · 테마 구성은 복원한 날 것이고(시장경보 꼬리표는 그날 것을 몰라 안 붙임), 시총 · PER · PBR 은 지금 값을 그날 종가로 고쳐 셌다. 그 뒤 상장폐지된 종목은 지금 목록에 없어 빠진다.',
    '뉴스 제목은 언론사 저작물이라 이 PC 의 개인/ 폴더에만 두고 공개 저장소에 넣지 않는다.'
   ].forEach(x=>ul2.appendChild(el('li',null,x)));
   det.appendChild(el('div','frGh','한계')); det.appendChild(ul2);

@@ -296,7 +296,7 @@ def test_build_picks_from_all_titles_and_keeps_the_pick(monkeypatch, tmp_path):
     TOOL.write_json(TOOL.raw_path("20261104", out), _one_hit_raw())
     rows = [{"d": "20261104", "t": "%06d" % (150000 - i * 100), "title": "한화솔루션 급등 %d" % i, "pc": "2"} for i in range(14)]
     rows.append({"d": "20261103", "t": "170000", "title": "한화솔루션, 1조 공급 계약 수주", "pc": "2"})
-    monkeypatch.setattr(TOOL, "tech_news", lambda codes, tech_py, errs, days=5: ({"009830": rows}, {"009830": True}))
+    monkeypatch.setattr(TOOL, "tech_news", lambda codes, tech_py, errs, days=5, **kw: ({"009830": rows}, {"009830": True}))
     monkeypatch.setattr(TOOL, "naver_news", lambda codes, prev, errs, nv=None, pages=3: ({}, {}))
     rec = TOOL.stage_build("20261104", out, "x", no_news=False, no_dart=True)
     it = rec["items"][0]
@@ -310,7 +310,7 @@ def test_build_marks_sources_it_could_not_get(monkeypatch, tmp_path):
     TOOL.write_json(TOOL.raw_path("20261104", out), _one_hit_raw())
     monkeypatch.setitem(sys.modules, "설정", types.SimpleNamespace(dart_api_key=lambda: "k"))
     monkeypatch.setattr(TOOL, "corp_map", lambda: {})                       # CORPCODE.xml 이 빈 날(2026-11-02 실제로 있었다)
-    monkeypatch.setattr(TOOL, "tech_news", lambda codes, tech_py, errs, days=5: (errs.append("뉴스: Tech news 코드 1") or {"009830": None}, {"009830": False}))
+    monkeypatch.setattr(TOOL, "tech_news", lambda codes, tech_py, errs, days=5, **kw: (errs.append("뉴스: Tech news 코드 1") or {"009830": None}, {"009830": False}))
     monkeypatch.setattr(TOOL, "naver_news", lambda codes, prev, errs, nv=None, pages=3: ({}, {"009830": False}))
     rec = TOOL.stage_build("20261104", out, "x")
     it = rec["items"][0]

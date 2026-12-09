@@ -138,6 +138,18 @@ def bad_reason(info):
     return wn if wn in BAD_WARN else ""
 
 
+def restore_info(info):
+    """복원(지난날을 나중에 다시 만들 때)에 쓸 종목 상태 — 지금 키움 목록(ka10099)에서 그날 값으로 볼 만한 것만 남긴다.
+    거래정지는 뺀다(그날 거래가 있었으니 그날은 아니었다 — 급등 뒤 지정된 것). 시장경보(투자주의 · 경고 · 위험 · 단기과열)는
+    날마다 바뀌어 지난날 것을 알 수 없으니 꼬리표로 붙이지 않는다. 관리종목 · 정리매매 · 투자주의환기종목은 남긴다(잘 안 바뀐다)."""
+    info = dict(info or {})
+    keep = lambda s, ws: "|".join(w for w in ws if w in str(s or ""))                       # noqa: E731
+    info["state"] = keep(info.get("state"), ("관리종목", "정리매매"))
+    info["auditInfo"] = keep(info.get("auditInfo"), ("관리종목", "투자주의환기종목", "정리매매"))
+    info["orderWarning"] = "2" if str(info.get("orderWarning") or "") == "2" else ""          # 2 = 정리매매만
+    return info
+
+
 def tags_of(info):
     """빼지 않는 꼬리표 — 시장경보(투자주의 · 경고 · 위험 · 단기과열) · 스팩 · 우선주."""
     info = info or {}

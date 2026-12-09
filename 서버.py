@@ -14713,6 +14713,10 @@ SURGE_AT = ((20, 20), (21, 40))
 SURGE_READY = (20, 10)         # 이 시각 전 기록은 '임시'(통합 고가 · 거래대금이 아직 움직인다) — 그날 다시 만든다
 SURGE_RETRY = 15 * 60          # 오늘 기록이 아직이면 이만큼 뒤 다시(실행기가 바빴거나 실패했을 때 — 빠진 날은 다시 못 만든다)
 SURGE_LAST = (23, 30)          # 오늘 자동 기록을 그만 두는 때
+SURGE_BACK = 40                # 빠진 날 복원은 오늘에서 이만큼(달력 일) 안쪽만 — 수집기 RESTORE_BACK 과 같게
+SURGE_HOLD = (19, 0)           # 평일 이 시각부터 SURGE_LAST 까지(오늘 기록이 아직이면) 복원을 미룬다 — 훑기가 15~25분 실행기를 잡는다
+SURGE_REST_EVERY = 3600        # 복원 거리를 다시 보는 간격(초)
+SURGE_REST_WAIT = 3 * 3600     # 복원이 실패하면 이만큼 뒤 다시
 
 
 def _surge_py():
@@ -14724,14 +14728,15 @@ def _surge_rec(date):
 
 
 def _surge_final(date):
-    """그날 기록이 있고 SURGE_READY 뒤에 받은 raw 로 만든 것인가."""
+    """그날 기록이 있고 그날 SURGE_READY 뒤 시세(raw_at)로 만든 것인가 — 그날 밤 자동 기록이거나, 나중에 일별 시세로 다시 만든
+    복원 기록(raw_at 이 그 뒤 날짜). 수집기 rec_final 과 같은 규칙."""
     try:
         with open(_surge_rec(date), "r", encoding="utf-8") as fh:
             r = json.load(fh)
     except (OSError, ValueError):
         return False
     at = str(r.get("raw_at") or "")
-    return at[:10] == "%s-%s-%s" % (date[:4], date[4:6], date[6:8]) and at[11:16] >= "%02d:%02d" % SURGE_READY
+    return bool(re.match(r"\d{4}-\d\d-\d\dT\d\d:\d\d", at)) and at[:16] >= "%s-%s-%sT%02d:%02d" % (date[:4], date[4:6], date[6:8], *SURGE_READY)
 
 
 def _surge_closed(date):
@@ -14756,6 +14761,80 @@ def _surge_next(n, due):
     return nxt
 
 
+def _surge_first():
+    """일지 첫날(가장 이른 기록 파일) — 없으면 None(아직 시작 전 — 복원할 것 없음)."""
+    try:
+        for y in sorted(x for x in os.listdir(SURGE_DIR) if re.fullmatch(r"2\d{3}", x)):
+            fs = sorted(f for f in os.listdir(os.path.join(SURGE_DIR, y)) if re.fullmatch(r"\d{8}\.json", f))
+            if fs:
+                return fs[0][:8]
+    except OSError:
+        pass
+    return None
+
+
+def _surge_span(n=None):
+    """복원 범위 (lo, hi) — 일지 첫날 · SURGE_BACK 일 전 가운데 늦은 날부터 어제까지(SURGE_LAST 뒤면 오늘까지). 수집기 restore_span 과 같다."""
+    n = n or dt.datetime.now()
+    first = _surge_first()
+    if not first:
+        return None
+    lo = max(first, (n - dt.timedelta(days=SURGE_BACK)).strftime("%Y%m%d"))
+    hi = (n if (n.hour, n.minute) >= SURGE_LAST else n - dt.timedelta(days=1)).strftime("%Y%m%d")
+    return (lo, hi) if lo <= hi else None
+
+
+def _surge_missing(n=None):
+    """빠진 날 — 복원 범위의 평일 가운데 확정 기록도 휴장 표시도 없는 날. 평일 휴장(공휴일)은 수집기가 거래일 목록으로 걸러 closed/ 에 적어
+    그 뒤로 빠진다. PC 가 꺼져 있었거나 자던 날(20:20 기록 못 함) · 임시 기록(20:10 전 시세)만 남은 날이 여기 든다."""
+    span = _surge_span(n)
+    if not span:
+        return []
+    out, d = [], dt.datetime.strptime(span[0], "%Y%m%d")
+    while d.strftime("%Y%m%d") <= span[1]:
+        s = d.strftime("%Y%m%d")
+        if d.weekday() < 5 and not _surge_closed(s) and not _surge_final(s):
+            out.append(s)
+        d += dt.timedelta(days=1)
+    return out
+
+
+def _surge_news_retry(n=None):
+    """뉴스를 못 받은 기록(오류 칸 '뉴스:' — Tech 시간 초과 등)으로 아직 다시 받지 않은 날(news_retry 없음) · raw 가 있는 날 — 복원 범위 안.
+    수집기 news_retry_days 와 같은 규칙(2026-12-08 한투 뉴스 330초 초과로 근거 칸이 빈 일)."""
+    span = _surge_span(n)
+    out = []
+    for d in _surge_days_in(*span) if span else []:
+        try:
+            with open(_surge_rec(d), "r", encoding="utf-8") as fh:
+                r = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if (not r.get("news_retry") and any(str(e).startswith("뉴스:") for e in r.get("errors") or [])
+                and os.path.exists(os.path.join(SURGE_DIR, "raw", d + ".json"))):
+            out.append(d)
+    return out
+
+
+def _surge_days_in(lo, hi):
+    """lo~hi 사이 기록 파일이 있는 날."""
+    out = []
+    for y in range(int(lo[:4]), int(hi[:4]) + 1):
+        try:
+            fs = os.listdir(os.path.join(SURGE_DIR, str(y)))
+        except OSError:
+            continue
+        out += [f[:8] for f in fs if re.fullmatch(r"\d{8}\.json", f) and lo <= f[:8] <= hi]
+    return sorted(out)
+
+
+def _surge_restore_hold(n=None):
+    """오늘 자동 기록 때(평일 SURGE_HOLD~SURGE_LAST · 오늘 확정 기록 없음 · 휴장 아님)는 복원을 미룬다 — 그날 밤 기록이 먼저다."""
+    n = n or dt.datetime.now()
+    d = n.strftime("%Y%m%d")
+    return n.weekday() < 5 and SURGE_HOLD <= (n.hour, n.minute) < SURGE_LAST and not _surge_closed(d) and not _surge_final(d)
+
+
 def _surge_auto_left(n=None):
     """오늘 저절로 한 번 더 해 볼 때가 남았나 — 평일이고 SURGE_LAST 전(그 전까지는 SURGE_RETRY 마다 다시 본다)."""
     n = n or dt.datetime.now()
@@ -14763,7 +14842,8 @@ def _surge_auto_left(n=None):
 
 
 def _surge_run(mode="all"):
-    """mode 'all' = 오늘 raw(키움) → build(공시 · 뉴스) → after(그 뒤 수익률) → index(1~6분) · 'after' = 그 뒤만 · 'index' = 요약만.
+    """mode 'all' = 오늘 raw(키움) → build(공시 · 뉴스) → after(그 뒤 수익률) → index(1~6분) · 'after' = 그 뒤만 · 'index' = 요약만 ·
+    'restore' = 빠진 날을 일별 시세로 다시 만들고 뉴스 못 받은 날은 뉴스만 다시 → after → index(빠진 날 있으면 15~25분 + 날마다 1~5분).
     실행기가 이미 돌면 False."""
     py = _surge_py()
     if not os.path.exists(py):
@@ -14811,6 +14891,29 @@ def _surge_auto_loop():
         _sleep_until(_surge_next(n, _surge_due(n)))
 
 
+def _surge_restore_loop():
+    """빠진 날 복원(2026-12-10 사용자: "여기 급등일지는 내가 개입안하면 매번 업데이트가 안되는데 자동 업데이트가 되도록") — 뷰어를 켜고
+    5분 뒤, 그 뒤 SURGE_REST_EVERY 마다: 빠진 날이나 뉴스를 못 받은 날이 있으면 수집기 restore. 실패하면 SURGE_REST_WAIT 뒤 다시.
+    깨우기 작업(GiupChujeok_SurgeWake 20:15)은 자는 PC 만 깨운다 — 전원 끄기로 꺼져 있던 날(12-03 · 12-07 · 12-09)은 다음에 켜졌을 때 여기서 채운다."""
+    time.sleep(300)
+    while True:
+        wait = SURGE_REST_EVERY
+        try:
+            wait = _surge_restore_tick()
+        except Exception as e:
+            print("급등 일지 복원: %s" % e, flush=True)
+        _sleep_until(dt.datetime.now() + dt.timedelta(seconds=wait))
+
+
+def _surge_restore_tick(n=None):
+    """복원 한 번 — 실행기가 비었고 · 그날 기록 때가 아니고 · 빠진 날이나 뉴스 못 받은 날이 있으면 수집기 restore. 다음까지 기다릴 초."""
+    if SURGE["running"] or SURGE.get("pending") or _surge_restore_hold(n) or not (_surge_missing(n) or _surge_news_retry(n)):
+        return SURGE_REST_EVERY
+    if _surge_run("restore") and (SURGE.get("rc") != 0 or SURGE.get("error")):
+        return SURGE_REST_WAIT
+    return SURGE_REST_EVERY
+
+
 def _surge_log_tail(k=8):
     try:
         with open(os.path.join(SURGE_DIR, "run.log"), "r", encoding="utf-8", errors="replace") as fh:
@@ -14847,7 +14950,8 @@ def surge_view(date="", lite=False):
             "final": _surge_final(date) if date else None, "run": run, "py_ok": os.path.exists(_surge_py()), "readonly": READONLY,
             "due": _surge_due(now_), "today_rec": os.path.exists(_surge_rec(today)), "auto_left": _surge_auto_left(now_),
             "closed": _surge_closed(today), "ready": "%02d:%02d" % SURGE_READY, "at": ["%02d:%02d" % x for x in SURGE_AT],
-            "last": "%02d:%02d" % SURGE_LAST, "today": today, "log": _surge_log_tail() if failed else []}
+            "last": "%02d:%02d" % SURGE_LAST, "today": today, "log": _surge_log_tail() if failed else [],
+            "missing": _surge_missing(now_), "back": SURGE_BACK, "rest_every": SURGE_REST_EVERY // 60}
 
 
 # ---------------------------------------------------------------- 실적발표추적 — 잠정실적 × 발표 전 컨센서스 판정 · 다음 거래일 주가 반응 · 발표 예정 · 관심종목 전날 알림 (2026-11-04, EXHIBIT 13)
@@ -17561,8 +17665,8 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(403, {"error": "이 PC 의 화면에서 온 요청만 받습니다"})
                     swept_kick(q["run"])
                 return self._send(200, swept_view())
-            if path == "/api/surge":            # 급등 일지 — ?date=YYYYMMDD 고른 날 · ?run=all|after|index 는 이 PC 의 이 화면에서만(같은 출처)
-                if q.get("run") in ("all", "after", "index"):
+            if path == "/api/surge":            # 급등 일지 — ?date=YYYYMMDD 고른 날 · ?run=all|after|index|restore 는 이 PC 의 이 화면에서만(같은 출처)
+                if q.get("run") in ("all", "after", "index", "restore"):
                     if not self._same_origin_get():
                         return self._send(403, {"error": "이 PC 의 화면에서 온 요청만 받습니다"})
                     surge_kick(q["run"])
@@ -17846,6 +17950,7 @@ def main():
         threading.Thread(target=_fear_auto_loop, daemon=True).start()
         threading.Thread(target=_swept_auto_loop, daemon=True).start()
         threading.Thread(target=_surge_auto_loop, daemon=True).start()
+        threading.Thread(target=_surge_restore_loop, daemon=True).start()
         threading.Thread(target=_ann_auto_loop, daemon=True).start()
     # 예전 보컬 탭은 '차트 발굴'(Tech)로 바뀌어 매일 07:00 전 시장 일봉 · 깔때기 계산을 껐다(2026-10-09, 사용자 결정).
     # /api/vocal 은 그대로 살아 있다(부르면 그때 센다). 다시 켜려면 아래 줄을 되살린다.

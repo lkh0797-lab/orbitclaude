@@ -537,25 +537,26 @@ def _clean(s):
     return re.sub(r"[A-Za-z0-9+/=_\-]{24,}", "…", str(s or "")).strip()[:160]
 
 
-def tech_news(codes, tech_py, errs, days=5):
+def tech_news(codes, tech_py, errs, days=5, pages=3, budget=240):
     """한투 뉴스 제목 — Tech `news` 를 하위 프로세스로(조회 전용) → Tech/cache/kis/news/<code>.json 을 읽는다.
     ({code: rows | None}, {code: 이번에 새로 받았나}). Tech 는 일부 종목만 실패해도 코드 0 으로 끝나서, 종목마다 캐시의 at 이
-    이번 실행 뒤인지로 가른다. 캐시가 없으면 None(받지 못함), 이번에 못 받았어도 받아 둔 캐시는 쓴다."""
+    이번 실행 뒤인지로 가른다. 캐시가 없으면 None(받지 못함), 이번에 못 받았어도 받아 둔 캐시는 쓴다.
+    pages = 종목마다 쪽 수 한도, budget = 전체 초 한도(하위 프로세스는 그 + 90초에 끊는다) — 지난날 복원은 더 앞까지 받아야 해서 늘린다."""
     if not codes or not tech_py or not os.path.exists(tech_py):
         if codes:
             errs.append("뉴스: Tech 파이썬 없음")
         return {c: None for c in codes}, {c: False for c in codes}
     start = now().replace(microsecond=0).isoformat()
     try:
-        pr = subprocess.run([tech_py, "-m", "chart_screener", "news", "--codes", ",".join(codes), "--days", str(max(5, int(days))), "--pages", "3",
-                             "--budget", "240", "--per-sec", "1"], cwd=TECH_DIR, stdin=subprocess.DEVNULL, capture_output=True,
-                            timeout=330, env=dict(os.environ, PYTHONIOENCODING="utf-8"), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        pr = subprocess.run([tech_py, "-m", "chart_screener", "news", "--codes", ",".join(codes), "--days", str(max(5, int(days))), "--pages", str(int(pages)),
+                             "--budget", str(int(budget)), "--per-sec", "1"], cwd=TECH_DIR, stdin=subprocess.DEVNULL, capture_output=True,
+                            timeout=int(budget) + 90, env=dict(os.environ, PYTHONIOENCODING="utf-8"), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         if pr.returncode != 0:
             txt = (pr.stdout or b"").decode("utf-8", "replace") + "\n" + (pr.stderr or b"").decode("utf-8", "replace")
             tail = [x for x in txt.splitlines() if x.strip()][-1:]
             errs.append("뉴스: Tech news 코드 %s%s" % (pr.returncode, (" — " + _clean(tail[0])) if tail else ""))
     except subprocess.TimeoutExpired:
-        errs.append("뉴스: Tech news 시간 초과(330초)")
+        errs.append("뉴스: Tech news 시간 초과(%d초)" % (int(budget) + 90))
     except Exception as e:
         errs.append("뉴스: %s" % type(e).__name__)
     out, got = {}, {}
@@ -596,7 +597,8 @@ def news_rows(rows, date, prev, name, longer=(), pref=False):
 NEWS_KEEP = 12                # 기록에 남기는 제목 수(근거로 고른 제목은 늘 남긴다)
 
 
-def stage_build(date, out=OUT, tech_py=None, no_news=False, no_dart=False):
+def stage_build(date, out=OUT, tech_py=None, no_news=False, no_dart=False, news_pages=3, news_budget=240):
+    """raw → 그날 기록(공시 · 뉴스 · 근거). news_pages · news_budget = 한투 뉴스 쪽 수 · 초 한도(지난날 복원 · 다시 받기는 늘린다)."""
     raw = read_json(raw_path(date, out))
     if not raw:
         raise SystemExit("raw 없음 — %s" % date)
@@ -629,8 +631,9 @@ def stage_build(date, out=OUT, tech_py=None, no_news=False, no_dart=False):
             if got is not None:
                 dart[c], dart_got[c] = got, True
             time.sleep(0.15)
-    gap = (dt.datetime.strptime(date, "%Y%m%d") - dt.datetime.strptime(prev, "%Y%m%d")).days if prev < date else 1
-    news, news_got = ({}, {}) if no_news else tech_news(hits, tech_py, errs, days=gap + 3)     # 긴 연휴 뒤에도 전날 15:30 까지 닿게
+    back = (now().date() - dt.datetime.strptime(min(prev, date), "%Y%m%d").date()).days       # Tech --days 는 오늘부터 센다 — 지난날 기록이면 그만큼 더
+    news, news_got = ({}, {}) if no_news else tech_news(hits, tech_py, errs, days=max(1, back) + 3,      # 긴 연휴 뒤에도 전날 15:30 까지 닿게
+                                                        pages=news_pages, budget=news_budget)
     nvn, nv_got = ({}, {}) if no_news else naver_news(hits, prev, errs)                       # 원문 주소 · 한투에 없는 기사
     names = raw.get("names") or [str(v.get("name") or "") for v in (raw.get("info") or {}).values()]
     old = read_json(rec_path(date, out)) or {}
@@ -682,6 +685,8 @@ def stage_build(date, out=OUT, tech_py=None, no_news=False, no_dart=False):
                                     "excluded": len(excluded)},
            "headline": G.headline(date, items, excluded), "excluded": excluded,
            "items": items, "errors": errs}
+    if raw.get("restored"):
+        rec["restored"] = raw["restored"]                     # 그날 밤 기록을 놓쳐 나중에 일별 시세로 다시 만든 날
     write_json(rec_path(date, out), rec)
     log("build %s — %d곳 · 공시 %d건 · 뉴스 %d건 · 오류 %d" % (date, len(items), sum(len(i["dart"]) for i in items),
                                                        sum(i["news_n"] for i in items), len(errs)))
@@ -774,7 +779,7 @@ def stage_index(out=OUT, after_errs=None):
         its = r.get("items") or []
         days.append({"date": r["date"], "n": len(its), "keep": sum(1 for i in its if i.get("group") == "지킴"),
                      "excluded": len(r.get("excluded") or []), "headline": r.get("headline"), "made": r.get("made"),
-                     "market": r.get("market"), "errors": len(r.get("errors") or [])})
+                     "market": r.get("market"), "errors": len(r.get("errors") or []), "restored": bool(r.get("restored"))})
         for it in its:
             row = {k: it.get(k) for k in ITEM_KEYS}
             row.update(date=r["date"], why=it.get("why"), after=it.get("after"),
@@ -789,11 +794,263 @@ def stage_index(out=OUT, after_errs=None):
     return idx
 
 
+# ---------------------------------------------------------------- 복원 — 놓친 날을 일별 시세로 다시 만든다(2026-12-10)
+# 사용자: "여기 급등일지는 내가 개입안하면 매번 업데이트가 안되는데 자동 업데이트가 되도록 도와줘봐" — PC 가 꺼져 있었거나(전원 끄기)
+# 자던 날은 20:20 기록이 빠졌다. 거래대금 순위(ka10032)는 오늘 단면만 주지만 일별주가(ka10086, 통합 _AL)는 지난날도 준다(한 번에
+# 20거래일). 전 종목(회사 주식 약 2,700)을 한 번씩 훑어 그날 장중 +20% · 거래대금 300억↑ 종목을 다시 고르고, 그날 밤 raw 와 같은 꼴로
+# 써서 build(공시 · 뉴스) · after · index 를 그대로 쓴다. 시세 · 거래대금 · 수급은 그날 확정값(20:10 뒤 값과 같다).
+# 그날 값이 아닌 것(기록의 restored 칸과 화면에 적는다): 부실 상태(복원한 날 키움 목록 — G.restore_info) · 테마 구성(지금 구성, 등락률은
+# 그날 일별 시세로 다시 셈) · 시총 · PER · PBR(지금 값 × 그날 종가 ÷ 지금 가격) · 그 뒤 상장폐지된 종목(지금 목록에 없어 빠진다).
+READY = (20, 10)              # 서버 SURGE_READY — 그날 이 시각 뒤 시세로 만든 기록이 확정
+RESTORE_BACK = 40             # 오늘에서 이만큼(달력 일) 안쪽만 복원 — 서버 SURGE_BACK 과 같게(그 뒤 수익률 AFTER_DAYS 안 · 상태 · 테마가 덜 바뀐 때)
+RESTORE_TODAY = (23, 30)      # 이 시각 뒤면 오늘도 복원(서버 SURGE_LAST — 그 전까지는 그날 자동 기록이 맡는다)
+SCAN_DELAY = 0.1              # 훑기 호출 사이(초) — 2,700종목 × 쪽 수(호출 한도 1700 대는 KW 가 쉬었다 다시)
+SCAN_FAIL = 0.01              # 훑기 실패가 이 몫(또는 5종목)을 넘으면 그날들을 굳히지 않는다(다음에 다시)
+SCAN_MIN = 1000               # 회사 목록 · 그날 거래한 종목이 이보다 적으면 응답이 잘못된 것(코스피 + 코스닥 회사는 2,500곳 넘는다)
+DAY_KEYS = ("date", "open_pric", "high_pric", "low_pric", "close_pric", "flu_rt", "pred_rt", "amt_mn", "ind", "orgn", "frgn", "prm",
+            "crd_remn_rt", "for_rt")
+LIMIT = 29.5                  # 상한 · 하한으로 셀 등락률(%) — 가격제한 ±30% 를 호가 단위로 내린 값은 늘 이보다 크다(업종 지수 칸 대신 훑은 종목으로 센다)
+NEWS_BACK_PAGES = 40          # 지난날 뉴스 — 종목마다 쪽 수 한도(한 쪽 40행)
+
+
+def rec_final(date, out=OUT):
+    """그날 확정 기록이 있나 — 그날 READY 뒤 시세(raw_at)로 만든 것(그날 밤 자동 기록이든 나중 복원이든). 서버 _surge_final 과 같은 규칙."""
+    at = str((read_json(rec_path(date, out)) or {}).get("raw_at") or "")
+    return bool(re.match(r"\d{4}-\d\d-\d\dT\d\d:\d\d", at)) and at[:16] >= "%s-%s-%sT%02d:%02d" % (date[:4], date[4:6], date[6:8], *READY)
+
+
+def first_day(out=OUT):
+    """일지 첫날(가장 이른 기록) — 없으면 None(아직 시작 전 — 복원할 것 없음)."""
+    fs = sorted(f for f in glob.glob(os.path.join(out, "2*", "*.json")) if re.fullmatch(r"\d{8}\.json", os.path.basename(f)))
+    return os.path.basename(fs[0])[:8] if fs else None
+
+
+def restore_span(at=None, out=OUT):
+    """복원 범위 (lo, hi) — 일지 첫날 · RESTORE_BACK 일 전 가운데 늦은 날부터 어제까지(RESTORE_TODAY 뒤면 오늘까지). 없으면 None."""
+    at = at or now()
+    first = first_day(out)
+    if not first:
+        return None
+    today = at.strftime("%Y%m%d")
+    lo = max(first, (at - dt.timedelta(days=RESTORE_BACK)).strftime("%Y%m%d"))
+    hi = today if (at.hour, at.minute) >= RESTORE_TODAY else _shift(today, -1)
+    return (lo, hi) if lo <= hi else None
+
+
+def news_retry_days(lo, hi, out=OUT):
+    """뉴스를 못 받은 기록(오류 칸 '뉴스:' — Tech 시간 초과 · 일부 종목 못 받음) 가운데 아직 다시 받지 않은 날(news_retry 없음)."""
+    days = []
+    for f in sorted(glob.glob(os.path.join(out, "2*", "*.json"))):
+        d = os.path.basename(f)[:8]
+        if re.fullmatch(r"\d{8}", d) and lo <= d <= hi:
+            r = read_json(f) or {}
+            if not r.get("news_retry") and any(str(e).startswith("뉴스:") for e in r.get("errors") or []):
+                days.append(d)
+    return days
+
+
+def trading_days(kw, upto):
+    """거래일(최신 먼저) — 삼성전자 통합 일별주가의 날짜, upto 부터 3쪽(약 60거래일)."""
+    rows = kw.pages("ka10086", "/api/dostk/mrkcond", {"stk_cd": "005930_AL", "qry_dt": upto, "indc_tp": "1"}, "daly_stkpc", max_pages=3)
+    return sorted({str(r.get("date")) for r in rows if re.fullmatch(r"\d{8}", str(r.get("date") or ""))}, reverse=True)
+
+
+def _scan(kw, top, low, npg):
+    """전 종목 일별주가 훑기 — (master, 회사 코드, {code: [행 low~top, 최신 먼저]}, 실패 목록)."""
+    master = {}
+    for mk in ("0", "10"):
+        for x in kw.pages("ka10099", "/api/dostk/stkinfo", {"mrkt_tp": mk}, "list", max_pages=20):
+            if x.get("code"):
+                master[str(x["code"])] = {k: x.get(k) for k in INFO_KEYS}
+    codes = sorted(c for c, v in master.items() if G.is_company(v))
+    if len(codes) < SCAN_MIN:
+        raise SystemExit("키움 종목 목록(ka10099)이 모자라다(회사 %d곳) — 다음에 다시" % len(codes))
+    rows, fails, run, t0 = {}, [], 0, time.time()
+    keep, kw.delay = kw.delay, min(kw.delay, SCAN_DELAY)
+    try:
+        for i, c in enumerate(codes):
+            try:
+                got = kw.pages("ka10086", "/api/dostk/mrkcond", {"stk_cd": c + "_AL", "qry_dt": top, "indc_tp": "1"}, "daly_stkpc", max_pages=npg)
+                rows[c] = [{k: r.get(k) for k in DAY_KEYS} for r in got if low <= str(r.get("date") or "") <= top]
+                run = 0
+            except Exception as e:                           # 상장폐지 직전 · 일시 오류 — 그 종목만(연달아 5번이면 인증 · 점검으로 보고 멈춘다)
+                fails.append("%s %s" % (c, _clean("%s %s" % (type(e).__name__, e))[:80]))
+                run += 1
+                if run >= 5:
+                    raise SystemExit("키움 일별주가가 연달아 실패 — " + fails[-1])
+            if (i + 1) % 500 == 0:
+                log("restore 훑기 %d/%d · 키움 %d번 · %.0f초" % (i + 1, len(codes), kw.calls, time.time() - t0))
+    finally:
+        kw.delay = keep
+    if len(fails) > max(5, SCAN_FAIL * len(codes)):
+        raise SystemExit("일별주가 %d종목 실패(%d곳 중) — 다음에 다시: %s" % (len(fails), len(codes), "; ".join(fails[:3])))
+    return master, codes, rows, fails
+
+
+def _restore_raw(kw, date, prev, master, codes, rows, fails, memo, at, out=OUT):
+    """훑은 일별주가로 그날 raw 를 만든다(stage_raw 와 같은 꼴 + restored)."""
+    errs, run = [], [0]
+
+    def safe(what, fn):
+        try:
+            v = fn()
+            run[0] = 0
+            return v
+        except Exception as e:
+            errs.append("%s: %s" % (what, _clean(str(e))[:120]))
+            run[0] += 1
+            if run[0] >= 5:
+                raise SystemExit("키움 조회가 연달아 실패 — " + errs[-1])
+            return None
+
+    info_of = lambda c: G.restore_info(master.get(c))                                         # noqa: E731
+    day = {}
+    for c in codes:
+        d = G.day_row(rows.get(c), date)
+        if d:
+            day[c] = d
+    if len(day) < SCAN_MIN:
+        raise SystemExit("%s 일별주가가 %d종목뿐 — 거래일이 아니거나 응답이 잘못됐다" % (date, len(day)))
+    cands = sorted(({"code": c, "name": master[c].get("name"), "tv": d["tv"], "flu_rt": d["chg"], "stock": True}
+                    for c, d in day.items() if (d.get("tv") or 0) >= G.TV_MIN), key=lambda x: -x["tv"])
+    daily, hits, excluded = {}, [], []
+    for x in cands:
+        c, d = x["code"], day[x["code"]]
+        daily[c] = [r for r in rows[c] if str(r.get("date")) <= date][:3]
+        ok, bad = G.picked(d, dict(info_of(c), code=c))
+        if ok:
+            hits.append(c)
+        elif bad:
+            excluded.append({"code": c, "name": x["name"], "why": bad, "hi_chg": d["hi_chg"], "chg": d["chg"], "tv": d["tv"]})
+    chg = lambda c: (day.get(c) or {}).get("chg")                                              # noqa: E731
+    themes, members, basic = {}, {}, {}
+    for c in hits:
+        if c not in memo["themes"]:
+            memo["themes"][c] = safe("테마 " + c, lambda: kw.pages("ka90001", "/api/dostk/thme", {"qry_tp": "2", "stk_cd": c, "date_tp": "1",
+                                                                                              "flu_pl_amt_tp": "3", "stex_tp": "3"}, "thema_grp", max_pages=2)) or []
+        th, mem_of = [], {}
+        for t in memo["themes"][c]:
+            cd = t.get("thema_grp_cd")
+            if not cd:
+                continue
+            if cd not in memo["members"]:
+                memo["members"][cd] = safe("테마 종목 " + cd, lambda: kw.pages("ka90002", "/api/dostk/thme", {"date_tp": "1", "thema_grp_cd": cd,
+                                                                                                         "stex_tp": "3"}, "thema_comp_stk", max_pages=3)) or []
+            ms = [{"stk_cd": m.get("stk_cd"), "stk_nm": m.get("stk_nm"), "flu_rt": chg(str(m.get("stk_cd") or "").split("_")[0])}
+                  for m in memo["members"][cd]]
+            v = [m["flu_rt"] for m in ms if m["flu_rt"] is not None]
+            mem_of[cd] = ms
+            th.append({"thema_grp_cd": cd, "thema_nm": t.get("thema_nm"), "stk_num": len(ms), "flu_rt": round(sum(v) / len(v), 2) if v else None,
+                       "rising_stk_num": sum(1 for x in v if x > 0), "fall_stk_num": sum(1 for x in v if x < 0)})
+        themes[c] = th
+        for t in top_themes(th):
+            members[t["thema_grp_cd"]] = mem_of[t["thema_grp_cd"]]
+        if c not in memo["basic"]:
+            memo["basic"][c] = safe("기본정보 " + c, lambda: kw.page("ka10001", "/api/dostk/stkinfo", {"stk_cd": c}).body) or {}
+        b, close = memo["basic"][c], day[c].get("close")
+        cur = G.price(b.get("cur_prc"))
+        k = close / cur if cur and close else None
+        sc = lambda key: (round(G.num(b.get(key)) * k, 2) if k is not None and G.num(b.get(key)) is not None else None)   # noqa: E731
+        bars = safe("일봉 " + c, lambda: _bars(kw, c, date)) or []
+        win = sorted((x for x in bars if x[0] <= date), reverse=True)[:250]
+        hs, ls = [x[2] for x in win if x[2]], [x[3] for x in win if x[3]]
+        basic[c] = dict({key: b.get(key) for key in BASIC_KEYS}, mac=sc("mac"), per=sc("per"), pbr=sc("pbr"),
+                        **{"250hgst": max(hs) if hs else None, "250lwst": min(ls) if ls else None})
+    market = {}
+    for nm, cd in (("코스피", "001"), ("코스닥", "101")):
+        if cd not in memo["index"]:
+            got = safe("업종 일봉 " + cd, lambda: kw.pages("ka20006", "/api/dostk/chart", {"inds_cd": cd, "base_dt": memo["top"]},
+                                                      "inds_dt_pole_qry", max_pages=1))
+            memo["index"][cd] = {str(r.get("dt")): G.price(r.get("cur_prc")) for r in got or [] if r.get("dt")}
+        ix = memo["index"][cd]
+        v = [x["chg"] for c, x in day.items() if G.market_of(master.get(c)) == nm and x.get("chg") is not None]
+        market[nm] = {"cur_prc": ix.get(date), "flu_rt": round((ix[date] / ix[prev] - 1) * 100, 2) if ix.get(date) and ix.get(prev) else None,
+                      "rising": sum(1 for x in v if x > 0), "fall": sum(1 for x in v if x < 0), "stdns": sum(1 for x in v if x == 0),
+                      "upl": sum(1 for x in v if x >= LIMIT), "lst": sum(1 for x in v if x <= -LIMIT)}
+    if fails:
+        errs.insert(0, "복원 훑기 — 일별주가 %d종목 실패(%d곳 중): 그 종목은 빠졌을 수 있다(%s)" % (len(fails), len(codes), ", ".join(f.split()[0] for f in fails[:5])))
+    stamp = at.isoformat(timespec="seconds")
+    raw = {"v": G.VERSION, "date": date, "prev_date": prev, "at": stamp, "calls": kw.calls, "n_master": len(master),
+           "cands": cands, "daily": daily, "hits": hits, "excluded": excluded,
+           "info": {c: info_of(c) for c in daily}, "names": memo["names"],
+           "themes": themes, "members": members, "basic": basic, "market": market, "errors": errs,
+           "restored": {"at": stamp, "scanned": len(codes), "failed": len(fails), "traded": len(day)}}
+    write_json(raw_path(date, out), raw)
+    log("restore raw %s — 거래대금 300억↑ %d곳 · 선정 %d · 부실 제외 %d · 훑은 %d종목(그날 거래 %d)" %
+        (date, len(cands), len(hits), len(excluded), len(codes), len(day)))
+    return raw
+
+
+def stage_restore(kw, out=OUT, dates=None, tech_py=None, no_news=False, no_dart=False, at=None):
+    """빠진 날(확정 기록 없는 거래일)을 일별 시세로 다시 만들고, 뉴스를 못 받은 날은 뉴스만 다시 받는다. dates = 그날들만(수동).
+    평일인데 거래일이 아닌 날은 closed/ 에 적는다(서버가 다시 묻지 않게). 만든 날 목록 — 하루라도 실패하면 끝에 SystemExit(나머지는 남긴다)."""
+    at = at or now()
+    today = at.strftime("%Y%m%d")
+    span = (min(dates), max(dates)) if dates else restore_span(at, out)
+    if not span:
+        log("restore — 일지가 아직 없다(첫 기록 전)")
+        return []
+    lo, hi = span
+    cal = trading_days(kw, min(hi, today))
+    if not cal:
+        raise SystemExit("거래일 목록(삼성전자 일별주가)이 비었다 — 다음에 다시")
+    d = dt.datetime.strptime(lo, "%Y%m%d")
+    while d.strftime("%Y%m%d") <= hi:                        # 평일 휴장 — 목록이 그날 앞까지 닿을 때만 적는다
+        s = d.strftime("%Y%m%d")
+        if d.weekday() < 5 and s not in cal and cal[-1] < s and not os.path.exists(closed_path(s, out)):
+            write_json(closed_path(s, out), {"date": s, "at": at.isoformat(timespec="seconds"), "by": "restore", "last": next((c for c in cal if c < s), None)})
+            log("restore — %s 휴장으로 적음" % s)
+        d += dt.timedelta(days=1)
+    todo = sorted(x for x in cal if lo <= x <= hi and (x in dates if dates else not rec_final(x, out)))
+    retry = [] if dates else [x for x in news_retry_days(lo, hi, out) if x not in todo and os.path.exists(raw_path(x, out))]
+    if dates and not todo:
+        log("restore — %s 는 거래일이 아니다" % ", ".join(dates))
+    if not todo and not retry:
+        log("restore — 빠진 날 없음(%s~%s)" % (lo, hi))
+        return []
+    log("restore — 빠진 날 %s%s" % (", ".join(todo) or "없음", (" · 뉴스 다시 받을 날 " + ", ".join(retry)) if retry else ""))
+    fails, made = [], []
+    if todo:
+        top, prevs = max(todo), {x: next((c for c in cal if c < x), None) for x in todo}
+        low = prevs[min(todo)] or min(todo)
+        npg = max(1, -(-sum(1 for c in cal if low <= c <= top) // 20))     # 한 쪽 20거래일 — 그날들과 맨 앞날의 전날까지
+        master, codes, rows, sfails = _scan(kw, top, low, npg)
+        memo = {"themes": {}, "members": {}, "basic": {}, "index": {}, "top": top,
+                "names": sorted({str(v.get("name") or "") for v in master.values() if v.get("name")})}
+        for x in sorted(todo, reverse=True):
+            try:
+                _restore_raw(kw, x, prevs[x] or x, master, codes, rows, sfails, memo, now(), out)
+                made.append(x)
+            except SystemExit as e:
+                fails.append("%s: %s" % (x, e))
+            except Exception as e:
+                fails.append("%s: %s" % (x, _clean("%s %s" % (type(e).__name__, e))))
+    built = []
+    for x in made + retry:
+        try:
+            old = read_json(rec_path(x, out)) or {}
+            n_hits = len((read_json(raw_path(x, out)) or {}).get("hits") or [])
+            rec = stage_build(x, out, tech_py, no_news, no_dart, news_pages=NEWS_BACK_PAGES, news_budget=min(600, 60 + 20 * n_hits))
+            if x in retry:
+                rec["news_retry"] = int(old.get("news_retry") or 0) + 1          # 한 번만 다시 — 또 못 받아도 그대로 둔다
+                write_json(rec_path(x, out), rec)
+            built.append(x)
+        except SystemExit as e:
+            fails.append("%s build: %s" % (x, e))
+        except Exception as e:
+            fails.append("%s build: %s" % (x, _clean("%s %s" % (type(e).__name__, e))))
+    log("restore — 다시 만든 날 %s%s · 키움 %d번" % (", ".join(built) or "없음", (" · 실패 " + "; ".join(fails)[:300]) if fails else "", kw.calls))
+    if fails:
+        raise SystemExit("복원 %d일 실패 — %s" % (len(fails), "; ".join(fails)[:300]))
+    return built
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="급등 일지 수집(조회 전용)")
     ap.add_argument("tag", nargs="*", help="서버가 붙이는 이름표(무시)")
     ap.add_argument("--date", default="")
-    ap.add_argument("--stage", default="all", choices=("all", "raw", "build", "after", "index"))
+    ap.add_argument("--stage", default="all", choices=("all", "raw", "build", "after", "index", "restore"),
+                    help="restore = 빠진 날(확정 기록 없는 거래일)을 일별 시세로 다시 만들고 뉴스 못 받은 날은 뉴스만 다시(--date 면 그날만) → after → index")
     ap.add_argument("--out", default=OUT)
     ap.add_argument("--tech-py", default="")
     ap.add_argument("--no-news", action="store_true")
@@ -818,8 +1075,10 @@ def main(argv=None):
         return None
 
     kw = None
-    if a.stage in ("all", "raw", "after") and not (a.source == "naver" and a.stage != "after"):
+    if a.stage in ("all", "raw", "after", "restore") and not (a.source == "naver" and a.stage not in ("after", "restore")):
         kw = step("키움 연결", KW)
+    if a.stage == "restore" and kw is not None:
+        step("restore", lambda: stage_restore(kw, a.out, [a.date] if a.date else None, a.tech_py or None, a.no_news, a.no_dart))
     if a.stage in ("all", "raw"):
         n0 = len(fails)
         if a.source in ("kiwoom", "auto") and kw is not None:
@@ -834,10 +1093,10 @@ def main(argv=None):
             state["raw"] = res
     if a.stage == "build" or (a.stage == "all" and state["raw"] is not None):
         step("build", lambda: stage_build(date, a.out, a.tech_py or None, a.no_news, a.no_dart))
-    if a.stage == "after" or (a.stage == "all" and a.source != "naver"):     # 그 뒤 수익률은 키움 일봉 — 네이버 길(키움 없이)에선 건너뛴다
+    if a.stage in ("after", "restore") or (a.stage == "all" and a.source != "naver"):     # 그 뒤 수익률은 키움 일봉 — 네이버 길(키움 없이)에선 건너뛴다
         res = step("after", lambda: stage_after(kw, today, a.out, a.no_dart))
         state["after_errs"] = res[1] if res else None
-    if a.stage in ("all", "build", "after", "index"):
+    if a.stage in ("all", "build", "after", "index", "restore"):
         step("index", lambda: stage_index(a.out, state["after_errs"]))
     log("끝 %.0f초%s" % (time.time() - t0, (" · 실패 %d" % len(fails)) if fails else ""))
     return 1 if fails else 0
