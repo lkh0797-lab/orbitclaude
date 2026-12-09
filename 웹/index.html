@@ -1201,7 +1201,7 @@ button.vbCo small{font:500 var(--fs-1) var(--mono);color:var(--faint)}button.vbC
 .fdLvlTxt span.p b{color:#a9e2c0}.fdLvlTxt span.z b{color:#c3cad3}.fdLvlTxt span.n b{color:#f3b0a4}
 .fdLvlTxt small{font-size:var(--fs-2);color:var(--p-faint)}
 .fdLvlTbl{border:1px solid rgba(255,255,255,.09);border-radius:14px;overflow:hidden;background:rgba(255,255,255,.015);container-type:inline-size}
-.fdLvlRow{position:relative;display:grid;grid-template-columns:212px minmax(170px,.85fr) minmax(0,2.2fr) 108px;grid-template-areas:"lvl fac why bs";gap:0 18px;align-items:center;
+.fdLvlRow{position:relative;display:grid;grid-template-columns:212px minmax(170px,.85fr) minmax(0,2.2fr) 128px;grid-template-areas:"lvl fac why bs";gap:0 18px;align-items:center;
   padding:12px 16px 12px 14px;border-top:1px solid rgba(255,255,255,.06)}
 .fdLvlRow>.lvl{grid-area:lvl}.fdLvlRow>.fac{grid-area:fac}.fdLvlRow>.why{grid-area:why}.fdLvlRow>.bs{grid-area:bs}
 .fdLvlRow.th>div:nth-child(2){grid-area:fac}.fdLvlRow.th>div:nth-child(3){grid-area:why}.fdLvlRow.th>div:nth-child(4){grid-area:bs;text-align:right}
@@ -1274,6 +1274,66 @@ button.vbCo small{font:500 var(--fs-1) var(--mono);color:var(--faint)}button.vbC
 .fdSector{margin-top:12px;padding:10px 12px;border-left:2px solid rgba(214,180,106,.5);background:rgba(241,217,160,.05);border-radius:0 8px 8px 0}
 .fdSector b{display:block;font:600 var(--fs-3) var(--f-body);color:var(--p-gold);margin-bottom:4px}
 .fdSector p{margin:0;font-size:var(--fs-3);line-height:1.55;color:var(--p-ink)}
+/* 2026-11-19 — 따라간 숫자 세기 말 · 그림, 리포트 낡음, 금액 영향 칩, 최근 소식(주가 수익은 뷰어 관례대로 오름 빨강 · 내림 파랑) */
+.fdCorr li{grid-template-columns:minmax(0,1.3fr) minmax(56px,1fr) 42px 58px}
+.fdCorr em.w{font:500 var(--fs-2) var(--f-body);font-style:normal;text-align:right}
+.fdCorr em.w.hi{color:#f1d9a0}.fdCorr em.w.mid{color:var(--p-ink)}.fdCorr em.w.lo{color:var(--p-faint)}
+.fdFol{margin-top:10px}
+.fdFol small{display:block;font-size:var(--fs-1);color:var(--p-faint);margin-top:2px}
+.fdFolP{fill:none;stroke:#d6b46a;stroke-width:2.2;stroke-linejoin:round}.fdFolX{fill:none;stroke:#8fb8f0;stroke-width:2;stroke-dasharray:5 3;stroke-linejoin:round}
+.fdFolPK{fill:#d6b46a}.fdFolXK{fill:#8fb8f0}.fdFolGap{fill:rgba(255,255,255,.05)}
+.fdFolT{font:500 10.5px var(--f-body);fill:var(--p-dim)}
+.fdFresh{margin:8px 0;padding:8px 10px;border-radius:0 8px 8px 0;background:rgba(255,255,255,.035);border-left:2px solid rgba(255,255,255,.22)}
+.fdFresh.old{border-left-color:var(--warn);background:rgba(217,171,99,.07)}
+.fdFresh b{display:block;font:600 var(--fs-3) var(--f-body);color:var(--p-hi)}
+.fdFresh span{font-size:var(--fs-3);color:var(--p-ink)}
+.fdFresh small{display:block;font-size:var(--fs-2);color:var(--p-dim);margin-top:3px;line-height:1.45}
+.fdRep small.fdUp{display:block;margin:0 0 8px;font-size:var(--fs-2);color:var(--p-dim);line-height:1.45}
+.fdChipH{font:600 var(--fs-2) var(--f-body);color:var(--p-faint);margin-right:2px;align-self:center}
+.fdChip.tp.up{color:#ff8b7b;border-color:rgba(255,139,123,.45)}.fdChip.tp.down{color:#86a9ff;border-color:rgba(134,169,255,.45)}
+.fdChip.imp{color:#f3b0a4;border-color:rgba(224,131,122,.45);max-width:100%;text-align:right;line-height:1.3}
+.fdRepRow small.fdRepM{color:var(--p-gold)}
+.fdLink{color:var(--p-ink);text-decoration:none;border-bottom:1px solid rgba(255,255,255,.18)}
+.fdLink:hover{color:var(--p-hi);border-bottom-color:var(--p-gold)}
+.fdGoNews,.fdMore{margin-top:12px;background:transparent;border:1px solid rgba(255,255,255,.18);color:var(--p-dim);border-radius:8px;padding:6px 12px;font:500 var(--fs-3) var(--f-body);cursor:pointer}
+.fdGoNews:hover,.fdMore:hover{color:var(--p-hi);border-color:var(--p-gold)}
+.fdGoNews:focus-visible,.fdMore:focus-visible,.fdTog:focus-visible,.fdLink:focus-visible{outline:2px solid var(--p-gold2);outline-offset:2px}
+.fdNewsHd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin:6px 0 10px}
+.fdNewsSt b{display:block;font:600 var(--fs-4) var(--f-body);color:var(--p-hi)}
+.fdNewsSt span{font-size:var(--fs-3);color:var(--p-dim)}
+.fdNewsSt small{display:block;font-size:var(--fs-2);color:var(--p-faint)}.fdNewsSt small.warn{color:var(--warn)}
+.fdNewsPx{display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;font-size:var(--fs-3);color:var(--p-ink);margin-bottom:12px}
+.fdMv{display:inline-flex;gap:8px;align-items:baseline;font:600 var(--fs-3) var(--f-num);white-space:nowrap}
+.fdMv i{font-style:normal;font-weight:500;font-size:var(--fs-2);color:var(--p-dim)}
+.fdMv .up{color:#ff8b7b}.fdMv .dn{color:#86a9ff}
+.fdBigGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px;margin-top:6px}
+.fdBigCard{border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:10px 12px;background:rgba(255,255,255,.02)}
+.fdBigCard.up{border-top:3px solid #ff8b7b}.fdBigCard.dn{border-top:3px solid #86a9ff}
+.fdBigCard .h{display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;margin-bottom:6px}
+.fdBigCard .h b{font:700 var(--fs-5) var(--f-disp);color:var(--p-hi)}.fdBigCard .h small{color:var(--p-faint);font-size:var(--fs-2)}
+.fdNI{display:grid;grid-template-columns:40px 70px minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:5px 0;border-top:1px solid rgba(255,255,255,.05);font-size:var(--fs-3)}
+.fdBigCard .fdNI{grid-template-columns:54px 70px minmax(0,1fr)}
+.fdNI .tm{font:500 var(--fs-2) var(--f-num);color:var(--p-faint)}.fdNI .tm small{display:block;font-size:var(--fs-1);white-space:nowrap}
+.fdNI .kc{font:600 var(--fs-1) var(--f-body);padding:1px 6px;border-radius:999px;border:1px solid rgba(255,255,255,.16);color:var(--p-dim);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fdNI .kc.disc{color:#f1d9a0;border-color:rgba(241,217,160,.45)}.fdNI .kc.rep{color:#9fc7ea;border-color:rgba(143,184,240,.45)}
+.fdNI.lv-co .kc.news{color:var(--p-hi);border-color:rgba(255,255,255,.35)}
+.fdNI.lv-sec .kc{border-style:dashed}
+.fdNI.lv-x,.fdNI.noise{opacity:.62}
+.fdNI .tx{min-width:0;word-break:keep-all}
+.fdNI .tx small{display:block;color:var(--p-faint);font-size:var(--fs-2);margin-top:1px}
+.fdNI .tx small.bd{color:var(--p-dim);line-height:1.45}
+.fdNI .rx{display:flex;gap:6px;align-items:baseline;white-space:nowrap;font-size:var(--fs-2);color:var(--p-faint)}.fdNI .rx i{font-style:normal}
+.fdTl{margin-top:16px}
+.fdTlF{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.fdTog{background:transparent;border:1px solid rgba(255,255,255,.16);border-radius:999px;color:var(--p-faint);padding:3px 10px;font:500 var(--fs-2) var(--f-body);cursor:pointer}
+.fdTog.on{color:var(--p-hi);border-color:var(--p-gold);background:rgba(241,217,160,.07)}
+.fdTlDay{margin-top:12px}
+.fdTlDay .dh{display:flex;gap:10px;align-items:baseline;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.12)}
+.fdTlDay .dh b{font:700 var(--fs-4) var(--f-disp);color:var(--p-hi)}.fdTlDay .dh small{color:var(--p-faint);font-size:var(--fs-2)}
+@media (max-width:760px){
+  .fdNI{grid-template-columns:36px 62px minmax(0,1fr)}.fdNI .rx{grid-column:3;flex-wrap:wrap;row-gap:2px;white-space:normal}.fdNI .rx .fdMv{flex-wrap:wrap;row-gap:0;white-space:normal}
+  .fdBigGrid{grid-template-columns:minmax(0,1fr)}.fdNewsHd{flex-direction:column}
+}
 /* ---------- 공포 국면 (EXHIBIT 10) — 공포 세기는 금빛 밝기(어두운 회색 → 밝은 금), 수익은 뷰어 관례대로 오름 빨강 · 내림 파랑 ---------- */
 .frplate{container-type:inline-size;--fr-up:#ff8b7b;--fr-dn:#86a9ff;--fr-z0:#2b3542;--fr-z1:#46505c;--fr-z2:#86683a;--fr-z3:#c08a3a;--fr-z4:#f0b54a}
 .frplate button:focus-visible,.frplate a:focus-visible,.frplate summary:focus-visible{outline:2px solid var(--p-gold2);outline-offset:2px}
@@ -1556,6 +1616,100 @@ button.frFr{cursor:pointer}button.frFr:hover{background:rgba(255,255,255,.035)}
 .sgLog{margin:6px 0 0;font:500 var(--fs-1) var(--f-num);white-space:pre-wrap;color:var(--p-dim)}
 @container (max-width:980px){.sgBoard{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container (max-width:700px){.sgBoard{grid-template-columns:minmax(0,1fr)}.sgBlk.wide{grid-column:auto}.sgTbl td.why{min-width:200px}}
+/* ---------- 실적발표추적 (EXHIBIT 13) — 급등 일지 판(.sgplate)의 표 · 칩 · 근거판을 그대로 쓰고 판정 칩 · 상세 그림만 더한다.
+   판정 색은 뷰어 관례(오름 빨강 · 내림 파랑): 서프라이즈 빨강 · 보통 회색 · 미스 옅은 파랑 · 쇼크 파랑. 예상치 없는 줄의 전년비는 점선 칩 ---------- */
+.anplate{--an-sp:var(--fr-up);--an-ok:#a3a7ae;--an-ms:#a9bde6;--an-sh:var(--fr-dn)}
+.anBar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 0}
+.anBar>.lab{font-size:var(--fs-2);color:var(--p-faint);min-width:3.4em}
+.anBar .frChip em{font:500 var(--fs-1) var(--f-num);color:var(--p-faint);font-style:normal}
+.anBar .frChip:disabled{opacity:.35;cursor:default}
+.anBar label{display:inline-flex;align-items:center;gap:5px;font-size:var(--fs-3);color:var(--p-dim);cursor:pointer;margin-left:6px}
+.anJ{display:inline-block;padding:1px 9px;border-radius:999px;font:700 var(--fs-2) var(--f-body);border:1px solid currentColor;white-space:nowrap}
+.anJ.sp{color:var(--an-sp)}.anJ.ok{color:var(--an-ok)}.anJ.ms{color:var(--an-ms)}.anJ.sh{color:var(--an-sh);background:rgba(134,169,255,.13)}
+.anJ.na{color:var(--p-faint);border-style:dotted;font-weight:500}
+.anY{display:inline-block;padding:0 7px;border-radius:4px;font:600 var(--fs-1) var(--f-body);border:1px dashed rgba(255,255,255,.28);color:var(--p-dim);white-space:nowrap}
+.anY.up{color:var(--fr-up);border-color:rgba(255,139,123,.5)}.anY.dn{color:var(--fr-dn);border-color:rgba(134,169,255,.5)}
+.anTbl td.nm{text-align:left;font-family:var(--f-body);min-width:150px;white-space:normal}
+.anTbl td.nm b{color:var(--p-hi);font-weight:600}.anTbl td.nm small{color:var(--p-faint);font-size:var(--fs-2)}
+.anTbl td.jd{text-align:left;white-space:nowrap}.anTbl td.jd small{display:block;font:500 var(--fs-1) var(--f-num);color:var(--p-faint);margin-top:2px}
+.anTbl td.two small{display:block;font:500 var(--fs-1) var(--f-num);color:var(--p-faint)}
+.anTbl td.tg{text-align:left;white-space:normal;min-width:90px}
+.anTbl tr.w td.nm b::after{content:' ★';color:var(--p-gold2);font-size:11px}
+.anTbl tr.today td:first-child{box-shadow:inset 2px 0 0 var(--p-gold2)}
+.anFlag{display:inline-block;margin:1px 4px 1px 0;padding:0 7px;border-radius:4px;font:700 var(--fs-1) var(--f-body);white-space:nowrap}
+.anFlag.gf{background:rgba(134,169,255,.16);color:var(--fr-dn)}.anFlag.br{background:rgba(255,139,123,.16);color:var(--fr-up)}
+.anFlag.prov{opacity:.55;font-weight:500}
+.anTbl th{vertical-align:top}.anTbl th.srt{color:var(--p-gold2)}
+.anSortG{display:block;margin-top:3px;white-space:nowrap}.anSortG .anSortB+.anSortB{margin-left:3px}
+.anSortB{padding:2px 6px;border-radius:4px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.03);color:var(--p-dim);font:700 10px/1.3 var(--f-num);cursor:pointer}
+.anSortB:hover{color:var(--p-hi);border-color:rgba(255,255,255,.35)}.anSortB.on{background:var(--p-gold2);border-color:var(--p-gold2);color:#0e1319}
+.anStar{background:none;border:0;padding:0 3px;font-size:15px;line-height:1;color:var(--p-faint);cursor:pointer;vertical-align:-1px}
+.anStar.on{color:var(--p-gold2)}.anStar:disabled{cursor:default;opacity:.35}
+.anWatch{margin-top:16px;padding:10px 14px;border:1px solid rgba(214,180,106,.35);border-radius:12px;background:rgba(214,180,106,.06)}
+.anWatch h4{margin:0 0 6px;font:700 var(--fs-3) var(--f-body);color:var(--p-gold2)}
+.anWatch ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 20px;font-size:var(--fs-3);color:var(--p-ink)}
+.anWatch li b{color:var(--p-hi);font-weight:600}.anWatch li small{color:var(--p-faint)}
+.anSeas{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:14px 0 0}
+.anMore{margin:10px 0 0}
+.anBoard{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 22px;padding:12px 14px 14px;text-align:left;font-family:var(--f-body);white-space:normal;position:sticky;left:0}
+.anSvg{width:100%;height:auto;display:block;overflow:visible}
+.anAx{font:500 10px var(--f-num);fill:var(--p-faint)}.anAxL{font:600 10.5px var(--f-body);fill:var(--p-dim)}
+.anGl{stroke:rgba(255,255,255,.07);stroke-width:1}.anGl.z{stroke:rgba(255,255,255,.28)}
+/* 분기 실적 그림(2026-11-04 개편) — 매출 · 영업이익 · 순이익 칸마다 따로 + 변화 띠. 띠 채움은 validate_palette(짙은 판) 통과 #e36456/#5b8cf2, 글자는 --fr-up/--fr-dn */
+.anBoard>.anQBlk{grid-column:1/-1}
+.anQ{position:relative}
+.anQTop{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 2px}
+.anQTop .lab{font-size:var(--fs-2);color:var(--p-faint);margin-right:2px}
+.anQP{margin-top:10px}
+.anQH{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;margin:0 0 2px}
+.anQH b{font:700 var(--fs-5) var(--f-body);color:var(--p-hi)}
+.anQH .v{font:600 var(--fs-4) var(--f-num);color:var(--p-ink)}
+.anQH .c{font:600 var(--fs-3) var(--f-num);color:var(--p-faint)}
+.anQH .up,.anQTip .up,.anQT td.up{color:var(--fr-up)}.anQH .dn,.anQTip .dn,.anQT td.dn{color:var(--fr-dn)}
+.anQSvg{display:block;width:100%;height:auto;overflow:visible}
+.anQSvg *:not(.anQHit){pointer-events:none}
+.anQ:focus{outline:none}.anQ:focus-visible{outline:2px solid var(--p-gold2);outline-offset:4px;border-radius:6px}
+.anQWarn{margin:6px 0 0;font-size:var(--fs-2);color:var(--p-gold2)}
+.anQNo{margin:2px 0 0;font-size:var(--fs-2);color:var(--p-faint)}
+.anQCol{fill:transparent}.anQCol.f{fill:rgba(214,180,106,.07)}.anQCol.on{fill:rgba(255,255,255,.07)}
+.anQHit{fill:transparent;cursor:crosshair}
+.anQYr{stroke:rgba(255,255,255,.07);stroke-width:1}
+.anQZ{stroke:rgba(255,255,255,.3);stroke-width:1}.anQSz{stroke:rgba(255,255,255,.13);stroke-width:1}
+.anQBar{fill:rgba(163,167,174,.6)}.anQBar.f{fill:rgba(214,180,106,.88)}
+.anQBar.pt{fill:rgba(163,167,174,.1);stroke:rgba(163,167,174,.7);stroke-width:1;stroke-dasharray:2 2}
+.anQMis{stroke:var(--p-gold2);stroke-width:1.6;stroke-dasharray:3 2}
+.anQCons{fill:none;stroke:var(--p-hi);stroke-width:1.2;stroke-dasharray:3 2}
+.anQVal{font:500 11px var(--f-num);fill:var(--p-dim)}.anQVal.na{fill:var(--p-faint)}
+.anQVal.f{font-weight:700;fill:var(--p-gold2);paint-order:stroke;stroke:var(--p-bg);stroke-width:3px;stroke-linejoin:round}
+.anQD.up{fill:#e36456}.anQD.dn{fill:#5b8cf2}
+.anQD.rs.up{fill:rgba(227,100,86,.3);stroke:#e36456;stroke-width:1}.anQD.rs.dn{fill:rgba(91,140,242,.3);stroke:#5b8cf2;stroke-width:1}
+.anQDl{font:600 11px var(--f-num)}.anQDl.w{font-family:var(--f-body);font-weight:700}
+.anQSvg.sm .anQVal,.anQSvg.sm .anQDl{font-size:10px}
+.anQDl.up{fill:var(--fr-up)}.anQDl.dn{fill:var(--fr-dn)}.anQDl.z,.anQDl.na{fill:var(--p-faint)}
+.anQAx{font:500 11px var(--f-num);fill:var(--p-dim)}.anQAx.f{fill:var(--p-gold2);font-weight:700}.anQAx.yr{font-weight:600;fill:var(--p-dim)}
+.anQLeg{margin-top:6px;font-size:var(--fs-2);color:var(--p-dim)}.anQLeg i.d{background:none;border:1.2px dashed var(--p-hi);box-sizing:border-box}
+.anQLeg i.pt{background:rgba(163,167,174,.1);border:1px dashed rgba(163,167,174,.7);box-sizing:border-box}
+.anQLeg .anQKey{display:inline-flex;align-items:center;gap:6px}.anQLeg .anQKey svg{display:block}
+.anQKt{font:500 10.5px var(--f-num);fill:var(--p-dim)}
+.anQLeg .anQNote{flex-basis:100%;color:var(--p-dim)}
+.anQFoot{margin:4px 0 0;font-size:var(--fs-1);color:var(--p-faint)}
+.anQTip{position:absolute;z-index:6;pointer-events:none;min-width:240px;max-width:360px;padding:8px 11px;border-radius:9px;background:rgba(11,15,21,.97);border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 22px rgba(0,0,0,.45);font-size:var(--fs-2);color:var(--p-dim);line-height:1.5}
+.anQTip[hidden]{display:none}
+.anQTip .h{margin-bottom:4px;color:var(--p-faint)}.anQTip .h b{color:var(--p-hi);font:700 var(--fs-3) var(--f-num);margin-right:6px}.anQTip .h em{font-style:normal;color:var(--p-gold2);font-weight:700}
+.anQTip .g{display:grid;grid-template-columns:auto auto 1fr;gap:1px 10px;align-items:baseline}
+.anQTip .g .n{color:var(--p-faint)}.anQTip .g b{font:600 var(--fs-3) var(--f-num);color:var(--p-ink);text-align:right}
+.anQTip .g .c{font:500 var(--fs-1) var(--f-num);color:var(--p-faint)}.anQTip .g .c .cur{font-weight:700}
+.anQTip .ce{margin-top:4px;color:var(--p-faint)}.anQTip .ce.w{color:var(--p-gold2)}
+.anQTv{margin-top:8px}.anQTv summary{cursor:pointer;font-size:var(--fs-2);color:var(--p-dim)}
+.anQTv .frTblWrap{margin-top:4px}.anQT th.l,.anQT td.l{text-align:left}
+.anQT tr.f td{font-weight:700}.anQT tr.f td.l{color:var(--p-gold2)}.anQT td.z,.anQT td.na{color:var(--p-faint)}
+.anPx{fill:none;stroke:var(--p-gold2);stroke-width:1.6}.anMk{fill:none;stroke:rgba(163,167,174,.8);stroke-width:1.2;stroke-dasharray:4 3}
+.anWin{fill:rgba(214,180,106,.16)}.anDay{stroke:var(--p-gold2);stroke-width:1;stroke-dasharray:2 3}
+.anLeg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:var(--fs-1);color:var(--p-faint);margin-top:4px}
+.anLeg i{display:inline-block;width:12px;height:8px;border-radius:2px;margin-right:5px;vertical-align:0}
+.anCh{font-size:var(--fs-2);color:var(--p-dim)}
+@container (max-width:720px){.anBoard{grid-template-columns:minmax(0,1fr)}}
+.tabs :is(button,a) .anBadge{display:inline-block;margin-left:5px;min-width:16px;padding:0 4px;border-radius:999px;background:var(--p-gold2,#d6b46a);color:#0e1319;font:700 10px/16px var(--f-num,system-ui);text-align:center}
 .fdFacts{list-style:none;margin:0;padding:0}
 .fdFacts li{padding:7px 0;border-top:1px solid rgba(255,255,255,.06)}
 .fdFacts li:first-child{border-top:0}
@@ -4611,6 +4765,7 @@ p.sub,.qtrHead .sub,.expHead .sub,.finnote,.pipeNote,.pipeHead span,.pipeCalls .
         <a data-t="fear" href="?tab=fear" title="지금 얼마나 무서운가(VIX · VKOSPI 눈금 · 지표 8개 — 미국 2 · 한국 6 — 의 10년 자리) · 과거 공포 때 샀다면 평균과 최악(사건 13개, 평소와 비교) · 공포 때 싸진 회사">공포 국면</a>
         <a data-t="swept" href="?tab=swept" title="20% 넘게 빠진 회사의 낙폭을 시장 몫(베타 × KOSPI) · 업종 몫 · 회사 몫으로 쪼갠다 — 시장 · 업종을 따라 덩달아 빠진 회사 가운데 사업이 올라가는 곳 · 과거 패널(2013~)에서 덩달아 하락이 회사 탓보다 나았나">덩달아 하락</a>
         <a data-t="surge" href="?tab=surge" title="그날 장중 +20% 를 찍고 거래대금(KRX+NXT 통합)이 300억 원을 넘은 회사를 날마다 한 장씩 — 왜 올랐나 근거(공시 · 뉴스 제목 · 테마 동반 · 수급)와 그 뒤 1 · 5 · 20 거래일. 관리종목 같은 부실은 뺀다. 평일 20:20 에 저절로 쌓인다">급등 일지</a>
+        <a data-t="ann" href="?tab=ann" title="이번 실적 시즌에 누가 예상을 넘었고(잠정실적 × 발표 전에 기록해 둔 컨센서스 — 서프라이즈 · 보통 · 미스 · 쇼크), 발표 다음 거래일 주가가 시장보다 올랐나 빠졌나 — 좋은데 빠짐 · 나쁜데 오름, 내일 · 다음 주 발표 예정, 관심종목 발표 전날 알림. 줄을 누르면 분기 실적과 주가 반응 그림">실적발표추적</a>
         <a data-t="val" href="?tab=val">저평가</a>
         <a data-t="top" href="?tab=top">탑픽</a>
         <a data-t="beads" href="?tab=beads">신호판</a>
@@ -5004,7 +5159,7 @@ function show(t){
   ({orbit:viewOrbit, fund:viewFund, orbit2:viewOrbit2, land:viewLand, story:viewStory, brief:viewBrief, qtr:viewQuarter, earn:viewBriefClassic, druck:viewDruck,
     tl:viewTimeline, rep:viewReports, read:viewRead,
     traj:viewTraj, diff:viewDiff, find:viewFind, trend:viewTrend,
-    cat:viewCatalyst, exp:viewExport, ovl:viewOverlay, fear:viewFear, swept:viewSwept, surge:viewSurge, val:viewValue, top:viewTop, beads:viewBeads, qd:viewQd, vocal:viewVocal, tech:viewTech, grow:viewGrowth, score:viewScore, trd:viewTrades, watch:viewWatch}[t])(p);
+    cat:viewCatalyst, exp:viewExport, ovl:viewOverlay, fear:viewFear, swept:viewSwept, surge:viewSurge, ann:viewAnn, val:viewValue, top:viewTop, beads:viewBeads, qd:viewQd, vocal:viewVocal, tech:viewTech, grow:viewGrowth, score:viewScore, trd:viewTrades, watch:viewWatch}[t])(p);
 }
 
 // ---------------------------------------------------------- 분기 변화 — 보고서가 나올 때마다 직전 공시(3개월 전)와 맞댄다
@@ -6484,6 +6639,8 @@ function fdPlate(plate, d, c){
   plate.appendChild(fdDrivers(d));
   // ── ④ 주가를 이끄는 것
   plate.appendChild(fdNarrative(d));
+  // ── ④-2 최근 소식(뉴스 · 공시 · 리포트 · 큰 날) — 따로 받는다(조립과 별개, 10분 캐시)
+  plate.appendChild(fdNews(c));
   // ── ⑤ 회사가 말하는 업의 본질 · 위험 문장(원문)
   plate.appendChild(fdNotes(d));
 
@@ -6673,7 +6830,15 @@ function fdDrivers(d){
     li.appendChild(lv);
     li.appendChild(el('div','fac',r.factor));
     const why=el('div','why'); why.appendChild(el('span',null,r.why)); if(r.note) why.appendChild(el('small',null,r.note)); li.appendChild(why);
-    const bs=el('div','bs'); bs.appendChild(fdChip(r.basis, basisCls(r.basis), BASIS_TIP)); if(r.quote) bs.appendChild(el('i','qmark','원문 ▾')); li.appendChild(bs);
+    const bs=el('div','bs'); bs.appendChild(fdChip(r.basis, basisCls(r.basis), BASIS_TIP));
+    // 금액 영향(2026-11-19) — 값이 10% 오르고 제품값에 하나도 못 옮길 때 깎이는 몫. 구매 부품은 시세가 없다
+    if(r.impact){ const im=r.impact;     // 칩은 짧게(첫 판 '10%↑ → 영업이익 −X%' 는 108px 칸을 넘어 옆 글을 덮었다) — 풀이는 툴팁
+      const pc=v=>v<0.05?'0.1% 미만':fdN(v,1)+'%';
+      bs.appendChild(fdChip(im.op_pct!=null?'10%↑ 이익 −'+pc(im.op_pct):im.rev_pct!=null?'10%↑ 매출 −'+pc(im.rev_pct):'10%↑ 연 '+fdWon(im.won),'imp',
+        '값이 10% 오르고 제품값에 하나도 못 옮기면 원가가 연 '+fdWon(im.won)+' 는다 — '+(im.op_pct!=null?'최근 4분기 영업이익 대비':im.rev_pct!=null?(im.op_neg?'영업이익이 적자라 매출 대비':'영업이익 자료가 없어 매출 대비'):'영업이익 · 매출(최근 4분기) 자료가 없어 금액만')+
+        '. 원재료 표 금액(단위 '+im.unit+' — 보고서 단위 줄)'+(im.months===12?'':' × 12/'+im.months)+' × 10%')); }
+    if(r.kind==='part') bs.appendChild(fdChip('시세 없음','inf','거래소 시세가 없는 협력사 단가 — 날마다 볼 값이 없어 세기를 1로 둔다'));
+    if(r.quote) bs.appendChild(el('i','qmark','원문 ▾')); li.appendChild(bs);
     if(r.quote){ const q=el('div','q'); q.hidden=true; q.appendChild(el('b',null,'회사가 적은 원문')); q.appendChild(el('span','fdQ',r.quote)); li.appendChild(q);
       const tog=()=>{ q.hidden=!q.hidden; li.classList.toggle('open',!q.hidden); li.setAttribute('aria-expanded',q.hidden?'false':'true'); };
       li.addEventListener('click',e=>{ if(e.target.closest('a')||e.target.closest('.q')) return; tog(); });
@@ -6697,25 +6862,64 @@ function fdNarrative(d){
   const box=el('div','fdSec');
   box.appendChild(fdH('주가를 이끄는 것','① 지난 분기들에서 주가 변화가 어느 숫자 변화와 같이 움직였나(상관, 인과 아님) ② 증권사 · 업종이 말하는 이야기 ③ 지금 숫자'));
   const g=el('div','fdGrid3');
-  // ① 따라간 것
+  // ① 따라간 것 — r 목록(세기 말 · 0 근처는 0) + 가장 잘 따라간 숫자의 분기 그림 · 앞서고 뒤선 분기(2026-11-19)
   const a=el('div','fdCol'); a.appendChild(el('h5',null,'주가가 같이 움직인 숫자'));
   const F=(d.followers||[]).filter(f=>f.r!=null);
+  const rTxt=r=>Math.abs(r)<0.05?'0':(r>0?'+':'−')+Math.abs(r).toFixed(2);
+  // '뚜렷'은 |r| 0.5 이상이면서 표본이 받쳐 줄 때만(대략 2/√(n+2) — 8분기면 0.63, 24분기면 0.39): 8분기 r 0.55 를 뚜렷이라 부르지 않게
+  const strong=f=>Math.abs(f.r)>=0.5&&Math.abs(f.r)>=2/Math.sqrt((f.n||0)+2);
+  const rWord=f=>strong(f)?['뚜렷','hi']:Math.abs(f.r)>=0.3?['약함','mid']:['거의 없음','lo'];
   if(F.length){ const ul=el('ul','fdCorr');
     F.forEach(f=>{ const li=el('li'); li.appendChild(el('span','n',f.name)); const bar=el('div','bar'); const i=el('i'); i.style.width=(Math.abs(f.r)*50)+'%'; i.style.left=f.r>=0?'50%':(50-Math.abs(f.r)*50)+'%'; i.className=f.r>=0?'p':'m'; bar.appendChild(i); bar.appendChild(el('u')); li.appendChild(bar);
-      const v=el('b',null,(f.r>=0?'+':'')+f.r.toFixed(2)); v.title='피어슨 r · 분기 '+f.n+'개 · 둘 다 1년 변화'; li.appendChild(v); if(Math.abs(f.r)>=0.5) li.classList.add('strong'); ul.appendChild(li); });
+      const v=el('b',null,rTxt(f.r)); v.title='피어슨 r '+f.r.toFixed(2)+' · 분기 '+f.n+'개 · 둘 다 1년 변화'; li.appendChild(v);
+      const [w,wc]=rWord(f); const we=el('em','w '+wc,w); if(Math.abs(f.r)>=0.5&&!strong(f)) we.title='|r| 은 크지만 표본 '+f.n+'분기라 우연과 잘 갈리지 않는다'; li.appendChild(we); if(strong(f)) li.classList.add('strong'); ul.appendChild(li); });
     a.appendChild(ul);
-    const top=F[0]; a.appendChild(el('p','fdNote',(Math.abs(top.r)>=0.5?'가장 같이 움직인 것은 「'+top.name+'」(r '+top.r.toFixed(2)+', 분기 '+top.n+'개). ':'뚜렷하게 같이 움직인 숫자가 없다(|r| 0.5 미만). ')+'r 은 같은 분기의 1년 변화끼리 견준 것이라 인과도, 앞날도 아니다. 표본이 '+top.n+'분기뿐이다.'));
+    const top=F[0], fc=d.follow_chart;
+    if(fc&&fc.pts&&fc.pts.length>=6) a.appendChild(fdFollowChart(fc));
+    // 머리 문장 — 뚜렷한 것이 있으면 그것(맨 위가 표본이 짧아 뚜렷이 아니어도 아래 긴 표본이 뚜렷할 수 있다), 없으면 약한 것이 몇 개인지까지(옆 목록과 어긋나지 않게)
+    const lead=F.find(strong), weakN=F.filter(f=>Math.abs(f.r)>=0.3).length;
+    const rn=f=>'(r '+f.r.toFixed(2)+', 분기 '+f.n+'개)';
+    let s=lead?'가장 같이 움직인 것은 「'+lead.name+'」'+rn(lead)+'. ':Math.abs(top.r)>=0.3?(weakN>1?'약하게 같이 움직인 것은 「'+top.name+'」'+rn(top)+' 등 '+weakN+'개다 — 뚜렷한 것은 없다. ':'약하게 같이 움직인 것이 「'+top.name+'」'+rn(top)+'뿐이다. '):'뚜렷하게 같이 움직인 숫자가 없다(|r| 0.3 미만). ';
+    if(fc&&fc.best&&fc.lags){ const r0=(fc.lags.find(x=>x.lag===0)||{}).r, b_=fc.best, shifted=fc.lags.some(x=>x.lag!==0&&x.r!=null);   // 밀어 본 r 이 하나도 없으면(표본 8분기) 앞서고 뒤선 말을 하지 않는다
+      if(!shifted) s+='';
+      else if(b_.lag!==0&&r0!=null&&Math.abs(b_.r)-Math.abs(r0)>=0.05) s+=(b_.lag<0?'주가가 '+(-b_.lag)+'분기 먼저 움직였을 때 더 잘 맞는다(r '+b_.r.toFixed(2)+') — 시장이 숫자보다 앞서 반영한 꼴. ':'「'+fc.name+'」이 '+b_.lag+'분기 먼저 움직이고 주가가 뒤따랐을 때 더 잘 맞는다(r '+b_.r.toFixed(2)+'). ');
+      else s+='같은 분기끼리가 가장 잘 맞는다(앞서고 뒤선 분기로 밀어도 나아지지 않는다). '; }
+    // 그림의 마지막 점 뒤 주가 — 그 점 분기 마지막 거래일부터 잰 값(서버 px_after). 첫 판은 지난 분기 끝(since_q)부터라 환율 그림(2026Q2 끝)에서 기간 · 부호가 틀렸다
+    const pa=fc&&fc.px_after;
+    if(pa&&pa.chg!=null&&Math.abs(pa.chg)>=10) s+='그림의 마지막 점('+pa.q+') 뒤 주가가 '+fdPct(pa.chg,0)+' 움직였다'+(fc.src==='report'?' — 그 사이 숫자는 다음 보고서에서 나온다. ':' — 그 뒤 「'+fc.name+'」 값은 아직 그림에 없다. ');
+    a.appendChild(el('p','fdNote',s+'r 은 1년 변화끼리 견준 것이라 인과도, 앞날도 아니다. 표본이 '+(lead||top).n+'분기뿐이다.'));
   } else a.appendChild(el('p','fdNote','분기 주가와 숫자가 여덟 분기 넘게 겹치지 않아 재지 않았다.'));
   g.appendChild(a);
-  // ② 시장의 이야기
+  // ② 시장의 이야기 — 리포트가 얼마나 낡았나(마지막 리포트 뒤 날수 · 주가) · 당시 대비 vs 지금 대비 여력 · 최신 여섯(원문 링크) · 최근 소식으로 가는 길
   const b=el('div','fdCol'); b.appendChild(el('h5',null,'시장이 말하는 이야기'));
   const R=d.reports;
   if(R&&R.n180){ const t=el('div','fdRep');
-    t.appendChild(el('p',null,'최근 180일 리포트 '+R.n180+'건 · 증권사 '+(R.brokers||0)+'곳'+(R.tp_med?' · 목표가 중앙 '+Math.round(R.tp_med).toLocaleString('ko-KR')+'원':'')+(R.upside!=null?' · 지금 주가 대비 '+fdPct(R.upside,0):'')+(R.opinions?' · 의견 '+Object.entries(R.opinions).map(([k,v])=>k+' '+v).join(' / '):'')));
-    if(R.hot&&R.hot.length){ const ch=el('div','fdChips'); R.hot.forEach(h=>ch.appendChild(fdChip(h.w+' '+h.n,'hot','최근 120일 리포트 제목에 나온 횟수'))); t.appendChild(ch); }
-    (R.latest||[]).slice(0,3).forEach(x=>{ const li=el('div','fdRepRow'); li.appendChild(el('b',null,(x.date||'')+' '+(x.broker||''))); li.appendChild(el('span',null,x.title||'')); if(x.concl) li.appendChild(el('small',null,x.concl)); t.appendChild(li); });
+    t.appendChild(el('p',null,'최근 180일 리포트 '+R.n180+'건 · 증권사 '+(R.brokers||0)+'곳'+(R.tp_med?' · 목표가 중앙 '+Math.round(R.tp_med).toLocaleString('ko-KR')+'원'+(R.tp_n?'(최신 목표가 '+R.tp_n+'개'+(R.tp_n>(R.brokers||0)?' · 증권사 안 적힌 글 포함':'')+')':''):'')+(R.opinions&&Object.keys(R.opinions).length?' · 의견 '+Object.entries(R.opinions).map(([k,v])=>k+' '+v).join(' / '):'')));
+    if(R.px_bad) t.appendChild(el('small','fdUp','그날 종가와 30% 넘게 다른 주가를 적은 리포트 '+R.px_bad+'건은 뺐다 — 이 회사 글이 아니거나(시황 글) 분할 전 단위'));
+    const L=R.last||{};
+    if(L.date){ const old=(L.days!=null&&L.days>=21)||(L.chg!=null&&Math.abs(L.chg)>=15);
+      const f=el('div','fdFresh'+(old?' old':'')); f.appendChild(el('b',null,'마지막 리포트 '+L.date.slice(5)+(L.days!=null?' · '+L.days+'일 전':'')));
+      f.appendChild(el('span',null,(L.chg!=null?(Math.abs(L.chg)<0.5?'그 뒤 주가 거의 그대로':'그 뒤 주가 '+fdPct(L.chg,0)):'')+(old?' — 리포트가 지금 주가를 보기 전에 쓰였다':'')));
+      t.appendChild(f); }
+    // 목표가 여력 — 마지막 리포트 상자 밖에 따로(첫 판은 '그 뒤 주가 +14%' 바로 밑에 '주가가 내려 벌어졌다'가 붙었다: 여기 '당시'는 마지막 리포트가 아니라 180일 동안 집집 최신 리포트 날들이다).
+    // 목표가를 올렸는지 내렸는지는 이 숫자로 모른다 — 재지 않은 말('목표가는 그대로')은 하지 않는다
+    if(R.upside_at!=null||R.upside!=null){ const gap=R.upside!=null&&R.upside_at!=null?R.upside-R.upside_at:null;
+      t.appendChild(el('small','fdUp','목표가까지(최근 180일 최신 목표가 '+(R.tp_n||0)+'개):그 리포트들이 나온 날 주가 대비 '+fdPct(R.upside_at,0)+' → 지금 주가 대비 '+fdPct(R.upside,0)+
+        (gap!=null&&gap>=20?' — 리포트들이 나온 날보다 지금 주가가 낮아 벌어졌다':gap!=null&&gap<=-20?' — 리포트들이 나온 날보다 지금 주가가 높아 좁아졌다':''))); }
+    const tr=R.trend90||{};
+    if((tr.up||0)+(tr.same||0)+(tr.down||0)){ const ch=el('div','fdChips'); ch.appendChild(el('span','fdChipH','최근 90일 목표가'));
+      [['up','올림'],['same','그대로'],['down','내림']].forEach(([k,w])=>{ if(tr[k]) ch.appendChild(fdChip(w+' '+tr[k],'tp '+k,'직전 목표가를 같이 적은 리포트만 센다')); }); t.appendChild(ch); }
+    if(R.hot&&R.hot.length){ const ch=el('div','fdChips'); ch.appendChild(el('span','fdChipH','자주 나온 낱말')); R.hot.forEach(h=>ch.appendChild(fdChip(h.w+' '+h.n,'hot','최근 120일 리포트 제목에 나온 횟수 — 회사 이름 조각 · 꾸밈말은 뺐다'))); t.appendChild(ch); }
+    (R.latest||[]).slice(0,6).forEach(x=>{ const li=el('div','fdRepRow');
+      const h=el('b',null,(x.date||'').slice(5)+' · '+(x.broker||x.channel||'출처 모름')); li.appendChild(h);
+      const tt=x.url?el('a','fdLink',x.title||''):el('span',null,x.title||''); if(x.url){ tt.href=x.url; tt.target='_blank'; tt.rel='noopener'; tt.title='원문(텔레그램 글)'; } li.appendChild(tt);
+      const m=[]; if(x.opinion) m.push(x.opinion); if(x.tp) m.push('목표가 '+Math.round(x.tp).toLocaleString('ko-KR')+(x.tp_prev&&x.tp_prev!==x.tp?(x.move==='up'?' ▲':' ▼')+'(직전 '+Math.round(x.tp_prev).toLocaleString('ko-KR')+')':''));
+      if(x.up_at!=null) m.push('당시 주가 대비 '+fdPct(x.up_at,0));
+      if(m.length) li.appendChild(el('small','fdRepM',m.join(' · ')));
+      if(x.concl) li.appendChild(el('small',null,x.concl)); t.appendChild(li); });
     b.appendChild(t);
-  } else b.appendChild(el('p','fdNote','쌓인 리포트가 없다(최근 180일).'));
+  } else b.appendChild(el('p','fdNote','쌓인 리포트가 없다(최근 180일).'+(R&&R.px_bad?' 그날 종가와 30% 넘게 다른 주가를 적은 줄 '+R.px_bad+'건은 이 회사 글이 아니라 뺐다.':'')));
+  const go=el('button','fdGoNews','↓ 최근 소식 — 뉴스 · 공시 · 큰 날'); go.onclick=()=>{ const n=document.getElementById('fdNews'); if(n) n.scrollIntoView({behavior:'smooth',block:'start'}); }; b.appendChild(go);
   const sec=d.sector;
   if(sec&&sec.drivers){ const s=el('div','fdSector'); s.appendChild(el('b',null,'업종('+sec.key+')의 주가 동인 — 산업 탭')); s.appendChild(el('p',null,sec.drivers));
     if(sec.watch&&sec.watch.length) s.appendChild(el('p','fdNote','볼 것: '+sec.watch.slice(0,4).join(' · '))); b.appendChild(s); }
@@ -6726,8 +6930,12 @@ function fdNarrative(d){
   const li=(t,s)=>{ const x=el('li'); x.appendChild(el('b',null,t)); if(s) x.appendChild(el('span',null,s)); ul.appendChild(x); };
   if(P.phase) li((DRK_PLAIN[P.phase]||P.phase), (P.basis==='영업이익'?'영업이익':'매출')+' 증가율 최근 반년 '+fdPct(P.speed,0)+(P.accel!=null?' · 반년 전보다 '+fdPp(P.accel,1):'')+' — 가속도 탭');
   if(P.margin!=null) li('영업이익률 '+P.margin.toFixed(1)+'%', '최근 4분기 합');
-  if(V.zone) li('값 자리 — '+V.zone, 'PER '+fdN(V.per,1)+'배 · 자기 역사 '+Math.round(V.pct||0)+'% 자리 ('+(V.date?dDate(V.date):'')+') — 풍경 탭');
-  if(d.px&&d.px.chg1y!=null) li('주가 1년 '+fdPct(d.px.chg1y,0), Math.round(d.px.v).toLocaleString('ko-KR')+'원 · '+dDate(d.px.d));
+  if(d.px){ const X=d.px;     // 주가 자리 — 1개월 · 3개월 · 1년 · 52주 고점 대비(2026-11-19: 리포트 · 값 자리가 낡았는지 같이 보게)
+    li('주가 '+Math.round(X.v).toLocaleString('ko-KR')+'원 ('+dDate(X.d).slice(5)+')', ['1개월 '+fdPct(X.chg1m,0),'3개월 '+fdPct(X.chg3m,0),'1년 '+fdPct(X.chg1y,0)].join(' · ')+
+      (X.hi52?' · 52주 고점 '+Math.round(X.hi52).toLocaleString('ko-KR')+'('+dDate(X.hi52_d).slice(5)+') 대비 '+fdPct(X.dd52,0):'')); }
+  if(V.zone){ const moved=V.per_now!=null&&V.per&&Math.abs(V.per_now/V.per-1)>=0.1;
+    li('값 자리 — '+V.zone+(moved?' (그날 기준)':''), 'PER '+fdN(V.per,1)+'배 · 자기 역사 '+Math.round(V.pct||0)+'% 자리 ('+(V.date?dDate(V.date):'')+' 종가) — 풍경 탭'+
+      (V.per_now!=null?' · 지금 주가로 PER '+fdN(V.per_now,1)+'배(이익은 그대로)':'')); }
   if(d.backlog) li('수주잔고 '+fdWon(d.backlog.value), d.backlog.ratio!=null?'연 매출의 '+d.backlog.ratio.toFixed(1)+'배 ('+d.backlog.label+')':d.backlog.label);
   const et=d.export_track||{};
   if(et.status) li('수출 추적 — '+et.status, (et.signals&&et.signals.state?et.signals.state:'')+(et.hs&&et.hs.length?' · '+et.hs.slice(0,3).join(' · '):''));
@@ -6738,6 +6946,147 @@ function fdNarrative(d){
   g.appendChild(cc);
   box.appendChild(g);
   return box;
+}
+
+// 가장 잘 따라간 숫자 — 분기마다 주가 1년 변화(금빛)와 그 숫자 1년 변화(파랑), 둘 다 표준화(평균 0 · 표준편차 1)해 같은 눈금에. 높이가 아니라 같이 오르내리는지를 본다
+function fdFollowChart(fc){
+  // 가로 = 실제 분기 자리(빈 분기는 칸을 비우고 선을 끊는다 — 첫 판은 점 순서대로 늘어놔 2016 → 2024 를 한 칸으로 이었다)
+  const pts=fc.pts, n=pts.length, W=420, H=150, L=8, R=8, T=24, B=22;
+  const qi=q=>{ const m=/^(\d{4})Q([1-4])$/.exec(q||''); return m?(+m[1])*4+(+m[2])-1:null; };
+  const ix=pts.map((p,i)=>{ const v=qi(p.q); return v==null?i:v; });
+  const i0=ix[0], step=(W-L-R)/Math.max(1,ix[n-1]-i0), X=i=>L+(ix[i]-i0)*step;
+  const vs=pts.flatMap(p=>[p.pz,p.xz]); const lim=Math.max(2,...vs.map(Math.abs))*1.08;
+  const Y=v=>T+(H-T-B)/2-(v/lim)*(H-T-B)/2;
+  const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+H,class:'orbSvg fdFolSvg',role:'img','aria-label':'주가와 '+fc.name+'의 1년 변화'});
+  const put=(tag,at)=>svg.appendChild(svgEl(tag,at));
+  for(let i=1;i<n;i++) if(ix[i]-ix[i-1]>1) put('rect',{x:(X(i-1)+3).toFixed(1),y:T,width:Math.max(0,X(i)-X(i-1)-6).toFixed(1),height:H-T-B,class:'fdFolGap'});
+  put('line',{x1:L,x2:W-R,y1:Y(0),y2:Y(0),class:'drkGrid z'});
+  [['pz','fdFolP'],['xz','fdFolX']].forEach(([k,c])=>{ put('path',{d:pts.map((p,i)=>((i&&ix[i]-ix[i-1]===1)?'L':'M')+X(i).toFixed(1)+','+Y(p[k]).toFixed(1)).join(''),class:c});
+    pts.forEach((p,i)=>put('circle',{cx:X(i).toFixed(1),cy:Y(p[k]).toFixed(1),r:1.8,class:c+'K'})); });
+  let lastX=-99;                                        // 해 눈금 — 해가 바뀌는 첫 점, 앞 눈금과 붙으면 건너뛴다
+  pts.forEach((p,i)=>{ const yr=p.q.slice(0,4); if(i&&pts[i-1].q.slice(0,4)===yr) return; const x=X(i); if(x-lastX<30) return; lastX=x;
+    put('text',{x,y:H-6,'text-anchor':i===0?'start':x>W-R-16?'end':'middle',class:'orbYear'}).textContent=yr; });
+  pts.forEach((p,i)=>{ const hit=put('rect',{x:X(i)-step/2,y:T,width:step,height:H-T-B,class:'fdHit'});
+    tip(hit,p.q+' — 주가 1년 '+fdPct(p.px,0)+' · '+fc.name+' 1년 '+(fc.pos?fdPct(p.x,0):p.x.toFixed(2)+'(절대값 중앙 대비)')); });
+  const lg=(x,c,t)=>{ put('rect',{x,y:6,width:14,height:3,rx:1.5,class:c+'K'}); put('text',{x:x+18,y:11,class:'fdFolT'}).textContent=t; };
+  lg(L,'fdFolP','주가 1년 변화'); lg(L+120,'fdFolX',fc.name.replace(/\(.*\)$/,'').trim()+' 1년 변화');
+  const w=el('div','fdFol'); w.appendChild(svg);
+  w.appendChild(el('small',null,'두 선 모두 표준화(평균 0 · 표준편차 1) — 높이가 아니라 같이 오르내리는지를 본다. 점에 올리면 실제 %'));
+  return w;
+}
+
+// ⑤ 최근 소식(2026-11-19 사용자: "시장이 말하는 이야기에 대한 최근 업데이트를 최대한 최근 소식으로도 볼 수 있게") — 서버 /api/fund_news(네이버 증권 종목 뉴스 ·
+// DART 공시 · 리포트, 10분 캐시). 큰 날 = 최근 60거래일 중 시장 대비 ±3%p 넘게 움직인 날에 그날 닿은 소식(이 회사 → 업종 → 주가 기사). 근거 ≠ 인과
+const FD_KIND={news:'뉴스',disc:'공시',rep:'리포트'};
+const fdMv=(chg,ex)=>{ const s=el('span','fdMv'); if(chg==null) return s; const c=el('b',chg>0?'up':chg<0?'dn':null,fdPct(chg,1)); s.appendChild(c);
+  if(ex!=null) s.appendChild(el('i',ex>0?'up':ex<0?'dn':null,'시장 대비 '+fdPp(ex,1))); return s; };
+const fdWd=d8=>{ try{ return '일월화수목금토'[new Date(+d8.slice(0,4),+d8.slice(4,6)-1,+d8.slice(6,8)).getDay()]; }catch(e){ return ''; } };
+function fdNews(c){
+  const box=el('div','fdSec fdNews'); box.id='fdNews';
+  box.appendChild(fdH('최근 소식 — 지금 무슨 일이 있었나','뉴스 · 공시 · 리포트를 한 시간표로. 숫자 = 그 소식이 닿은 거래일(통합 시세 마감 20:00 뒤 · 휴일이면 다음 거래일)의 주가와 시장(유니버스 중앙값) 대비 — 15:30~20:00 소식 · 시각 모르는 공시는 이튿날 숫자도 붙인다. 근거가 있다는 것이지 그 때문이라는 증명이 아니다'));
+  const body=el('div','fdNewsBody'); body.appendChild(el('div','orbWait','최근 소식을 받는 중… (처음은 몇 초)')); box.appendChild(body);
+  const load=async refresh=>{
+    let x;
+    try{ const r=await fetch('/api/fund_news?code='+encodeURIComponent(c.code)+(refresh?'&refresh=1':'')); x=await r.json(); if(!r.ok&&!x.error) x={error:'HTTP '+r.status}; }
+    catch(e){ x={error:'불러오지 못했다'}; }
+    if(S.tab!=='fund'||!S.co||S.co.code!==c.code||!box.isConnected) return;
+    const msg=x.error==='no route'?'서버가 아직 최근 소식 API(/api/fund_news)를 모른다 — 뷰어를 다시 시작하면 켜진다':x.error;
+    if(x.error&&refresh&&body.querySelector('.fdNewsHd')){               // 새로 받기 실패 — 받아 둔 화면은 두고 머리에 알린다
+      const st=body.querySelector('.fdNewsSt'), b=body.querySelector('.fdNewsHd button');
+      if(st) st.appendChild(el('small','warn','새로 받기 실패 — '+msg+' · 아래는 전에 받은 것'));
+      if(b){ b.disabled=false; b.textContent='새로 받기'; } return; }
+    body.innerHTML='';
+    if(x.error){ const w=el('div','orbWait'); w.appendChild(el('b',null,msg)); body.appendChild(w); return; }
+    fdNewsRender(body, x, ()=>load(true));
+  };
+  load(false);
+  return box;
+}
+function fdNewsItem(x, opt){
+  const row=el('div','fdNI k-'+x.k+(x.lv?' lv-'+x.lv:' lv-x')+(x.noise?' noise':''));
+  const tm=x.k==='disc'||(x.dt||'').length<12?'—':x.dt.slice(8,10)+':'+x.dt.slice(10,12);
+  if(!opt||!opt.noTime){ const te=el('span','tm',tm); const d8_=(x.dt||'').slice(0,8);          // 큰 날 카드 — 그날 전에 나온 소식(주말 · 장 뒤)은 날도
+    if(opt&&opt.day&&d8_&&d8_!==opt.day){ const late=x.rd2===opt.day&&x.rd!==opt.day;              // 전날 15:30~20:00 소식 · 전날 공시(시각 모름) — 이날 정규장에서 반영됐을 수도
+      const s_=el('small',null,dDate(d8_).slice(5)+'('+fdWd(d8_)+')'+(late?(tm==='—'?' 전날':' 장 뒤'):'')); if(late) s_.title=tm==='—'?'전날 공시 — 시각을 몰라 장 마감 뒤였다면 이날 반영':'전날 장 마감(15:30) 뒤 소식 — 이날 정규장에서 반영됐을 수도';
+      te.appendChild(s_); }
+    row.appendChild(te); }
+  const kc=el('span','kc '+x.k, x.k==='disc'?'공시'+(x.kind&&x.kind!=='기타'&&x.kind!=='noise'?' · '+x.kind:''):x.k==='rep'?'리포트':x.lv==='co'?'뉴스':x.lv==='sec'?'업종':'뉴스');
+  if(x.k==='news') kc.title=x.lv==='co'?'제목 · 첫 문단에 이 회사 이름':x.lv==='sec'?'제목에 업종 이름 — 이 회사 이름은 없다':'이 회사 · 업종 이름이 없는 기사(네이버가 이 종목에 묶은 것)';
+  row.appendChild(kc);
+  const main=el('div','tx');
+  const t=x.url?el('a','fdLink',x.title||''):el('span',null,x.title||''); if(x.url){ t.href=x.url; t.target='_blank'; t.rel='noopener'; } main.appendChild(t);
+  const meta=[]; if(x.src) meta.push(x.src); if(x.n>1) meta.push('기사 '+x.n+'건'); if(x.k==='rep'){ if(x.opinion) meta.push(x.opinion); if(x.tp) meta.push('목표가 '+Math.round(x.tp).toLocaleString('ko-KR')+(x.move==='up'?' ▲':x.move==='down'?' ▼':'')); }
+  (x.tags||[]).forEach(g=>meta.push('#'+g));
+  if(meta.length) main.appendChild(el('small',null,meta.join(' · ')));
+  if(x.body&&opt&&opt.body) main.appendChild(el('small','bd',x.body));
+  row.appendChild(main);
+  const d8=(x.dt||'').slice(0,8);
+  if(!opt||!opt.noMove){ if(x.rd&&x.rd!==d8){ const m=el('span','rx'); m.appendChild(el('i',null,'→ '+dDate(x.rd).slice(5))); m.appendChild(fdMv(x.chg,x.ex)); row.appendChild(m); }
+    else if(x.rd&&x.rd2){ const m=el('span','rx'); m.title=x.k==='disc'?'공시 시각을 몰라 이튿날 등락도 붙인다':'장 마감(15:30) 뒤 소식 — 이튿날 정규장 등락도 붙인다';
+      m.appendChild(el('i',null,'이튿날 '+dDate(x.rd2).slice(5))); m.appendChild(fdMv(x.chg2,x.ex2)); row.appendChild(m); }
+    else if(!x.rd) row.appendChild(el('span','rx wait','다음 거래일 전')); }
+  return row;
+}
+function fdNewsRender(body, x, reload){
+  const items=x.items||[], ct=x.counts||{};
+  // 머리 — 받은 시각 · 수 · 새로 받기
+  const hd=el('div','fdNewsHd'), st=el('div','fdNewsSt');
+  const ts=x.news_at?new Date(x.news_at*1000):null;
+  st.appendChild(el('b',null,ts?'받은 시각 '+ts.toLocaleString('ko-KR',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'뉴스를 아직 받지 않았다'));
+  st.appendChild(el('span',null,'뉴스 '+(ct.news||0)+'건(이 회사 '+(ct.news_rel||0)+(ct.news_sec?' · 업종 '+ct.news_sec:'')+') · 공시 '+(ct.disc||0)+'건'+(x.disc_src?'('+x.disc_src+')':'')+' · 리포트 '+(ct.rep||0)+'건'));
+  const cv=x.cover||{}, gaps=x.gaps||[];
+  const fdDt=s=>{ s=String(s||''); return dDate(s.slice(0,8)).slice(5)+(s.length>=12?' '+s.slice(8,10)+':'+s.slice(10,12):''); };
+  if(cv.news) st.appendChild(el('small',null,'받아 둔 기간 — 뉴스 '+dDate(cv.news).slice(5)+'부터'+(cv.disc?' · 공시 · 리포트 '+dDate(cv.disc).slice(5)+'부터':'')+' (그 앞은 \'없었다\'가 아니라 모른다)'));
+  gaps.forEach(g=>st.appendChild(el('small','warn','뉴스 빠진 구간 '+fdDt(g[0])+' ~ '+fdDt(g[1])+' — 쪽 한도 · 오류로 다 못 받았다(닿을 만하면 다음에 메운다)')));
+  if(x.news_cut) st.appendChild(el('small',null,'시간표엔 최근 뉴스만 — 옛 기사 '+x.news_cut+'건은 수 · 큰 날 고르기에만 썼다'));
+  if(x.rep_bad) st.appendChild(el('small',null,'그날 종가와 30% 넘게 다른 주가를 적은 리포트 '+x.rep_bad+'건은 뺐다(남의 글 · 분할 전)'));
+  (x.errs||[]).forEach(e=>st.appendChild(el('small','warn',e)));
+  hd.appendChild(st);
+  const btn=el('button','spFull drkAll','새로 받기'); btn.title='네이버 증권 · DART 에서 지금 받는다(10분 안이면 저절로는 받지 않는다)';
+  if(x.readonly){ btn.disabled=true; btn.title='조회 전용 PC — 받지 않는다'; }
+  btn.onclick=()=>{ btn.disabled=true; btn.textContent='받는 중…'; reload(); };
+  hd.appendChild(btn); body.appendChild(hd);
+  if(x.px_last&&x.px_last.d){ const p=el('div','fdNewsPx'); p.appendChild(el('b',null,'마지막 종가 '+dDate(x.px_last.d).slice(5)+'('+fdWd(x.px_last.d)+') '+Math.round(x.px_last.v).toLocaleString('ko-KR')+'원'));
+    p.appendChild(fdMv(x.px_last.chg,x.px_last.ex)); body.appendChild(p); }
+  // 큰 날
+  const big=x.big||[];
+  const bw=el('div','fdBig'); bw.appendChild(el('div','fdSub','시장 대비 크게 움직인 날 — 최근 60거래일 중 ±'+(x.big_min||3)+'%p 넘게(큰 순 다섯), 그날 닿은 소식 · 전날 장 뒤 소식'));
+  const inGap=d=>gaps.some(g=>String(g[0]).slice(0,8)<=d&&d<=String(g[1]).slice(0,8));
+  if(big.length){ const gr=el('div','fdBigGrid');
+    big.forEach(bd=>{ const cd=el('div','fdBigCard '+((bd.ex!=null?bd.ex:bd.chg)>0?'up':'dn'));
+      const h=el('div','h'); h.appendChild(el('b',null,dDate(bd.d).slice(5)+'('+fdWd(bd.d)+')')); h.appendChild(fdMv(bd.chg,bd.ex)); if(bd.px) h.appendChild(el('small',null,'종가 '+Math.round(bd.px).toLocaleString('ko-KR'))); cd.appendChild(h);
+      if(bd.items&&bd.items.length) bd.items.forEach(i=>{ const it=items[i]; if(it) cd.appendChild(fdNewsItem(it,{noMove:true,day:bd.d})); });
+      else{ const nTxt=inGap(bd.d)?'뉴스는 받다 끊긴 구간':!cv.news?'뉴스는 받아 둔 것이 없다':bd.d<cv.news?'뉴스는 받아 둔 기간('+dDate(cv.news).slice(5)+'부터) 밖':'이 회사 · 업종 · 주가 기사 없음';
+        const dTxt=!cv.disc?'공시는 받지 못했다':bd.d<cv.disc?'공시 · 리포트는 받아 둔 기간 밖':'공시 · 리포트 없음';
+        cd.appendChild(el('p','fdNote','그날 닿은 소식 — '+nTxt+' · '+dTxt+'. 받아 둔 소식으로는 그날 까닭을 모른다')); }
+      if(bd.more) cd.appendChild(el('small','fdNote','그 밖 '+bd.more+'건은 아래 시간표'));
+      gr.appendChild(cd); });
+    bw.appendChild(gr);
+  } else bw.appendChild(el('p','fdNote','최근 60거래일에 시장 대비 ±'+(x.big_min||3)+'%p 넘게 움직인 날이 없다.'));
+  body.appendChild(bw);
+  // 시간표 — 날마다 묶고(그날 주가), 보기 거르개(이 회사 · 업종 · 그 밖)
+  const tlw=el('div','fdTl'); const fl=el('div','fdTlF'); fl.appendChild(el('span','fdChipH','보기'));
+  const on={co:true,sec:true,x:false};
+  const cnt={co:items.filter(i=>i.lv==='co'&&!i.noise).length, sec:items.filter(i=>i.lv==='sec').length, x:items.filter(i=>!i.lv||i.noise).length};
+  [['co','이 회사(뉴스 · 공시 · 리포트)'],['sec','업종 기사'],['x','그 밖 · 지분 공시']].forEach(([k,t])=>{ const b_=el('button','fdTog'+(on[k]?' on':''),t+' '+cnt[k]); b_.setAttribute('aria-pressed',on[k]?'true':'false');
+    b_.onclick=()=>{ on[k]=!on[k]; b_.classList.toggle('on',on[k]); b_.setAttribute('aria-pressed',on[k]?'true':'false'); draw(); }; fl.appendChild(b_); });
+  tlw.appendChild(fl);
+  const list=el('div','fdTlList'); tlw.appendChild(list);
+  const dayMv=Object.assign({}, x.days||{}); items.forEach(i=>{ if(i.rd&&i.chg!=null&&!dayMv[i.rd]) dayMv[i.rd]={chg:i.chg,ex:i.ex}; });
+  const pxLast=x.px_last&&x.px_last.d;                   // 종가 캐시 마지막 날 — 그 뒤 날(오늘 장중 · 아직 안 받은 날)은 '장 없음'이 아니라 '종가 전'
+  let limit=14;
+  const draw=()=>{ list.innerHTML='';
+    const vis=items.filter(i=>(i.lv==='co'&&!i.noise&&on.co)||(i.lv==='sec'&&on.sec)||((!i.lv||i.noise)&&on.x));
+    const days=[]; vis.forEach(i=>{ const d8=(i.dt||'').slice(0,8); if(!days.length||days[days.length-1].d!==d8) days.push({d:d8,its:[]}); days[days.length-1].its.push(i); });
+    days.slice(0,limit).forEach(dy=>{ const g=el('div','fdTlDay'); const h=el('div','dh'); h.appendChild(el('b',null,dDate(dy.d).slice(5)+'('+fdWd(dy.d)+')'));
+      if(dayMv[dy.d]) h.appendChild(fdMv(dayMv[dy.d].chg,dayMv[dy.d].ex)); else h.appendChild(el('small',null,pxLast&&dy.d>pxLast?'종가 전':/[토일]/.test(fdWd(dy.d))?'장 없음':'종가 없음'));
+      g.appendChild(h); dy.its.forEach(i=>g.appendChild(fdNewsItem(i,{body:i.lv==='co'&&i.n>=3}))); list.appendChild(g); });
+    if(!days.length) list.appendChild(el('p','fdNote','고른 보기에 맞는 소식이 없다.'));
+    if(days.length>limit){ const m=el('button','fdMore','더 보기 — '+(days.length-limit)+'일 더'); m.onclick=()=>{ limit+=30; draw(); }; list.appendChild(m); } };
+  draw();
+  body.appendChild(tlw);
+  body.appendChild(el('div','drkNoteKey','출처 — 네이버 증권 종목 뉴스(묶음마다 대표 기사 하나 · 기사 N건 = 같은 사건 기사 수), DART 공시 목록('+(x.disc_src||'—')+'), 텔레그램 증권사 리포트(쌓인 행). '+
+    '「이 회사」 = 제목 · 첫 문단에 '+(x.aliases||[]).slice(0,4).join(' · ')+' 중 하나(두 글자 · 영문 · 다른 상장사 이름에 든 이름은 낱말 경계일 때만)'+((x.sector_words||[]).length?' · 「업종」 = 제목에 '+x.sector_words.join(' · '):'')+'. 시황 · 순위 자동 기사는 뺐다. 주가는 종가 캐시(통합 시세) · 시장 = 유니버스 일별 중앙값.'));
 }
 
 // ⑤ 회사가 말하는 업의 본질(기타 참고사항) · 위험 문장(위험관리 절) — 원문 그대로, 접는 칸
@@ -8197,6 +8546,858 @@ function sgSources(){
   det.appendChild(el('div','frGh','한계')); det.appendChild(ul2);
   return det;
 }
+
+// ---------------------------------------------------------- 실적발표추적 (EXHIBIT 13, 2026-11-04) — 잠정실적 × 발표 전 컨센서스(판정) · 다음 거래일 주가 반응(시장 대비) · 발표 예정 · 관심종목 전날 알림
+// 계산은 모두 도구/실적발표_수집.py(규칙 · 문턱 · 공시 읽기는 실적발표.py). 화면은 그리기 · 거르기만 — 숫자를 새로 만들지 않는다.
+// 문구 규칙: 판정은 '발표 전에 기록해 둔 예상치'와의 차이, 반응은 '그 사이 주가'일 뿐 인과가 아니다. '매수 기회' · '기대 수익' 같은 말은 쓰지 않는다.
+const AN_JC={'서프라이즈':'sp','보통':'ok','미스':'ms','쇼크':'sh'};
+const AN_YC={'증익':'up','흑자전환':'up','비슷':'','감익':'dn','적자전환':'dn','적자지속':'dn'};
+const AN_WD=['일','월','화','수','목','금','토'];
+const AN_PAGE=150;
+function anDate(s){ s=String(s||''); return new Date(+s.slice(0,4),+s.slice(4,6)-1,+s.slice(6,8)); }
+function anYmd(t){ return t.getFullYear()+String(t.getMonth()+1).padStart(2,'0')+String(t.getDate()).padStart(2,'0'); }
+function anDay(s){ s=String(s||''); if(s.length<8) return '—'; return (+s.slice(4,6))+'/'+(+s.slice(6,8))+'('+AN_WD[anDate(s).getDay()]+')'; }
+function anNextBiz(s){ const t=anDate(s); do{ t.setDate(t.getDate()+1); }while(t.getDay()===0||t.getDay()===6); return anYmd(t); }   // 다음 평일(휴장일 달력은 모른다)
+// [이번 주 금, 다음 주 월, 다음 주 금] — 오늘이 토 · 일이면 '이번 주' = 오는 월~금(전엔 범위가 뒤집혀 비었다)
+function anWeeks(s){ const t=anDate(s), fri=new Date(t); fri.setDate(t.getDate()+((5-t.getDay()+7)%7)); const mon=new Date(fri); mon.setDate(fri.getDate()+3); const nf=new Date(fri); nf.setDate(fri.getDate()+7); return [anYmd(fri), anYmd(mon), anYmd(nf)]; }
+function anQ(k){ k=String(k||''); return k.length>=6?k.slice(0,4)+'.'+Math.ceil(+k.slice(4,6)/3)+'Q':k; }
+function anQs(k){ k=String(k||''); return k.length>=6?k.slice(2,4)+'.'+Math.ceil(+k.slice(4,6)/3)+'Q':k; }
+function anPp(v){ return v==null||isNaN(v)?'—':sgP(v,1)+'p'; }
+function anJ(r){ if(r.j) return el('span','anJ '+(AN_JC[r.j]||''),r.j); return el('span','anJ na',r.cons?'대조 못 함':'예상치 없음'); }
+function anYy(yc){ return yc?el('span','anY '+(AN_YC[yc]||''),'전년 '+yc):null; }
+function anRunName(m){ return m==='cons'?'예상치(컨센서스) 기록하는':m==='build'?'결과 다시 세는':'공시 받아 결과 만드는'; }
+function anSrcName(u){ return u.src==='예고'?'결산실적공시 예고'+(u.ir_d?' · IR '+anDay(u.ir_d)+(u.ir_t?' '+u.ir_t:''):''):u.src==='IR'?'IR(실적 설명)'+(u.ir_t?' '+u.ir_t:''):'작년 '+anDay(u.ly)+' 기준 추정'; }
+function anIsStar(x){ return (x.w||[]).indexOf('별표')>=0; }
+
+async function viewAnn(p, run, season){
+  p.innerHTML='';
+  const plate=el('section','synplate orbplate fdplate frplate swplate sgplate anplate'); p.appendChild(plate);
+  plate.appendChild(el('div','orbWait','실적발표추적을 읽는 중…'));
+  const ss=season||S.anSeason||'';
+  let d;
+  try{ const qs=[]; if(run) qs.push('run='+run); if(ss) qs.push('season='+ss);
+    const r=await fetch('/api/ann'+(qs.length?'?'+qs.join('&'):'')); d=await r.json(); if(!r.ok&&!d.error) d={error:'HTTP '+r.status}; }
+  catch(e){ d={error:'불러오지 못했다'}; }
+  if(S.tab!=='ann'||!plate.isConnected) return;
+  plate.innerHTML='';
+  if(d.error){
+    const w=el('div','orbWait'); w.appendChild(el('b',null,d.error==='no route'?'서버가 아직 이 탭의 API(/api/ann)를 모른다':d.error));
+    if(d.error==='no route') w.appendChild(el('p',null,'서버 코드는 들어갔고 뷰어를 다시 시작해야 켜진다(재시작 절차로).'));
+    plate.appendChild(w); return; }
+  anPlate(plate, d, p);
+}
+
+function anPoll(p, plate, pr, k){
+  setTimeout(async()=>{
+    if(!plate.isConnected||S.tab!=='ann') return;
+    let d=null;
+    try{ d=await (await fetch('/api/ann?lite=1')).json(); }catch(e){}
+    if(!plate.isConnected||S.tab!=='ann') return;
+    const r=(d&&d.run)||{};
+    if(r.running&&k<300){ const b=pr.querySelector('b'); if(b) b.textContent=anRunName(r.running)+' 중 · '+Math.round((k+1)*6/60*10)/10+'분째'; anPoll(p, plate, pr, k+1); return; }
+    viewAnn(p,false);
+  },6000);
+}
+
+function anPlate(plate, d, p){
+  const R=d.result, run=d.run||{}, au=d.auto||{};
+  const top=el('div','spTop');
+  const eb=el('div','spEyebrow'); eb.innerHTML='<b>EXHIBIT 13</b><span>실적발표추적</span><em></em>';
+  eb.querySelector('em').textContent=R?(anQ(R.key||R.season)+' 시즌'+(R.key&&R.key!==R.season?' (지금 시즌은 '+anQ(R.season)+')':'')+' · 결과 '+String(R.made||'').replace('T',' ').slice(5,16)+
+    ' · 예상치 기록 '+(d.cons_at?String(d.cons_at).replace('T',' ').slice(5,16):'아직')+' · 자동 평일 '+(au.cons||'')+' 예상치 · 낮 '+(au.every||30)+'분마다 공시 · '+(au.final||'')+' 종가'):'아직 결과 없음';
+  top.appendChild(eb);
+  const tools=el('div','spTools');
+  const b1=el('button','spFull drkAll','공시 다시 받기');
+  b1.title='DART 공시 목록 → 새 잠정실적 · 결산실적공시 예고 · IR 원문 → 판정 · 반응 다시(첫 번엔 원문 수백 건이라 몇 분, 그 뒤 1분 안팎). 평일 낮엔 '+(au.every||30)+'분마다 저절로';
+  b1.onclick=()=>viewAnn(p,'all');
+  const b2=el('button','spFull drkAll','예상치 지금 기록');
+  b2.title='네이버 분기 컨센서스를 유니버스 1천여 곳 · 발표 예정 · 관심종목마다 지금 적어 둔다(5~10분). 평일 '+(au.cons||'06:10')+' 에 저절로 — 판정은 발표일 전(당일은 07:00 전) 기록과만 맞댄다';
+  b2.onclick=()=>viewAnn(p,'cons');
+  if(d.readonly){ b1.disabled=b2.disabled=true; b1.title=b2.title='조회 전용 — 기록은 메인 PC 에서'; }
+  const fs=el('button','spFull','⛶ 발표 모드'); fs.title='전시판만 전체 화면으로 (Esc 로 나가기)';
+  fs.onclick=()=>{ if(document.fullscreenElement){ document.exitFullscreen(); return; } if(plate.requestFullscreen) plate.requestFullscreen().catch(()=>{}); };
+  plate.onfullscreenchange=()=>{ const on=document.fullscreenElement===plate; plate.classList.toggle('full',on); fs.textContent=on?'발표 모드 끝내기':'⛶ 발표 모드'; };
+  tools.append(b1,b2,fs); top.appendChild(tools); plate.appendChild(top);
+  if(run.running){
+    const pr=el('div','frRun'); pr.appendChild(el('b',null,anRunName(run.running)+' 중')); pr.appendChild(el('span',null,' — 끝나면 저절로 바뀐다. 화면은 받아 둔 결과.'));
+    plate.appendChild(pr); anPoll(p, plate, pr, 0);
+  } else if(run.at&&((run.rc!=null&&run.rc!==0)||run.error)){
+    const w=el('div','frRun bad','마지막 실행이 실패했다('+(run.rc!=null?'코드 '+run.rc:run.error)+', '+String(run.at).replace('T',' ')+') — .cache/실적발표/run.log. 화면은 받아 둔 결과.');
+    if((d.log||[]).length) w.appendChild(el('pre','sgLog',d.log.join('\n')));
+    plate.appendChild(w);
+  }
+  if(d.module===false) plate.appendChild(el('div','frRun bad','서버가 실적발표.py 를 읽지 못했다 — 관심종목 표시 · 알림이 꺼진다.'));
+  if(!R){
+    plate.appendChild(el('div','orbWait','아직 결과가 없다 — "공시 다시 받기"를 누르면 이번 시즌 잠정실적 · 예고 · IR 원문을 받아 만든다(첫 번엔 몇 분).'));
+    plate.appendChild(anSources(null, d)); return; }
+  const st=R.stats||{};
+  const hl=el('div','spHead');
+  hl.appendChild(el('h3',null,anHeadline(R, st)));
+  const sub=anSub(R, st); if(sub) hl.appendChild(el('p','frSub',sub));
+  hl.appendChild(el('p','fdWhat','이 화면은 넷을 답한다 — ① 이번 시즌 누가 잠정실적을 냈고 발표 전 예상(컨센서스)보다 나았나: 영업이익 기준 서프라이즈(+'+R.rules.surprise+'% 이상) · 보통 · 미스('+R.rules.miss+'% 이하) · 쇼크('+R.rules.shock+'% 이하) '+
+    '② 발표 전날 종가 → 다음 거래일 종가가 시장(코스피 · 코스닥 지수)보다 올랐나 빠졌나 — 좋은데 빠짐 · 나쁜데 오름을 바로 거른다 ③ 다음 거래일 · 이번 주 · 다음 주 발표 예정(결산실적공시 예고 · IR · 작년 이맘때) '+
+    '④ 관심종목(관심 장부 · 보유 · ★)은 발표 전날 '+(au.alert||'18:00')+' 윈도 알림. 예상치는 이 PC 가 날마다 아침에 적어 둔 기록뿐이라(네이버는 지난 기대치를 돌려주지 않는다) 기록이 없는 회사는 전년 동기 대비로만 가른다. 사고팔라는 말은 없다.'));
+  plate.appendChild(hl);
+  const wb=anWatchBox(R, d); if(wb) plate.appendChild(wb);
+  if((R.seasons||[]).length>1) plate.appendChild(anSeasons(R, p));
+  plate.appendChild(anResults(R, d));
+  if(R.key===R.season) plate.appendChild(anUpcoming(R, d));
+  plate.appendChild(anStats(R));
+  plate.appendChild(anSources(R, d));
+  const ft=el('div','spFoot'); ft.innerHTML='<span></span><b>ORBIT · 기업궤도추적</b>';
+  ft.querySelector('span').textContent='출처: DART 공시 목록 · 원문(영업(잠정)실적(공정공시) · 결산실적공시 예고 · 기업설명회(IR) 개최 안내) · 네이버 금융 분기 컨센서스(이 PC 가 날마다 적어 둔 기록) · '+
+    '네이버 일봉(KRX+NXT 통합 시세 — 20:10 뒤 값만 확정) · 코스피 · 코스닥 지수. 원문 잠정실적 '+((R.docs||{}).prelim||0)+' · 예고 '+((R.docs||{}).notice||0)+' · IR '+((R.docs||{}).ir||0)+'건 읽음 · 규칙판 v'+R.v+' · 읽기판 v'+R.parse_v+'.';
+  plate.appendChild(ft);
+}
+
+function anHeadline(R, st){
+  const bj=st.by_judge||{}, n=st.n||0, jn=st.judged||0, lab=anQ(R.key||R.season);
+  if(!n) return lab+' 시즌 — 아직 잠정실적을 낸 회사가 없다';
+  const parts=['서프라이즈','보통','미스','쇼크'].filter(k=>bj[k]).map(k=>k+' '+bj[k]);
+  return lab+' 시즌 — '+n+'곳 발표'+(jn?' · 발표 전 예상치와 맞댄 '+jn+'곳: '+parts.join(' · '):' · 발표 전 예상치 기록이 있는 곳은 아직 없다');
+}
+
+function anSub(R, st){
+  const f=st.flags||{}, by=st.by_yoy||{}, rows=R.rows||[];
+  const pv=k=>rows.filter(r=>r.fl_prov===k).length, pg=pv('좋은데 빠짐'), pb=pv('나쁜데 오름');
+  const yy=['흑자전환','증익','비슷','감익','적자전환','적자지속'].filter(k=>by[k]).map(k=>k+' '+by[k]).join(' · ');
+  return [(f['좋은데 빠짐']||f['나쁜데 오름']||pg||pb)?'좋은데 빠짐 '+(f['좋은데 빠짐']||0)+(pg?'(+임시 '+pg+')':'')+' · 나쁜데 오름 '+(f['나쁜데 오름']||0)+(pb?'(+임시 '+pb+')':''):'',
+    yy?'예상치 없는 곳은 전년 동기 영업이익으로 — '+yy:'',
+    st.pending?'주가 반응 기다림 · 임시 '+st.pending+'곳(다음 거래일 종가가 굳은 20:10 뒤 채움)':''].filter(Boolean).join('. ')+'.';
+}
+
+function anWatchBox(R, d){
+  const t=R.today, nb=anNextBiz(t), n1=anWeeks(t)[2];
+  const ups=(R.upcoming||[]).filter(u=>u.w&&u.d>=t&&u.d<=n1&&!u.late);
+  const done=(R.rows||[]).filter(r=>r.w);
+  if(!ups.length&&!done.length) return null;
+  const box=el('div','anWatch');
+  box.appendChild(el('h4',null,'관심종목 — 관심 장부 · 보유 · ★ '+(d.watch_n||0)+'곳 가운데'));
+  const ul=el('ul');
+  ups.forEach(u=>{ const li=el('li'); li.appendChild(el('b',null,u.name||u.code));
+    li.appendChild(document.createTextNode(' '+(u.d===t?'오늘 ':u.d===nb?'다음 평일 ':'')+anDay(u.d)+' 발표 예정 ')); li.appendChild(el('small',null,'('+anSrcName(u)+')')); ul.appendChild(li); });
+  done.forEach(r=>{ const li=el('li'); li.appendChild(el('b',null,r.name||r.code)); const re=r.re||{};
+    li.appendChild(document.createTextNode(' '+anDay(r.d)+' 발표 — '+(r.j||('전년 '+(r.yc||'—')))+(re.x!=null?' · 반응 '+anPp(re.x)+(re.prov?' 임시':''):' · 반응 기다림')+' '));
+    if(r.fl||r.fl_prov) li.appendChild(el('span','anFlag '+((r.fl||r.fl_prov)==='좋은데 빠짐'?'gf':'br')+(r.fl?'':' prov'),r.fl||r.fl_prov)); ul.appendChild(li); });
+  box.appendChild(ul);
+  box.appendChild(el('p','frNote','발표 전날 '+((d.auto||{}).alert||'18:00')+' 에 윈도 알림 — 결산실적공시 예고 · IR 날만(작년 이맘때 추정은 알리지 않는다), 뷰어가 켜져 있을 때. ★ 는 아래 표에서 켜고 끈다(관심 장부 · 보유 종목은 이미 들어 있다).'));
+  return box;
+}
+
+function anSeasons(R, p){
+  const w=el('div','anSeas'); w.appendChild(el('span','frGh','시즌'));
+  R.seasons.forEach(s=>{ const b=el('button','frChip'+(s.key===R.key?' on':'')); b.type='button'; b.appendChild(document.createTextNode(anQ(s.key))); b.appendChild(el('em',null,String(s.n)));
+    b.onclick=()=>{ S.anSeason=s.key===R.season?'':s.key; viewAnn(p,false,s.key); }; w.appendChild(b); });
+  return w;
+}
+
+function anStarBtn(x, d){
+  const b=el('button','anStar'+(anIsStar(x)?' on':''),anIsStar(x)?'★':'☆'); b.type='button';
+  b.title=d.readonly?'조회 전용':'★ = 발표 전날 알림 받을 회사(이 탭 별표). 관심 장부 · 보유 종목은 따로 켜지 않아도 들어 있다';
+  if(d.readonly) b.disabled=true;
+  b.onclick=async e=>{ e.stopPropagation(); const on=!anIsStar(x); b.disabled=true;
+    try{ const r=await fetch('/api/ann',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:x.code,on})}); const j=await r.json();
+      if(!r.ok||j.error) throw new Error(j.error||('HTTP '+r.status));
+      x.w=(x.w||[]).filter(s=>s!=='별표').concat(on?['별표']:[]); if(!x.w.length) x.w=null;
+      b.textContent=on?'★':'☆'; b.classList.toggle('on',on); }
+    catch(err){ b.title='바꾸지 못했다: '+err.message; }
+    b.disabled=false; };
+  return b;
+}
+
+function anResults(R, d){
+  const box=el('div','fdSec frSec'), rows=R.rows||[], ru=R.rules||{};
+  box.appendChild(fdH('① 발표 결과 — '+rows.length+'곳','발표일 = 첫 잠정실적 공시(정정은 숫자만 바꾼다). 판정 = 영업이익 (실제 − 발표 전 예상) ÷ |예상|. 반응 = 발표 전날 종가 → 다음 거래일 종가에서 시장 지수를 뺀 것(%p). 줄을 누르면 분기 실적 · 주가 반응 그림'));
+  if(!rows.length){ box.appendChild(el('p','frNote','이 시즌 잠정실적이 아직 없다.')); return box; }
+  const F=S.anF||(S.anF={j:'all',r:'all',m:'all',w:false});
+  const fl=r=>r.fl||r.fl_prov;
+  const JS=[['all','전체',()=>true],['서프라이즈','서프라이즈',r=>r.j==='서프라이즈'],['보통','보통',r=>r.j==='보통'],['미스','미스',r=>r.j==='미스'],['쇼크','쇼크',r=>r.j==='쇼크'],['none','예상치 없음 · 대조 못 함',r=>!r.j]];
+  const RS=[['all','전체',()=>true],['gf','좋은데 빠짐',r=>fl(r)==='좋은데 빠짐'],['br','나쁜데 오름',r=>fl(r)==='나쁜데 오름'],['up','시장보다 오름',r=>((r.re||{}).x||0)>0],['dn','시장보다 빠짐',r=>((r.re||{}).x||0)<0],['wait','반응 기다림',r=>(r.re||{}).x==null]];
+  const MS=[['all','전체',()=>true],['코스피','코스피',r=>r.mkt==='코스피'],['코스닥','코스닥',r=>r.mkt==='코스닥']];
+  const tbl=el('div'), DIM={j:JS,r:RS,m:MS}, chips=[];
+  ['j','r','m'].forEach(k=>{ if(!DIM[k].some(x=>x[0]===F[k])) F[k]='all'; });
+  // 칩 숫자 = 다른 거르기는 지금 고른 그대로 두고 그 칩만 바꿨을 때 남는 줄 수
+  const pass=(r,ov)=>{ const f=Object.assign({},F,ov||{}); return DIM.j.find(x=>x[0]===f.j)[2](r)&&DIM.r.find(x=>x[0]===f.r)[2](r)&&DIM.m.find(x=>x[0]===f.m)[2](r)&&(!f.w||r.w); };
+  const draw=()=>{ chips.forEach(([b,k,v])=>{ b.classList.toggle('on',F[k]===v); b.querySelector('em').textContent=String(rows.filter(r=>pass(r,{[k]:v})).length); });
+    tbl.innerHTML=''; tbl.appendChild(anTable(anSortRows(rows.filter(r=>pass(r))), R, d, draw)); };
+  const mk=(bar,list,k)=>list.forEach(([v,lab])=>{ const b=el('button','frChip'); b.type='button'; b.appendChild(document.createTextNode(lab)); b.appendChild(el('em'));
+    b.onclick=()=>{ F[k]=v; draw(); }; chips.push([b,k,v]); bar.appendChild(b); });
+  const bar1=el('div','anBar'); bar1.appendChild(el('span','lab','판정')); mk(bar1,JS,'j');
+  const bar2=el('div','anBar'); bar2.appendChild(el('span','lab','반응')); mk(bar2,RS,'r');
+  const bar3=el('div','anBar'); bar3.appendChild(el('span','lab','시장')); mk(bar3,MS,'m');
+  const lw=el('label'), cb=el('input'); cb.type='checkbox'; cb.checked=!!F.w; cb.onchange=()=>{ F.w=cb.checked; draw(); }; lw.append(cb, document.createTextNode('관심종목만')); bar3.appendChild(lw);
+  box.append(bar1,bar2,bar3,tbl);
+  draw();
+  box.appendChild(el('p','frNote','예상치 = 발표일 전(당일은 '+ru.cons_cut+' 전)에 이 PC 가 적어 둔 네이버 분기 컨센서스 가운데 마지막 것 — 영업이익 칸에 손을 올리면 그 값이 된 날 · 발표 전 마지막으로 본 날을 본다(그날이 발표 '+ru.stale+'일 넘게 앞이면 "오래된 예상치"). '+
+    '예상 이익이 예상 매출의 '+(ru.small_margin||1)+'% 밑인데 차이가 매출의 '+ru.small_base+'% 안이면 그 판정만 보통(작은 예상 이익 위에서 % 가 부푼 것 — 흑자 ↔ 적자 뒤집힘은 그대로), 실제 ÷ 예상 매출이 '+ru.rev_sane[0]+'~'+ru.rev_sane[1]+'배 밖이면 기준(연결 · 별도 · 단위)이 다를 수 있어 "대조 못 함". '+
+    '반응 기준일 = 영업이익이 처음 나온 공시(매출만 먼저 낸 회사는 그 뒤 정정 날 — 발표 칸 아래 작은 글씨가 첫 공시). '+
+    '예상치 기록이 없으면 판정 대신 전년 동기 영업이익(점선 칩 — ±'+ru.yoy_up+'%)으로만 가른다. 좋은데 빠짐 = 서프라이즈(예상치 없으면 전년 증익 · 흑자전환)인데 시장 대비 −'+ru.flag+'%p 아래, '+
+    '나쁜데 오름 = 미스 · 쇼크(없으면 감익 · 적자전환)인데 +'+ru.flag+'%p 위. 흐린 꼬리표 · 회색 반응 = 다음 거래일 종가가 아직 확정 전(20:10 전). 금색 줄머리 = 오늘 발표.'));
+  return box;
+}
+
+// 열 정렬(2026-11-04 사용자 "오름차순, 내림차순 버튼" → "옆에 있는 부분들도") — ▲ 작은 값부터 · ▼ 큰 값부터, 값 없는 줄은 늘 끝,
+// 같은 값끼리는 원래 순서(발표일 · 시총) 그대로. 두 칸짜리 열은 큰 숫자 기준. 회사 = 시총(한투 스냅숏), 판정 = 갈래 다음 예상 대비 %.
+// 영업이익 전년비: 흑자전환 = 맨 큰 값, 적자전환 = 맨 작은 값, 적자지속은 그 바로 위
+function anYyKey(r){ const v=(r.yy||{}).op; if(v!=null&&isFinite(v)) return v; return r.yc==='흑자전환'?Infinity:r.yc==='적자전환'?-Infinity:r.yc==='적자지속'?-1e12:null; }
+const AN_JR={'쇼크':0,'미스':1,'보통':2,'서프라이즈':3};
+const AN_SORT={
+  d:{lab:'발표일',key:r=>r.d||null,asc:'오래된 발표부터',desc:'최근 발표부터'},
+  co:{lab:'시총',key:r=>r.cap,asc:'시총 작은 회사부터',desc:'시총 큰 회사부터'},
+  j:{lab:'판정',key:r=>r.j&&AN_JR[r.j]!=null?[AN_JR[r.j],(r.g||{}).op]:null,asc:'쇼크 → 미스 → 보통 → 서프라이즈(같은 판정 안은 예상 대비 % 작은 것부터)',desc:'서프라이즈 → 보통 → 미스 → 쇼크(같은 판정 안은 예상 대비 % 큰 것부터) · 예상치 없는 줄은 끝'},
+  op:{lab:'영업이익',key:r=>(r.v||{}).op,asc:'영업이익 작은 값부터(적자 큰 곳이 위)',desc:'영업이익 큰 값부터'},
+  rev:{lab:'매출',key:r=>(r.v||{}).rev,asc:'매출 작은 곳부터',desc:'매출 큰 곳부터'},
+  ni:{lab:'순이익',key:r=>(r.v||{}).ni,asc:'순이익 작은 값부터(적자 큰 곳이 위)',desc:'순이익 큰 값부터'},
+  yy:{lab:'영업이익 전년비',key:anYyKey,asc:'작은 값부터(적자전환 · 적자지속이 위)',desc:'큰 값부터(흑자전환이 맨 위)'},
+  re:{lab:'반응',key:r=>(r.re||{}).x,asc:'시장보다 많이 빠진 곳부터',desc:'시장보다 많이 오른 곳부터'},
+};
+const AN_COLS=[['발표','d'],['회사','co'],['판정','j'],['영업이익 · 예상','op'],['매출 · 예상 대비','rev'],['순이익 · 전년비','ni'],['영업이익 전년비','yy'],['반응(시장 대비)','re'],['꼬리표',null]];
+const anMiss=v=>v==null||(typeof v==='number'&&isNaN(v));
+function anCmp(x,y){
+  if(Array.isArray(x)){ for(let i=0;i<x.length;i++){ const a=x[i], b=y[i];
+    if(anMiss(a)||anMiss(b)){ if(anMiss(a)&&anMiss(b)) continue; return anMiss(a)?-1:1; }
+    const c=anCmp(a,b); if(c) return c; } return 0; }
+  return x<y?-1:x>y?1:0;
+}
+function anSortRows(list){
+  const st=S.anSort||{}, s=AN_SORT[st.k]; if(!s||!st.dir) return list;
+  const sg=st.dir==='asc'?1:-1;
+  return list.map((r,i)=>[s.key(r),i,r]).sort((a,b)=>{ const x=a[0], y=b[0];
+    if(anMiss(x)||anMiss(y)) return anMiss(x)&&anMiss(y)?a[1]-b[1]:anMiss(x)?1:-1;
+    return sg*anCmp(x,y)||a[1]-b[1]; }).map(z=>z[2]);
+}
+function anSortBtns(th, key, redraw){
+  const st=S.anSort||(S.anSort={k:null,dir:null}), s=AN_SORT[key], g=el('span','anSortG');
+  if(st.k===key&&st.dir) th.classList.add('srt');
+  [['asc','▲','오름차순'],['desc','▼','내림차순']].forEach(([dir,sym,nm])=>{
+    const on=st.k===key&&st.dir===dir, b=el('button','anSortB'+(on?' on':''),sym); b.type='button';
+    b.title=nm+' — '+s[dir]+' · 값 없는 줄은 늘 끝'+(on?' — 다시 누르면 발표일 순':''); b.setAttribute('aria-pressed',on?'true':'false'); b.setAttribute('aria-label',s.lab+' '+nm);
+    b.onclick=e=>{ e.stopPropagation(); if(on){ st.k=null; st.dir=null; } else { st.k=key; st.dir=dir; } redraw(); };
+    g.appendChild(b); });
+  th.appendChild(g);
+}
+
+function anTable(rows, R, d, redraw){
+  const wrap=el('div','frTblWrap'), t=el('table','frTbl sgTbl anTbl');
+  const hr=el('tr'); AN_COLS.forEach(([x,k])=>{ const th=el('th',null,x);
+    if(k&&redraw) anSortBtns(th,k,redraw); hr.appendChild(th); }); t.appendChild(hr);
+  const addRow=r=>{
+    const v=r.v||{}, c=r.cons||{}, g=r.g||{}, yy=r.yy||{}, re=r.re||{};
+    const tr=el('tr','sgRow'+(r.w?' w':'')+(r.today?' today':''));
+    const td0=el('td','two',anDay(r.d)); if(r.d0) td0.appendChild(el('small',null,'매출 먼저 '+anDay(r.d0)));
+    td0.title='반응 · 예상치 기준 공시 '+r.d+(r.d0?' · 첫 공시(매출만) '+r.d0:'')+(r.am&&r.am.length?' · 정정 '+r.am.length+'건(숫자는 마지막 정정)':''); tr.appendChild(td0);
+    const nm=el('td','nm'); nm.appendChild(anStarBtn(r, d)); nm.appendChild(el('b',null,r.name||r.code)); nm.appendChild(document.createTextNode(' '));
+    const go=grLink(r.code,'↗','fund'); go.className='sgGo'; go.title='기본적분석 (새 탭) — 기업추적에 없는 회사는 비어 있다'; nm.appendChild(go);
+    nm.appendChild(el('small',null,' '+r.code+' · '+(r.mkt||'')+(r.basis==='별도'?' · 별도':'')+(r.rank?' · 시총 '+r.rank+'위':r.cap?' · 시총 '+sgWon(r.cap):''))); tr.appendChild(nm);
+    const jd=el('td','jd'); jd.appendChild(anJ(r));
+    if(r.j&&g.op!=null) jd.appendChild(el('small',null,'영업이익 '+sgP(g.op,1)));
+    else if(!r.j&&r.yc){ jd.appendChild(document.createTextNode(' ')); jd.appendChild(anYy(r.yc)); }
+    if(r.jw) jd.title=r.jw;
+    tr.appendChild(jd);
+    const op=el('td','two '+frSgn(v.op)); op.appendChild(document.createTextNode(sgWon(v.op)));
+    if(r.cons){ op.appendChild(el('small',null,'예상 '+sgWon(c.op))); op.title='그 예상이 된 날 '+(c.at||'—')+(c.at_t?' '+c.at_t:'')+' · 발표 전 마지막 확인 '+(c.seen||c.at||'—')+(c.age!=null?'(발표 '+c.age+'일 전)':'')+(c.stale?' — 오래된 예상치':''); }
+    tr.appendChild(op);
+    const rv=el('td','two'); rv.appendChild(document.createTextNode(sgWon(v.rev)));
+    rv.appendChild(el('small',null,r.cons&&g.rev!=null?'예상 대비 '+sgP(g.rev,1):yy.rev!=null?'전년 '+sgP(yy.rev,1):'')); tr.appendChild(rv);
+    const ni=el('td','two '+frSgn(v.ni)); ni.appendChild(document.createTextNode(sgWon(v.ni)));
+    ni.appendChild(el('small',null,yy.ni!=null?'전년 '+sgP(yy.ni,1):(r.b||{}).ni!=null&&v.ni!=null?'전년 '+sgWon(r.b.ni):'')); tr.appendChild(ni);
+    tr.appendChild(el('td',frSgn(yy.op),yy.op!=null?sgP(yy.op,1):(r.yc&&r.yc!=='증익'&&r.yc!=='감익'&&r.yc!=='비슷'?r.yc:'—')));
+    const rx=el('td','two '+(re.x==null||re.prov?'dim':frSgn(re.x)));
+    if(re.x!=null){ rx.appendChild(document.createTextNode(anPp(re.x)+(re.prov?' 임시':''))); rx.appendChild(el('small',null,'주가 '+sgP(re.r,1)+' · 시장 '+sgP(re.m,1)));
+      rx.title=anDay(re.b)+' 종가 → '+anDay(re.a)+' 종가'+(re.r0!=null?' · 발표일 하루 '+sgP(re.r0,1):'')+' · 다음 거래일 하루 '+sgP(re.r1,1)+(re.r5!=null?' · 5거래일 '+sgP(re.r5,1)+(re.x5!=null?'(시장 대비 '+anPp(re.x5)+')':''):''); }
+    else rx.textContent=r.re&&!r.re.a?'기다림':'—';
+    tr.appendChild(rx);
+    const tg=el('td','tg'), fv=r.fl||r.fl_prov;
+    if(fv){ const f=el('span','anFlag '+(fv==='좋은데 빠짐'?'gf':'br')+(r.fl?'':' prov'),fv);
+      f.title=(r.tb==='예상'?'기준: 발표 전 예상치 판정('+r.j+')':'기준: 전년 동기 영업이익('+(r.yc||'—')+') — 예상치 기록이 없다')+(r.fl?'':' · 다음 거래일 종가가 아직 확정 전'); tg.appendChild(f); }
+    if(r.am&&r.am.length) tg.appendChild(el('span','sgChip','정정 '+r.am.length));
+    if(c.stale) tg.appendChild(el('span','sgChip','오래된 예상치'));
+    if(r.chk&&r.chk!=='ok') tg.appendChild(el('span','sgChip sgMiss',r.chk));
+    if(r.note) tg.appendChild(el('span','sgChip',r.months+'개월 실적'));
+    if(r.rev_only) tg.appendChild(el('span','sgChip','매출만 공시'));
+    if(r.fq){ const q=el('span','sgChip','분기 말 '+r.fq+'월'); q.title='결산월이 달력과 다른 회사 — '+anQ(r.season)+' 시즌에 같이 둔다(예상치 칸도 그 회사 분기 말 기준)'; tg.appendChild(q); }
+    tr.appendChild(tg);
+    t.appendChild(tr);
+    const ev=el('tr','sgEvRow'); ev.hidden=true; const ec=el('td'); ec.colSpan=9; ev.appendChild(ec); t.appendChild(ev);
+    tr.onclick=e=>{ if(e.target.closest('a,button')) return; ev.hidden=!ev.hidden; tr.classList.toggle('open',!ev.hidden); if(!ev.hidden&&!ec.firstChild) anBoard(r, ec); };
+  };
+  rows.slice(0,AN_PAGE).forEach(addRow);
+  wrap.appendChild(t);
+  if(rows.length>AN_PAGE){ const m=el('button','frChip anMore','나머지 '+(rows.length-AN_PAGE)+'곳 더 보기'); m.type='button'; m.onclick=()=>{ rows.slice(AN_PAGE).forEach(addRow); m.remove(); }; wrap.appendChild(m); }
+  if(!rows.length) wrap.appendChild(el('p','frNote','고른 조건에 맞는 곳이 없다.'));
+  return wrap;
+}
+
+async function anBoard(r, cell){
+  cell.appendChild(el('div','orbWait','상세를 읽는 중…'));
+  let x=null;
+  try{ x=await (await fetch('/api/ann?code='+encodeURIComponent(r.code)+'&key='+encodeURIComponent(r.key||''))).json(); }catch(e){}   // 누른 줄의 분기(앞 시즌 줄이면 그 줄)
+  cell.innerHTML='';
+  const g=el('div','anBoard'); cell.appendChild(g);
+  // 표가 창보다 넓어 가로로 밀리면(좁은 창) 상세판을 보이는 폭에 맞추고 왼쪽에 붙여 둔다 — 그림 오른쪽 끝(이번 분기)이 잘리지 않게
+  const sc=cell.closest('.frTblWrap');
+  if(sc){ const fit=()=>{ if(!g.isConnected) return false; const w=sc.clientWidth; if(w>0) g.style.maxWidth=w+'px'; return true; }; fit();
+    if(window.ResizeObserver){ const ro=new ResizeObserver(()=>{ if(!fit()) ro.disconnect(); }); ro.observe(sc); } }
+  const blk=t=>{ const b=el('div','sgBlk'); b.appendChild(el('h5',null,t)); g.appendChild(b); return b; };
+  const b1=blk('분기 실적 — 매출 · 영업이익 · 순이익, 막대 밑 띠 = 얼마나 달라졌나(막대 위에 손을 올리면 그 분기 숫자)'); b1.classList.add('anQBlk');
+  if(x&&(x.q||[]).length){ const qs=x.q, src=x.q_src, pp=(r.p&&Object.values(r.p).some(v=>v!=null))||(r.b&&Object.values(r.b).some(v=>v!=null));
+    const ch=anQChart(qs, r, b1), ci=ch.anInfo||{}, nv=!!(src&&src.indexOf('네이버')>=0), pre=qs.some(q=>q.key===r.key&&q.src==='잠정');
+    b1.appendChild(ch);
+    // 출처 줄 — 그림에 보이는 칸(과 그 칸의 비교 기준 분기)에 해당하는 것만 적는다
+    b1.appendChild(el('p',null,'출처: '+(src?src+(qs.some(q=>q.src==='잠정')?' + 잠정실적 공시':''):'이번 잠정실적 공시뿐'+(pp?' — 이 화면이 모은 분기 보고서 자료(가속도 캐시)에 이 회사가 없어 공시에 함께 실린 직전 분기 · 전년 동기 값을 막대로 그렸다':''))
+      +'. 분기 단독 값. '+(!src?'변화는 이번 공시에 함께 실린 직전 분기 · 전년 동기 값과 맞댄다.'
+        :(nv?'전년 동기 대비는 4분기 앞 막대와':'전년 동기 대비는 그 분기 보고서에 함께 실린 전년 값과')+' 맞댄다'+(pre?'(이번 분기는 공시에 함께 실린 직전 분기 · 전년 동기 값과)':'')+'.')
+      +(ci.fix?' 첫 보고서가 누적만 실은 분기는 다음 해 보고서에 실린 그 분기 3개월 값으로 바꿨다.':'')
+      +(ci.refill?' 손익 표를 못 읽은 분기는 1년 뒤 보고서에 함께 실린 그 분기 값으로 그렸다.':'')
+      +(ci.fx?' 외화로 보고한 분기는 월평균 환율로 원화로 바꾼 값이다.':'')
+      +(ci.unit?' 단위 · 통화가 공시와 다른 분기 보고서 값(달러 보고 등)은 뺐다.':'')
+      +(ci.part?' 분할 · 신설 첫 기간(3개월이 안 됨)은 테두리만 그리고 비교 기준으로 쓰지 않는다.':ci.partB?' 분할 · 신설 첫 기간('+ci.partB+', 3개월이 안 됨)을 기준으로 하는 비교는 비웠다.':''))); }
+  else b1.appendChild(el('p',null,'분기 실적을 찾지 못했다(가속도 캐시 · 네이버 재무 요약 둘 다 없음).'));
+  const b2=blk('주가 반응 — 발표 전날 종가 = 100, '+((x&&x.mkt_name)||'시장')+' 지수와 함께');
+  if(x&&(x.px||[]).length>3){ b2.appendChild(anPxChart(x.px, r, x.mkt_name)); }
+  else b2.appendChild(el('p',null,'주가를 찾지 못했다(주가 캐시 없음).'));
+  const b3=blk('숫자 · 예상치 기록 · 공시'), kv=el('div','sgKV'), v=r.v||{}, c=r.cons||{}, gg=r.g||{}, b=r.b||{}, pv=r.p||{}, re=r.re||{};
+  const row=(k,val,cls)=>{ kv.appendChild(el('span',null,k)); kv.appendChild(el('b',cls||null,val)); };
+  row('판정',r.j?r.j+(gg.op!=null?' (영업이익 '+sgP(gg.op,1)+')':''):(r.cons?'대조 못 함':'예상치 없음 — 전년 '+(r.yc||'—')));
+  if(r.jw) row('',r.jw);
+  [['영업이익','op'],['매출','rev'],['순이익','ni']].forEach(([k,f])=>row(k,sgWon(v[f])+(r.cons&&c[f]!=null?' · 예상 '+sgWon(c[f])+(gg[f]!=null?' ('+sgP(gg[f],1)+')':''):''),
+    frSgn(r.cons&&gg[f]!=null?gg[f]:v[f])));          // 예상치가 있으면 차이의 부호로, 없으면 값의 부호로 칠한다
+  if(r.cons) row('예상치 기록','그 값이 된 날 '+(c.at||'—')+(c.at_t?' '+c.at_t:'')+' · 발표 전 마지막 확인 '+(c.seen||c.at||'—')+(c.age!=null?'(발표 '+c.age+'일 전)':'')+(c.stale?' — 오래됨':''));
+  row('전년 동기',[['매출','rev'],['영업이익','op'],['순이익','ni']].map(([k,f])=>k+' '+sgWon(b[f])).join(' · '));
+  row('직전 분기',[['매출','rev'],['영업이익','op'],['순이익','ni']].map(([k,f])=>k+' '+sgWon(pv[f])).join(' · '));
+  if(re.b){
+    if(r.d0) row('반응 기준','영업이익이 처음 나온 공시 '+anDay(r.d)+' (첫 공시 '+anDay(r.d0)+' 는 매출만)');
+    if(re.r0!=null) row('발표일 하루',sgP(re.r0,1),frSgn(re.r0));
+    if(re.a) row('다음 거래일 하루',sgP(re.r1,1)+(re.prov?' (임시 — 20:10 전 종가)':''),frSgn(re.r1));
+    if(re.r!=null) row('전날 → 다음 거래일',sgP(re.r,1)+' · 시장 '+(re.m!=null?sgP(re.m,1):'지수 아직')+' · 대비 '+anPp(re.x)+(re.prov?' (임시)':''),frSgn(re.x));
+    if(re.r5!=null) row('5거래일',sgP(re.r5,1)+(re.x5!=null?' · 대비 '+anPp(re.x5):''),frSgn(re.x5));
+    if(re.r20!=null) row('20거래일',sgP(re.r20,1)+(re.x20!=null?' · 대비 '+anPp(re.x20):''),frSgn(re.x20));
+  }
+  b3.appendChild(kv);
+  const ch=(x&&x.cons_hist)||[];
+  if(ch.length){ b3.appendChild(el('p',null,anQ(x.key)+' 예상 영업이익 기록(값이 바뀐 날만)')); const ul=el('ul');
+    ch.slice().reverse().forEach(h=>{ const li=el('li'); li.appendChild(el('time',null,String(h.at||'').slice(5).replace('-','/')+(h.t?' '+h.t:''))); li.appendChild(document.createTextNode(sgWon(h.op)+' · 매출 '+sgWon(h.rev))); ul.appendChild(li); }); b3.appendChild(ul); }
+  const ul2=el('ul'), docs=(r.docs&&r.docs.length)?r.docs:[[r.d,r.rc,'공시']].concat((r.am||[]).map(rc=>['',rc,'정정']));
+  docs.forEach(([dd,rc,lab])=>{ const li=el('li'); if(dd) li.appendChild(el('time',null,anDay(dd)));
+    const a=el('a',null,lab+(rc===r.rc?' ← 반응 기준':'')); a.href='https://dart.fss.or.kr/dsaf001/main.do?rcpNo='+encodeURIComponent(rc); a.target='_blank'; a.rel='noopener'; a.title='DART 원문 '+rc; li.appendChild(a); ul2.appendChild(li); });
+  b3.appendChild(ul2);
+  b3.appendChild(el('p',null,r.basis+' 기준 · 원문 단위 '+(r.unit||'—')+(r.chk&&r.chk!=='ok'?' · '+r.chk:'')));
+}
+
+function anNice(v){ if(!(v>0)) return 1; const e=Math.pow(10,Math.floor(Math.log10(v))), f=v/e; return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*e; }
+// 분기 실적 그림 숫자 — 막대 · 머리는 유효 숫자 셋 이상('4.45조' · '45.1조' · '105조' · '9,845억' · '45.3억'), 손을 올린 칸 · 표는 억까지('4조 3,591억')
+function anQTrim(s){ return s.indexOf('.')>=0?s.replace(/\.?0+$/,''):s; }
+function anQWon(v){
+  if(v==null||!isFinite(v)) return '—';
+  // 반올림한 값으로 단위 · 자릿수를 고른다(9,999.5억 → '1.00조', 99.95억 → '100억'). 끝 0 도 남긴다('13.0조') — 이웃 막대와 자릿수가 같아야 견주기 쉽다
+  const a=Math.abs(v)/1e8, j=a/10000, rd=(x,d)=>+x.toFixed(d);
+  const t=rd(a,2)<1?a.toFixed(2)+'억':rd(a,1)<100?a.toFixed(1)+'억':Math.round(a)<10000?Math.round(a).toLocaleString('ko-KR')+'억'
+    :(rd(j,2)<10?j.toFixed(2):rd(j,1)<100?j.toFixed(1):Math.round(j).toLocaleString('ko-KR'))+'조';
+  return (v<0&&!/^0\.0*억$/.test(t)?'−':'')+t;
+}
+function anQEx(v){
+  if(v==null||!isFinite(v)) return '—';
+  const a=Math.abs(v)/1e8, s=v<0?'−':'';
+  if(+a.toFixed(2)<1){ const t=anQTrim(a.toFixed(2)); return (t==='0'?'':s)+t+'억'; }
+  if(+a.toFixed(1)<100) return s+anQTrim(a.toFixed(1))+'억';        // 100억 밑은 소수 첫째 자리까지(막대 글자보다 거칠지 않게 — '55.1억')
+  const e=Math.round(a), j=Math.floor(e/10000), o=e%10000;
+  return s+(j?j.toLocaleString('ko-KR')+'조'+(o?' '+o.toLocaleString('ko-KR')+'억':''):e.toLocaleString('ko-KR')+'억');
+}
+function anJo(s, a, b){ s=String(s); const c=s.charCodeAt(s.length-1); return s+(c>=0xAC00&&c<=0xD7A3&&(c-0xAC00)%28?a:b); }   // 받침이 있으면 a(과 · 이), 없으면 b(와 · 가)
+
+// 분기 실적 그림(2026-11-04 사용자 "가시성이 너무 떨어진다 — 막대마다 숫자가 얼마나 달라졌는지 직관적으로"; 같은 날 검토 확인 34건 반영):
+// 매출 · 영업이익 · 순이익을 칸마다 따로(축 하나씩, 0 에서 자라는 막대 + 막대 끝 값) 두고, 그 밑 띠에 변화를 그린다
+// (빨강 = 늘어남 · 파랑 = 줄어듦, 높이 = 변화율 — 세 칸 · 모든 회사가 같은 눌린 눈금 10% · 100% · 10배, 10배 넘으면 꺾쇠).
+// 기준 = 전분기 대비 / 전년 동기 대비(단추 — 그림마다 따로, 새로 여는 그림은 마지막에 고른 쪽). 분기는 달력 칸 — 빈 분기는 '—', 당겨 붙이지 않는다.
+// 이익이 적자를 오가면 % 대신 흑자전환 · 적자전환 · 적자축소 · 적자확대(머리 · 손 · 표엔 금액도). 매출은 말 없이 %만(0 · 음수 기준이면 비교 안 함).
+// 쓴 기준(그 보고서에 고쳐 실린 전년 값 *_p · 1년 뒤 보고서에 고쳐 실린 앞 분기 값 · 잠정 공시의 직전 · 전년 값)이 앞 막대와 어긋나면 띠를 연하게 + '*' — 손을 올리면 두 값.
+// 잠정 공시가 막대와 기준(연결 · 별도)이 다르면(서버가 칸마다 판정 — 가까운 보고서 분기의 fs, fs 없는 네이버 이력은 공시 값 ↔ 막대 값) 이번 분기 막대는 빼고 표시만.
+// 연결 ↔ 별도가 바뀐 경계는 고친 값이 없으면 비교를 비운다. 분할 · 신설 첫 기간은 테두리만 + 비교 기준에서 뺀다. (11-05 검토 확인 30여 건 반영)
+const AN_QM=[['rev','매출'],['op','영업이익'],['ni','순이익']], AN_QN=13, AN_QSH=52, AN_QX=900, AN_FS={CFS:'연결',OFS:'별도'};
+function anQAdd(k,d){ const s=String(k), t=(+s.slice(0,4))*12+(+s.slice(4,6))-1+d*3; return Math.floor(t/12)+String(t%12+1).padStart(2,'0'); }
+function anQDelta(cur, base, m){
+  if(cur==null||base==null||!isFinite(cur)||!isFinite(base)) return null;
+  if(m==='rev'&&base<=0) return null;                                   // 매출은 0 · 음수 기준과 견주지 않는다
+  const d=cur-base, p=base!==0?d/Math.abs(base)*100:(d>0?Infinity:d<0?-Infinity:0);
+  let t=null;
+  if(m!=='rev'&&!(base>0&&cur>0)){
+    if(base>0) t=cur<0?'적자전환':null;                                  // 0 으로 줄면 −100%
+    else if(cur>0) t='흑자전환';
+    else if(base<0&&cur<0) t=cur>base?'적자축소':cur<base?'적자확대':'적자지속';
+    else if(base<0) t='적자축소';
+    else if(cur<0) t='적자전환';
+  }
+  return {d, p, t};
+}
+// 좁은 칸(narrow — 정수 %)은 반올림해 '0%' 가 되는 변화(0.5% 밑)를 0 으로 친다 — 글자가 '0%' 인데 색 · 띠가 붙지 않게
+function anQCls(x, narrow){ return !x?'na':x.t?(x.d>0?'up':x.d<0?'dn':'z'):Math.abs(x.p)<(narrow?0.5:0.05)?'z':x.d>0?'up':'dn'; }
+function anQDTxt(x, narrow, amt){
+  if(!x) return '—';
+  if(x.t) return x.t+(amt&&x.d?' · '+anQWon(Math.abs(x.d))+(x.d>0?' 늘어':' 줄어'):'');   // 말 뒤 금액 = 비교 분기보다 늘거나 준 금액(새 수준이 아니다)
+  const a=Math.abs(x.p);
+  if(a<0.05) return '0%';
+  if(x.p>=AN_QX) return Math.round(1+x.p/100).toLocaleString('ko-KR')+'배';   // 10배 넘게 늘면 % 보다 배가 읽힌다
+  const n=narrow||a>=9.95?Math.round(a).toLocaleString('ko-KR'):a.toFixed(1);   // 반올림 뒤 자릿수(9.97% → '10%', '10.0%' 아님)
+  return (n==='0'||n==='0.0'?'':x.p>0?'+':'−')+n+'%';
+}
+function anQHH(a){ return Math.max(1.5,(AN_QSH/2-4)*Math.log1p(Math.min(a,AN_QX)/5)/Math.log1p(AN_QX/5)); }   // 띠 높이(px) — 눌린 눈금, +900%(10배)에서 끝(넘으면 꺾쇠)
+function anQW(s){ let e=0; for(const ch of String(s)) e+=/[가-힣]/.test(ch)?11:6.8; return e; }   // 11px 글자 너비 어림
+function anQFit(s, w){ return anQW(s)<=w-4; }
+function anQBarD(x, w, y0, y1, r){       // 0 쪽은 네모, 값 쪽 끝만 둥근 막대
+  const f=v=>Math.round(v*10)/10, h=Math.abs(y1-y0), s=y1<y0?1:-1; r=Math.max(0,Math.min(r,w/2,h));
+  return 'M'+f(x)+' '+f(y0)+'V'+f(y1+s*r)+'Q'+f(x)+' '+f(y1)+' '+f(x+r)+' '+f(y1)+'H'+f(x+w-r)+'Q'+f(x+w)+' '+f(y1)+' '+f(x+w)+' '+f(y1+s*r)+'V'+f(y0)+'Z';
+}
+
+function anQChart(q, r, host){
+  r=r||{};
+  const wrap=el('div','anQ'), byK={}, num=v=>v!=null&&isFinite(v);
+  (q||[]).forEach(x=>{ if(x&&x.key) byK[x.key]=Object.assign({},x); });
+  const has=k=>{ const x=byK[k]; return !!x&&AN_QM.some(([m])=>num(x[m])); };
+  if(!Object.keys(byK).some(has)){ wrap.appendChild(el('p',null,'분기 실적이 없다.')); return wrap; }
+  const fk=byK[r.key]?r.key:null, pre=!!(fk&&byK[fk].src==='잠정');
+  // 기준(연결 · 별도) — 서버가 잠정 칸마다 단다(gap: 가까운 보고서 분기의 fs ↔ 공시 basis, fs 없는 네이버 이력은 공시 값 ↔ 막대 값).
+  // 다르면 그 잠정 칸은 막대를 그리지 않는다(값은 머리 · 손 · 표에). hbOf = 그 칸 앞 막대의 기준 이름
+  const mis=k=>{ const x=byK[k]; return !!(x&&x.src==='잠정'&&x.gap); };
+  const hbOf=k=>{ const x=byK[k]; return (x&&AN_FS[x.hfs])||null; };
+  const mixB=!!(fk&&mis(fk));
+  // 정기 보고서 자료가 빈 칸(새 상장 · 달러 보고로 비운 분기) — 이번 잠정 공시에 함께 실린 직전 분기 · 전년 동기 값으로 채운다(같은 공시 = 같은 기준)
+  if(pre&&!mixB) [[-1,r.p],[-4,r.b]].forEach(([d,o])=>{ const k=anQAdd(fk,d);
+    if(o&&!has(k)&&AN_QM.some(([m])=>num(o[m]))) byK[k]={key:k,rev:o.rev,op:o.op,ni:o.ni,oni:o.oni,src:'공시'}; });
+  const keys=Object.keys(byK).filter(has).sort(), last=keys[keys.length-1];
+  let slots=[]; for(let i=AN_QN-1;i>=0;i--) slots.push(anQAdd(last,-i));
+  if(new Set(keys.slice(-AN_QN).map(k=>(+k.slice(4,6))%3)).size>1) slots=keys.slice(-AN_QN);   // 결산월이 바뀐 회사 — 달력 칸에 안 맞으면 있는 분기만 차례로
+  while(slots.length>1&&!has(slots[0])) slots.shift();                                              // 첫 자료 앞 빈 칸(새 상장 등)은 자른다
+  const fi=fk?slots.indexOf(fk):-1;
+  const val=(k,m)=>{ const x=byK[k], v=x?x[m]:null; return num(v)?v:null; };
+  const okB=k=>{ const x=byK[k]; return !(x&&(x.part||mis(k))); };       // 비교 기준으로 쓸 수 있는 칸인가(분할 첫 기간 · 기준 다른 잠정 칸은 못 씀)
+  // 전년 동기 기준 — 그 분기 보고서에 함께 실린 전년 값(*_p, 그 뒤 고쳐 실린 값 — 가속도 탭 YoY 와 같은 뜻), 없거나 0 이면 4분기 앞 막대.
+  // 그 전년 값이 4분기 앞 막대와 5배 넘게 동떨어지고 이번 값이 그 10배를 넘으면 믿지 않는다(짧은 기간끼리 맞댄 값 등 — LX홀딩스 '81배')
+  const yb=(k,m)=>{ const x=byK[k], b=x?x[m+'_p']:null; if(!num(b)||b===0) return null;
+    const o=val(anQAdd(k,-4),m), c=val(k,m);
+    return o!=null&&c!=null&&b>0&&o>0&&(b/o<0.2||b/o>5)&&c>10*b?null:b; };
+  const near=(a,b)=>Math.abs(a-b)<=0.01*Math.max(Math.abs(a),Math.abs(b));
+  const fsX=(k,kb)=>{ const a=byK[k], b=byK[kb]; return !!(a&&b&&a.fs&&b.fs&&a.fs!==b.fs); };   // 연결 ↔ 별도가 바뀐 경계
+  // 비교 기준 → {b 값, s 출처, w 비운 까닭}. s: 'f' 이번 공시에 적힌 직전 · 전년 값(표의 전년비와 같은 수) · 'p' 그 분기 보고서에 고쳐 실린 전년 값 ·
+  // 'r' 1년 뒤 보고서에 고쳐 실린 앞 분기 값 · 'bar' 앞 막대. w: 'fs'(연결 ↔ 별도가 바뀐 경계) · 'part'(분할 첫 기간)
+  const base=(k,m,md)=>{
+    const kb=anQAdd(k,md==='q'?-1:-4), xb=byK[kb];
+    if(k===fk&&pre){ const o=(md==='q'?r.p:r.b)||{};
+      if(num(o[m])) return xb&&xb.part&&num(xb[m])&&near(o[m],xb[m])?{b:null,w:'part'}:{b:o[m],s:'f'};
+      if(mixB) return {b:null}; }
+    if(mis(k)) return {b:null};
+    if(!okB(kb)) return {b:null,w:xb&&xb.part?'part':null};
+    const o=val(kb,m), X=fsX(k,kb);
+    if(md==='y'){ const b=yb(k,m); if(b!=null) return {b,s:'p'}; return X?{b:null,w:'fs'}:{b:o,s:'bar'}; }   // 4분기 앞 막대로 물러설 땐 같은 기준끼리만(LX홀딩스 '−88%')
+    // 전분기 — 앞 분기 막대. 1년 뒤 보고서(k+3)가 그 앞 분기를 고쳐 실었고 이 분기는 1년 뒤(k+4)에도 그대로면 고친 값과 맞댄다
+    // (효성 2024.2Q — 앞 분기 막대 8,368억은 분할 전 숫자, 고친 값 4,206억). 연결 ↔ 별도가 바뀐 경계는 그 고친 값이 없으면 비운다
+    const c=val(k,m), r3=byK[anQAdd(k,3)], r4=byK[anQAdd(k,4)];
+    const rb=r3&&r3.src==='DART'&&!r3.bad?r3[m+'_p']:null, rk=r4&&r4.src==='DART'&&!r4.bad?r4[m+'_p']:null, same=num(rk)&&c!=null&&near(rk,c);
+    if(num(rb)&&rb!==0&&same&&o!=null&&!near(rb,o)) return {b:rb,s:'r',rk:anQAdd(k,3)};
+    if(X&&!(num(rb)&&same)) return {b:null,w:'fs'};
+    return {b:o,s:'bar'};
+  };
+  // 변화 + 고쳐 실린 기준 표시(rs) — 쓴 기준이 앞 막대(앞 분기 · 4분기 앞)와 달라 방향 · 말이 바뀌거나,
+  // 둘 다 % 일 때 5%p 넘게(큰 변화는 그 10% 넘게) 벌어지면. 같은 말(둘 다 흑자전환 등)이면 표시하지 않는다. w = 비운 까닭(손에 적는다)
+  const pf=v=>isFinite(v)?v:(v>0?1e9:-1e9);
+  const dl=(k,m,md)=>{
+    const c=val(k,m), B=c==null?{b:null}:base(k,m,md), b=B.b, x=anQDelta(c,b,m);
+    if(!x) return {x:null,rs:null,w:c==null?null:B.w||null};
+    let rs=null;
+    if(!(k===fk&&mixB)){ const kb=anQAdd(k,md==='q'?-1:-4), o=okB(kb)?val(kb,m):null, y=o!=null&&o!==b?anQDelta(c,o,m):null;
+      if(y&&(anQCls(y)!==anQCls(x)||y.t!==x.t||(!x.t&&Math.abs(pf(x.p)-pf(y.p))>Math.max(5,0.1*Math.max(Math.abs(pf(x.p)),Math.abs(pf(y.p))))))) rs={o,b,y,s:B.s,rk:B.rk}; }
+    return {x,rs};
+  };
+  const consBad=!!(r.cons&&!r.j&&r.jw&&r.g&&r.g.op!=null);        // 예상치는 있는데 기준이 달라 보여(매출이 예상의 몇 배) 대조 못 함
+  const consOf=m=>fk&&!mixB&&!consBad&&r.cons&&num(r.cons[m])?r.cons[m]:null;
+  const consAge=r.cons&&r.cons.stale?' (오래된 예상치'+(r.cons.age!=null?' · 발표 '+r.cons.age+'일 전 기록':'')+')':'';   // 표의 '오래된 예상치' 표지와 같게
+  let mode=S.anQB==='y'?'y':'q';
+  const top=el('div','anQTop'); top.appendChild(el('span','lab','변화 기준'));
+  const btn={}; [['q','전분기 대비'],['y','전년 동기 대비']].forEach(([m,t])=>{ const b=el('button','frChip',t); b.type='button';
+    b.onclick=()=>{ if(mode!==m){ mode=m; S.anQB=m; draw(); } }; btn[m]=b; top.appendChild(b); });
+  const box=el('div','anQPs'), lg=el('div','anLeg anQLeg'), tipEl=el('div','anQTip'); tipEl.hidden=true; tipEl.setAttribute('role','status');
+  wrap.appendChild(top);
+  const SRC={'잠정':'잠정실적 공시','DART':'분기 보고서','네이버':'네이버 재무 요약','공시':'이번 잠정실적 공시에 함께 실린 값'};
+  // 기준이 다른 까닭 한 줄 — fs 라벨로 갈랐으면 두 기준 이름, 값으로 갈랐으면(네이버 이력) 공시에 적힌 값 ↔ 막대 값
+  const gapWhy=k=>{ const x=byK[k], ab=x&&x.gap_ab;
+    if(x&&x.gap_how==='anchor'&&ab){ const xb=byK[ab[2]];
+      return '이번 잠정실적('+x.basis+')에 적힌 '+(ab[2]===anQAdd(k,-1)?'직전 분기':'전년 동기')+' 매출 '+anJo(anQWon(ab[0]),'이','가')+' 그 분기 막대('+((xb&&SRC[xb.src])||'')+') '
+        +anJo(anQWon(ab[1]),'과','와')+' 크게 달라('+(ab[0]/ab[1]).toFixed(2)+'배 — 연결 · 별도처럼 기준이 다른 숫자로 보인다)'; }
+    return '이번 잠정실적은 '+((x&&x.basis)||'')+' 기준 공시, 막대(분기 보고서)는 '+(hbOf(k)||'다른')+' 기준이라'; };
+  if(mixB) wrap.appendChild(el('p','anQWarn',gapWhy(fk)+' 나란히 그리지 않았다 — 이번 분기는 값과 변화(공시에 함께 실린 직전 · 전년 값과 맞댐)만.'));
+  const tag=k=>{ const x=byK[k]; if(!x) return ' (자료 없음)';
+    return (x.src==='잠정'?' 잠정'+(mis(k)?' ('+x.basis+')':''):'')+(x.src==='공시'?' (공시 값)':'')+(x.fix?' (누적 바로잡음)':'')
+      +(x.refill?' (1년 뒤 보고서 값)':'')+(x.bad&&!x.refill?' (표 못 읽음)':'')+(x.fx?' (원화 환산)':'')
+      +(x.part?' (분할 첫 기간)':'')+(x.unit_bad?' (단위 달라 뺌)':''); };
+  wrap.append(box, lg, tipEl, anQTable(slots, val, dl, fk, tag));
+  let cols=[], cur=null, lastW=0, geo=null;
+  // 그릴 폭 = 실제 폭(폰에서 320 으로 그려 줄이면 10px 글자가 9px 대로 작아진다). 너무 좁으면 200 에서 멈춘다
+  const width=()=>Math.max(200,Math.round((wrap.isConnected&&wrap.clientWidth)||(host&&host.clientWidth)||760));
+
+  const panel=(m,nm,md,G0,fl)=>{
+    const {W,L,R,sw,bw,rad}=G0;
+    const p=el('div','anQP'), hk=fk||slots[slots.length-1], hv=val(hk,m), h=el('div','anQH');
+    h.appendChild(el('b',null,nm));
+    h.appendChild(el('span','v',anQ(hk)+(byK[hk]&&byK[hk].src==='잠정'?' 잠정':'')+' '+anQWon(hv)+(hk===fk&&mixB?' ('+r.basis+')':'')));
+    [['q','전분기'],['y','전년']].forEach(([mm,lab])=>{ const o=dl(hk,m,mm); if(o.rs) fl.rs=true;   // 머리의 '*' 도 범례 '*' 줄을 부른다(두 기준 모두)
+      h.appendChild(el('span','c '+anQCls(o.x),lab+' '+anQDTxt(o.x,false,true)+(o.rs?'*':''))); });
+    if(hk===fk&&r.cons&&num(r.cons[m])){ const c0=consOf(m);
+      if(c0==null) h.appendChild(el('span','c na','발표 전 예상 '+anQWon(r.cons[m])+' — 대조 못 함'+consAge));
+      else{ const g=pre?(r.g||{})[m]:null, dx=anQDelta(hv,c0,m);
+        h.appendChild(el('span','c '+anQCls(dx),'발표 전 예상 '+anQWon(c0)+' 대비 '+(g!=null&&!(dx&&dx.t)?sgP(g,1):anQDTxt(dx,false,true))+consAge)); } }
+    p.appendChild(h);
+    const vals=slots.map(k=>val(k,m)), drw=slots.map(k=>!mis(k)), nv=vals.filter(v=>v!=null).length;
+    if(slots.length>1&&nv<=1){           // 그릴 게 없다(금융사 매출 등) — 머리만 두고 말로
+      p.appendChild(el('p','anQNo',(nv?'이 기간 '+nm+' 값이 한 분기뿐이라 그림 대신 위 숫자만.':'이 기간 분기 자료에 '+nm+' 줄이 없다.'+(m==='rev'?' 금융사는 보통 매출 대신 이자수익 · 영업수익으로 적는다.':''))));
+      return p; }
+    const cv=fi>=0?consOf(m):null;
+    const all=vals.filter((v,i)=>v!=null&&drw[i]).concat(cv!=null?[cv]:[]);
+    let hi=Math.max(0,...all), lo=Math.min(0,...all); if(hi===lo) hi=lo+1;
+    const D=slots.map(k=>dl(k,m,md)), ds=D.map(o=>o.x);
+    if(D.some(o=>o.rs)) fl.rs=true;
+    const padT=15, BH=60, padB=lo<0?15:3, G=9, SH=AN_QSH;
+    const zy=padT+hi/(hi-lo)*BH, yv=v=>padT+(hi-v)/(hi-lo)*BH, sTop=padT+BH+padB+G, sMid=sTop+SH/2, ly=sTop+SH+15;
+    const bt=i=>{ const v=vals[i]; if(v==null||!drw[i]) return null; const y=yv(v); return Math.abs(y-zy)<1?zy-(v<0?-1:1):y; };   // 막대 끝 y
+    const fz=sw<56?10/11:1, qW=t=>anQW(t)*fz, qF=t=>qW(t)<=sw-4;   // 좁은 칸은 글자 10px — 너비 어림도 같이
+    // 막대 끝 값 — 앞자리부터 놓는다: 이번 분기 · 마지막 · 가장 큰 · 가장 작은 값, 그다음(제 칸에 들어가는 게 열에 일곱 넘으면) 제 칸에 들어가는 값 전부,
+    // 그다음 넘치는 값(큰 값부터) 옆으로 비켜. 이웃 막대와 겹치면 — 이번 분기 값은 그 막대 위(음수면 아래)로 올려 적고(금색 테두리 글자),
+    // 나머지는 건너뛴다. 앞에 놓인 글자와 겹쳐도 건너뛴다(손을 올리면 그 분기 숫자)
+    const labs=vals.map((v,i)=>v==null||!drw[i]?null:anQWon(v)), lx=slots.map((k,i)=>L+(i+.5)*sw);
+    const ly0=vals.map((v,i)=>v==null||!drw[i]?0:v<0?bt(i)+12:bt(i)-4);
+    const lix=labs.map((s,i)=>s==null?-1:i).filter(i=>i>=0), lfit=labs.map(s=>s!=null&&qF(s)), lmany=lfit.filter(Boolean).length>=lix.length*0.7;
+    const imax=lix.length?lix.reduce((a,i)=>vals[i]>vals[a]?i:a,lix[0]):-1, imin=lix.length?lix.reduce((a,i)=>vals[i]<vals[a]?i:a,lix[0]):-1;
+    const show=labs.map(()=>false), lacc=[];
+    [fi,lix.length?lix[lix.length-1]:-1,imax,imin].concat(lmany?lix.filter(i=>lfit[i]):[],lmany?lix.filter(i=>!lfit[i]).sort((a,b)=>Math.abs(vals[b])-Math.abs(vals[a])):[]).forEach(i=>{
+      if(i==null||i<0||show[i]||labs[i]==null) return;
+      const hw=qW(labs[i])/2+2, c=Math.max(L+hw,Math.min(W-R-hw,L+(i+.5)*sw));
+      let y0=ly0[i];
+      for(let j=0;j<slots.length;j++){ if(j===i) continue; const yt=bt(j), x0=L+(j+.5)*sw-bw/2; if(yt==null||x0+bw<=c-hw||x0>=c+hw) continue;
+        if(vals[i]>=0?(vals[j]>=0&&yt<y0+2):(vals[j]<0&&yt>y0-10)){ if(i!==fi) return; y0=vals[i]>=0?Math.min(y0,yt-4):Math.max(y0,yt+12); } }
+      if(!lacc.every(([a,b,y])=>c+hw<=a||c-hw>=b||Math.abs(y-y0)>=12)) return;
+      lacc.push([c-hw,c+hw,y0]); show[i]=true; lx[i]=c; ly0[i]=y0; });
+    // 띠 글자 — 같은 차례(이번 분기 · 마지막 · 가장 크게 는 · 가장 크게 준 칸 먼저). 말(흑자전환 등)이 한 줄에 안 들어가면 두 줄로, 비켜 적는 글자는 한 줄
+    const nar=sw<40, slab=D.map((o,i)=>vals[i]==null?null:anQDTxt(o.x,nar)+(o.rs?'*':''));
+    const two=sw>=24&&ds.some((x,i)=>x&&x.t&&slab[i]!=null&&!qF(slab[i]));
+    const sfit=i=>slab[i]!=null&&(ds[i]&&ds[i].t&&two?qF(slab[i].slice(0,2))&&qF(slab[i].slice(2)):qF(slab[i]));
+    const six=slab.map((s,i)=>s==null?-1:i).filter(i=>i>=0), smany=six.filter(sfit).length>=six.length*0.7, dx=six.filter(i=>ds[i]);
+    const iup=dx.filter(i=>ds[i].d>0).sort((a,b)=>pf(ds[b].p)-pf(ds[a].p))[0], idn=dx.filter(i=>ds[i].d<0).sort((a,b)=>pf(ds[a].p)-pf(ds[b].p))[0];
+    const sshow=slab.map(()=>false), sx=slots.map((k,i)=>L+(i+.5)*sw), one=slab.map(()=>true), sacc=[];
+    [fi,dx.length?dx[dx.length-1]:-1,iup,idn].concat(smany?six.filter(sfit):[],smany?dx.filter(i=>!sfit(i)).sort((a,b)=>Math.abs(pf(ds[b].p))-Math.abs(pf(ds[a].p))):[]).forEach(i=>{
+      if(i==null||i<0||sshow[i]||slab[i]==null) return;
+      const w2=!!(ds[i]&&ds[i].t&&two&&sfit(i)), hw=(w2?Math.max(qW(slab[i].slice(0,2)),qW(slab[i].slice(2))):qW(slab[i]))/2+2;
+      const c=w2?L+(i+.5)*sw:Math.max(L+hw,Math.min(W-R-hw,L+(i+.5)*sw));
+      if(sacc.every(([a,b])=>c+hw<=a||c-hw>=b)){ sacc.push([c-hw,c+hw]); sshow[i]=true; sx[i]=c; one[i]=!w2; } });
+    const H=ly+(two?13:0)+4;
+    const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+H,width:W,height:H,class:'anQSvg'+(fz<1?' sm':''),role:'img','aria-label':nm+' — 분기 막대와 '+(md==='q'?'전분기':'전년 동기')+' 대비 변화 띠'});
+    svg.style.maxWidth=W+'px';
+    const tx=(x,y,cls,s)=>{ const t=svgEl('text',{x,y,'text-anchor':'middle',class:cls}); t.textContent=s; svg.appendChild(t); };
+    slots.forEach((k,i)=>{ const c=svgEl('rect',{x:L+i*sw+1,y:0,width:Math.max(0,sw-2),height:H,rx:4,class:'anQCol'+(i===fi?' f':'')}); cols[i].push(c); svg.appendChild(c);
+      if(i&&k.slice(0,4)!==slots[i-1].slice(0,4)) svg.appendChild(svgEl('line',{x1:L+i*sw,x2:L+i*sw,y1:0,y2:H,class:'anQYr'})); });
+    svg.appendChild(svgEl('line',{x1:L,x2:W-R,y1:zy,y2:zy,class:'anQZ'}));
+    svg.appendChild(svgEl('line',{x1:L,x2:W-R,y1:sMid,y2:sMid,class:'anQSz'}));
+    slots.forEach((k,i)=>{
+      const cx=L+(i+.5)*sw, v=vals[i], f=i===fi, x=ds[i], o=D[i], xk=byK[k], cl=anQCls(x,nar);
+      if(v==null) tx(cx,zy-4,'anQVal na','—');
+      else if(!drw[i]){                  // 기준이 다른 잠정 칸 — 막대 대신 0 줄에 금색 점선 + 기준 이름
+        svg.appendChild(svgEl('line',{x1:cx-bw/2-2,x2:cx+bw/2+2,y1:zy,y2:zy,class:'anQMis'}));
+        tx(cx,zy-5,'anQVal f',anQFit(xk.basis+' 공시',sw)?xk.basis+' 공시':xk.basis); }
+      else{ const y=bt(i);
+        svg.appendChild(svgEl('path',{d:anQBarD(cx-bw/2,bw,zy,y,rad),class:'anQBar'+(f?' f':'')+(xk&&xk.part?' pt':'')}));
+        if(f&&cv!=null) svg.appendChild(svgEl('path',{d:anQBarD(cx-bw/2-3,bw+6,zy,yv(cv),rad),class:'anQCons'}));   // 예상 점선 틀 — 값 글자보다 먼저(글자가 위에)
+        if(show[i]) tx(lx[i],ly0[i],'anQVal'+(f?' f':''),labs[i]); }
+      if(xk&&xk.part) fl.part=true;
+      // 띠 높이 = 변화율. 말(흑자전환 · 적자확대 …)은 기준이 음수라 % 크기가 뜻이 없다 — 100% 높이에서 멈추고 꺾쇠 없음
+      if(x&&(cl==='up'||cl==='dn')){ const a=x.t?Math.min(isFinite(x.p)?Math.abs(x.p):100,100):isFinite(x.p)?Math.abs(x.p):Infinity, hh=anQHH(a), up=x.d>0;
+        svg.appendChild(svgEl('path',{d:anQBarD(cx-bw/2,bw,sMid,up?sMid-hh:sMid+hh,Math.min(2,bw/3)),class:'anQD '+cl+(o.rs?' rs':'')}));
+        if(a>AN_QX){ const e=up?sMid-hh-1.5:sMid+hh+1.5, dd=up?-3.5:3.5;   // 꺾쇠 = 10배 넘는 변화(띠는 거기서 멈춤)
+          svg.appendChild(svgEl('path',{d:'M'+(cx-3.5)+' '+e+'L'+cx+' '+(e+dd)+'L'+(cx+3.5)+' '+e+'Z',class:'anQD '+cl})); } }
+      if(sshow[i]){ const s=slab[i], c2='anQDl '+cl+(x&&x.t?' w':'');
+        if(x&&x.t&&two&&!one[i]) [s.slice(0,2),s.slice(2)].forEach((u,j)=>tx(cx,ly+j*13,c2,u));
+        else tx(sx[i],ly,c2,s); }
+      svg.appendChild(svgEl('rect',{x:L+i*sw,y:0,width:sw,height:H,class:'anQHit','data-i':i}));
+    });
+    p.appendChild(svg);
+    return p;
+  };
+
+  const axis=G0=>{
+    const {W,L,sw}=G0, H=28, svg=svgEl('svg',{viewBox:'0 0 '+W+' '+H,width:W,height:H,class:'anQSvg','aria-hidden':'true'});
+    svg.style.maxWidth=W+'px';
+    slots.forEach((k,i)=>{ const t=svgEl('text',{x:L+(i+.5)*sw,y:11,'text-anchor':'middle',class:'anQAx'+(k===fk?' f':'')}); t.textContent=anQ(k).slice(5); svg.appendChild(t); });
+    for(let s=0,i=1;i<=slots.length;i++){
+      if(i<slots.length&&slots[i].slice(0,4)===slots[s].slice(0,4)) continue;
+      const x0=L+s*sw, x1=L+i*sw, y=slots[s].slice(0,4), t=svgEl('text',{x:(x0+x1)/2,y:25,'text-anchor':'middle',class:'anQAx yr'});
+      t.textContent=x1-x0>=36?y:"'"+y.slice(2); svg.appendChild(t);
+      if(s) svg.appendChild(svgEl('line',{x1:x0,x2:x0,y1:0,y2:H,class:'anQYr'}));
+      s=i;
+    }
+    return svg;
+  };
+
+  const legend=(md,fl)=>{
+    lg.innerHTML='';
+    const it=(txt,style,cls)=>{ const s=el('span'), i=el('i',cls||null); if(style) i.style.cssText=style; s.append(i,document.createTextNode(txt)); lg.appendChild(s); };
+    it('분기 값(0 에서 자라는 막대)','background:rgba(163,167,174,.6)');
+    if(fk&&!mixB) it(pre?'이번 발표(잠정)':'이 발표 분기','background:rgba(214,180,106,.88)');
+    if(AN_QM.some(([m])=>consOf(m)!=null)) it('발표 전 예상',null,'d');
+    if(fl.part) it('분할 · 신설 첫 기간',null,'pt');
+    it('늘어남','background:#e36456'); it('줄어듦','background:#5b8cf2');
+    // 띠 눈금 보기 — 10% · 100% · 10배 높이, 10배 막대 위 꺾쇠(그림의 꺾쇠와 같은 모양 = 10배 넘어 잘림)
+    const ky=el('span','anQKey'), ks=svgEl('svg',{width:142,height:30,viewBox:'0 0 142 30','aria-hidden':'true'});
+    [[10,'10%',1],[100,'100%',42],[AN_QX,'10배+',92]].forEach(([a,t,x],j)=>{ const hh=anQHH(a);
+      ks.appendChild(svgEl('rect',{x,y:29-hh,width:7,height:hh,rx:1.5,class:'anQD up'}));
+      if(j===2){ const e=29-hh-1.5; ks.appendChild(svgEl('path',{d:'M'+x+' '+e+'L'+(x+3.5)+' '+(e-3.5)+'L'+(x+7)+' '+e+'Z',class:'anQD up'})); }
+      const tt=svgEl('text',{x:x+10,y:28,class:'anQKt'}); tt.textContent=t; ks.appendChild(tt); });
+    ky.append(document.createTextNode('띠 눈금'),ks); lg.appendChild(ky);
+    lg.appendChild(el('span','anQNote','띠 = '+(md==='q'?'전분기':'전년 동기')+' 대비 변화율. 높이는 눌린 눈금(작은 변화도 보이고 큰 변화는 덜 자란다) — 세 칸 · 모든 회사가 같은 눈금이라 서로 견줄 수 있다. 꺾쇠 = 10배 넘음(띠는 거기서 멈춤). 적자가 끼면 % 대신 말로(흑자전환 · 적자축소 …) — 그 띠는 100% 높이에서 멈추고, 머리 · 손의 말 뒤 금액은 비교 분기보다 늘거나 준 금액. \'—\' = 값 · 비교 기준이 없음(손을 올리면 까닭).'));
+    if(fl.rs) lg.appendChild(el('span','anQNote','* · 연한 띠 = 앞 막대가 아니라 고쳐 실린 기준 값(그 분기 보고서 · 1년 뒤 보고서 · 이번 공시에 실린 값)과 맞댄 변화 — 손을 올리면 두 값.'));
+  };
+
+  // '*' 기준 값의 출처 말
+  const rsSrc=(o,mm)=>o.s==='f'?'이번 공시에 적힌 '+(mm==='q'?'직전 분기':'전년 동기')+' 값':o.s==='r'?'1년 뒤 보고서('+anQ(o.rk)+')에 고쳐 실린 앞 분기 값'
+    :o.s==='p'?'이 분기 보고서에 고쳐 실린 전년 값':'고쳐 실린 값';
+  const fill=i=>{
+    const k=slots[i], x=byK[k], notes=[], note=(t,w)=>notes.push([t,w]); tipEl.innerHTML='';
+    const hd=el('div','h'); hd.appendChild(el('b',null,anQ(k)));
+    hd.appendChild(document.createTextNode(x?(SRC[x.src]||x.src||'')+(x.src==='잠정'&&x.basis?' · '+x.basis:''):'자료 없음'));
+    if(k===fk) hd.appendChild(el('em',null,' · 이번 발표')); tipEl.appendChild(hd);
+    const g=el('div','g');
+    const wfs={};
+    AN_QM.forEach(([m,nm])=>{ const v=val(k,m), c=el('span','c'); g.appendChild(el('span','n',nm)); g.appendChild(el('b',null,anQEx(v)));
+      [['q','전분기'],['y','전년']].forEach(([mm,lab],j)=>{ if(j) c.appendChild(document.createTextNode(' · ')); const o=dl(k,m,mm);
+        c.appendChild(el('span',anQCls(o.x)+(mm===mode?' cur':''),lab+' '+anQDTxt(o.x,false,true)+(o.rs?'*':'')));
+        if(o.w==='fs') wfs[mm]=1;
+        if(o.rs) note('* '+nm+' '+(mm==='q'?'전분기':'전년 동기')+' — '+(mm==='q'?'앞 분기':'4분기 앞')+' 막대 '+anQEx(o.rs.o)+' 대신 '+rsSrc(o.rs,mm)+' '
+          +anJo(anQEx(o.rs.b),'과','와')+' 맞댔다(막대끼리면 '+anQDTxt(o.rs.y,false,true)+')'); });
+      g.appendChild(c); });
+    tipEl.appendChild(g);
+    if(k===fk&&r.cons){ const c=r.cons; note('발표 전 예상 — 매출 '+anQEx(c.rev)+' · 영업이익 '+anQEx(c.op)+' · 순이익 '+anQEx(c.ni)+consAge+(consBad?' — '+r.jw:mixB?' — 이번 공시와 기준이 달라 대조 못 함':'')); }
+    if(k===fk&&mixB) note(gapWhy(fk)+' 이번 분기는 막대를 그리지 않고, 변화는 공시에 함께 실린 직전 분기 · 전년 동기 값과 맞댔다',1);
+    else if(k===fk&&pre) note('이 분기의 비교 기준은 잠정실적 공시에 적힌 직전 분기 · 전년 동기 값(표의 전년비와 같은 수)');
+    else if(mis(k)) note(gapWhy(k)+' 이 칸은 막대와 견주지 않는다',1);
+    [['q','전분기'],['y','전년 동기']].forEach(([mm,lab])=>{ if(!wfs[mm]) return; const kb=anQAdd(k,mm==='q'?-1:-4);
+      note(lab+' 대비는 비웠다 — '+anQ(kb)+' 막대는 '+(AN_FS[(byK[kb]||{}).fs]||'')+', 이 분기는 '+(AN_FS[(x||{}).fs]||'')+' 기준(연결 · 별도가 바뀐 분기)'); });
+    if(x&&x.src==='공시') note('분기 보고서 자료가 없어 이번 잠정실적 공시에 함께 실린 '+(k===anQAdd(fk,-1)?'직전 분기':'전년 동기')+' 값으로 그렸다');
+    if(x&&x.fix){ const n=Math.round(+k.slice(4,6)/3); note('이 분기 보고서는 누적('+(n>=4?'한 해 합':'1~'+n+'분기 합')+')만 실어서, 다음 해 같은 분기 보고서에 함께 실린 이 분기 3개월 값으로 그렸다'); }
+    if(x&&x.refill) note('이 분기 보고서의 손익 표를 못 읽어(매출이 0 이하로 읽힘) 1년 뒤 같은 분기 보고서에 함께 실린 이 분기 값으로 그렸다');
+    else if(x&&x.bad) note('이 분기 보고서의 손익 표를 못 읽어(매출이 0 이하로 읽힘) 비웠다',1);
+    if(x&&x.fx) note('이 분기 보고서는 외화(달러 등)로 적혀 있어 월평균 환율로 원화로 바꾼 값이다');
+    if(x&&x.part) note('분할 · 신설 첫 기간 — 3개월이 안 되는 기간(분할한 달부터)이라 테두리만 그리고, 다음 분기 · 다음 해의 비교 기준으로 쓰지 않는다',1);
+    [['q','전분기'],['y','전년 동기']].forEach(([mm,lab])=>{ const kb=anQAdd(k,mm==='q'?-1:-4), xb=byK[kb];
+      if(xb&&xb.part&&AN_QM.some(([m])=>val(k,m)!=null&&!dl(k,m,mm).x)) note(lab+' 기준 분기('+anQ(kb)+')가 분할 첫 기간이라 '+lab+' 대비는 비웠다'); });
+    // 그 밖의 '—'(값은 있는데 변화가 빈 칸) — 기준 분기 값이 없거나 뺀 까닭(범례의 '손을 올리면 까닭')
+    [['q','전분기'],['y','전년 동기']].forEach(([mm,lab])=>{ const kb=anQAdd(k,mm==='q'?-1:-4), xb=byK[kb];
+      if(wfs[mm]||(xb&&xb.part)||(k===fk&&mixB)||mis(k)) return;
+      const ms=AN_QM.filter(([m])=>val(k,m)!=null&&!dl(k,m,mm).x); if(!ms.length) return;
+      const why=xb&&xb.unit_bad?'값은 단위 · 통화가 공시와 달라 뺐다':xb&&xb.bad&&!xb.refill?'손익 표를 못 읽어 비웠다'
+        :ms.every(([m])=>m==='rev'&&val(kb,m)!=null)?'매출이 0 이하라 견주지 않는다':'값이 없다';
+      note(lab+' 대비'+(ms.length<AN_QM.length?'('+ms.map(([,nm])=>nm).join(' · ')+')':'')+'는 비웠다 — '+anQ(kb)+' '+why); });
+    if(x&&x.unit_bad) note('이 분기 보고서 값은 단위 · 통화가 공시와 달라(달러 보고 등) 뺐다',1);
+    notes.forEach(([t,w])=>tipEl.appendChild(el('div','ce'+(w?' w':''),t)));
+    tipEl.hidden=false;
+  };
+  const show=(i,e)=>{
+    if(!cols[i]) return;
+    if(cur!==i){ if(cur!=null&&cols[cur]) cols[cur].forEach(c=>c.classList.remove('on')); cols[i].forEach(c=>c.classList.add('on')); cur=i; fill(i); }
+    const wr=wrap.getBoundingClientRect(), tw=tipEl.offsetWidth, th=tipEl.offsetHeight;
+    let x=e.clientX-wr.left+16, y=e.clientY-wr.top+14;
+    if(x+tw>wr.width) x=e.clientX-wr.left-16-tw;
+    if(x<0) x=Math.max(0,Math.min(wr.width-tw,e.clientX-wr.left-tw/2));
+    if(y+th>wr.height) y=Math.max(0,e.clientY-wr.top-14-th);
+    tipEl.style.left=Math.round(x)+'px'; tipEl.style.top=Math.round(y)+'px';
+  };
+  const hide=()=>{ if(cur!=null&&cols[cur]) cols[cur].forEach(c=>c.classList.remove('on')); cur=null; tipEl.hidden=true; };
+  const onPt=e=>{ const t=e.target&&e.target.closest?e.target.closest('.anQHit'):null; if(t) show(+t.getAttribute('data-i'),e); else hide(); };
+  wrap.addEventListener('pointermove',onPt); wrap.addEventListener('pointerdown',onPt);
+  wrap.addEventListener('pointerleave',e=>{ if(e.pointerType!=='touch') hide(); });   // 손가락은 떼면 바로 pointerleave — 누른 칸 숫자를 남겨 둔다
+  // 키보드 — 그림에 초점을 두고 ← → (Home · End) 로 분기를 옮기면 그 분기 숫자, Esc 로 닫기
+  wrap.tabIndex=0; wrap.setAttribute('aria-label','분기 실적 그림 — 초점을 두고 왼쪽 · 오른쪽 화살표로 분기를 옮기면 그 분기 숫자');
+  wrap.addEventListener('keydown',e=>{
+    if(e.target!==wrap||!geo) return;
+    const n=slots.length; let i=cur==null?(fi>=0?fi:n-1):cur;
+    if(e.key==='ArrowLeft') i=cur==null?i:Math.max(0,i-1); else if(e.key==='ArrowRight') i=cur==null?i:Math.min(n-1,i+1);
+    else if(e.key==='Home') i=0; else if(e.key==='End') i=n-1;
+    else if(e.key==='Escape'){ hide(); return; } else return;
+    e.preventDefault();
+    const sv=box.querySelector('svg.anQSvg'); if(!sv) return;
+    const br=sv.getBoundingClientRect(), k=br.width/geo.W;
+    show(i,{clientX:br.left+(geo.L+(i+.5)*geo.sw)*k,clientY:br.top+24});
+  });
+  wrap.addEventListener('blur',hide);
+
+  const draw=()=>{
+    const md=mode, Wf=width(), L=2, R=2, n=slots.length, sw=Math.min((Wf-L-R)/n,Math.max(96,(Wf-L-R)/AN_QN)), W=Math.round(L+R+sw*n),
+      bw=Math.min(24,Math.max(6,sw*0.46)), rad=Math.min(4,bw/3);
+    geo={W,L,R,sw,bw,rad}; lastW=Wf; hide();
+    ['q','y'].forEach(m=>{ btn[m].classList.toggle('on',md===m); btn[m].setAttribute('aria-pressed',String(md===m)); });
+    box.innerHTML=''; cols=slots.map(()=>[]);
+    const fl={rs:false,part:false};
+    AN_QM.forEach(([m,nm])=>box.appendChild(panel(m,nm,md,geo,fl)));
+    box.appendChild(axis(geo));
+    legend(md,fl);
+  };
+  draw();
+  // 폭이 바뀔 때만 다시 그린다 — 그릴 폭(width(), 200 밑은 200)끼리 견준다(높이만 바뀐 알림 · 표 펼침은 지나간다)
+  if(window.ResizeObserver){ const ro=new ResizeObserver(()=>{ if(!wrap.isConnected){ ro.disconnect(); return; } if(wrap.clientWidth>60&&Math.abs(width()-lastW)>12) draw(); }); ro.observe(wrap); }
+  // 출처 줄(anBoard)이 쓸 것 — 보이는 칸이나 그 칸의 비교 기준 분기(앞 분기 · 4분기 앞)에 걸린 표시만
+  const used=k=>slots.indexOf(k)>=0||slots.some(s=>anQAdd(s,-1)===k||anQAdd(s,-4)===k), ks=Object.keys(byK).sort();
+  const pB=ks.find(k=>byK[k].part&&slots.indexOf(k)<0&&used(k));
+  wrap.anInfo={fix:ks.some(k=>byK[k].fix&&used(k)), refill:ks.some(k=>byK[k].refill&&used(k)), fx:ks.some(k=>byK[k].fx&&used(k)),
+    unit:ks.some(k=>byK[k].unit_bad&&used(k)), part:slots.some(k=>byK[k]&&byK[k].part), partB:pB?anQ(pB):null};
+  return wrap;
+}
+
+// 그림의 표 쌍둥이 — 분기마다 값(억까지) · 전분기 · 전년 동기 대비(새 분기 위)
+function anQTable(slots, val, dl, fk, tag){
+  const det=el('details','anQTv'); det.appendChild(el('summary',null,'숫자 표로 보기 — 분기마다 값 · 전분기 · 전년 동기 대비'));
+  const w=el('div','frTblWrap'), t=el('table','frTbl anQT'), hr=el('tr');
+  ['분기'].concat(...AN_QM.map(([,nm])=>[nm,'전분기','전년'])).forEach((x,i)=>hr.appendChild(el('th',i?null:'l',x)));
+  t.appendChild(hr);
+  let star=false;
+  slots.slice().reverse().forEach(k=>{
+    const tr=el('tr',k===fk?'f':null);
+    tr.appendChild(el('td','l',anQ(k)+tag(k)));
+    AN_QM.forEach(([m])=>{ tr.appendChild(el('td',null,anQEx(val(k,m))));
+      ['q','y'].forEach(mm=>{ const o=dl(k,m,mm); if(o.rs) star=true; tr.appendChild(el('td',anQCls(o.x),anQDTxt(o.x,false,true)+(o.rs?'*':''))); }); });
+    t.appendChild(tr);
+  });
+  w.appendChild(t); det.appendChild(w);
+  if(star) det.appendChild(el('p','anQFoot','* = 앞 막대가 아니라 고쳐 실린 기준 값(그 분기 보고서 · 1년 뒤 보고서 · 이번 공시에 실린 값)과 맞댄 변화'));
+  return det;
+}
+
+function anPxChart(px, r, mk){
+  const W=400, L=38, Rr=10, T=12, H=170, B=20, n=px.length;
+  const vals=[]; px.forEach(p=>{ if(p[1]!=null) vals.push(p[1]); if(p[2]!=null) vals.push(p[2]); });
+  let lo=Math.min(...vals), hi=Math.max(...vals); const pad=Math.max(1,(hi-lo)*0.08); lo-=pad; hi+=pad;
+  const xs=i=>L+(n<=1?0:i/(n-1))*(W-L-Rr), ys=v=>T+(H-T-B)-((v-lo)/(hi-lo))*(H-T-B);
+  const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+H,class:'anSvg',role:'img','aria-label':'발표 앞뒤 주가 — 발표 전날 = 100'});
+  const re=r.re||{}, ib=px.findIndex(p=>p[0]===re.b), ia=re.a?px.findIndex(p=>p[0]===re.a):-1;
+  if(ib>=0){ const xa=ia>=0?xs(ia):xs(Math.min(n-1,ib+1)); svg.appendChild(svgEl('rect',{x:xs(ib),y:T,width:Math.max(1,xa-xs(ib)),height:H-T-B,class:'anWin'})); }
+  const step=Math.max(1,(hi-lo)/4), nice=anNice(step); for(let v=Math.ceil(lo/nice)*nice; v<=hi; v+=nice){ svg.appendChild(svgEl('line',{x1:L,x2:W-Rr,y1:ys(v),y2:ys(v),class:'anGl'+(Math.abs(v-100)<1e-9?' z':'')})); const tx=svgEl('text',{x:L-4,y:ys(v)+3,'text-anchor':'end',class:'anAx'}); tx.textContent=Math.round(v*10)/10; svg.appendChild(tx); }
+  const id=px.findIndex(p=>p[0]>=r.d); if(id>=0){ svg.appendChild(svgEl('line',{x1:xs(id),x2:xs(id),y1:T,y2:H-B,class:'anDay'})); const rt=xs(id)>W*0.62;
+    const tx=svgEl('text',{x:xs(id)+(rt?-4:4),y:T+9,'text-anchor':rt?'end':'start',class:'anAxL'}); tx.textContent='발표 '+anDay(r.d); svg.appendChild(tx); }
+  const path=k=>{ let s='', up=false; px.forEach((p,i)=>{ if(p[k]==null){ up=false; return; } s+=(up?'L':'M')+xs(i).toFixed(1)+' '+ys(p[k]).toFixed(1); up=true; }); return s; };
+  svg.appendChild(svgEl('path',{d:path(2),class:'anMk'})); svg.appendChild(svgEl('path',{d:path(1),class:'anPx'}));
+  px.forEach((p,i)=>{ const c=svgEl('circle',{cx:xs(i),cy:ys(p[1]),r:5,fill:'transparent'}); tip(c,anDay(p[0])+' 주가 '+p[1]+(p[2]!=null?' · '+(mk||'시장')+' '+p[2]:'')); svg.appendChild(c); });
+  [[0,'start'],[n-1,'end']].forEach(([i,a])=>{ const tx=svgEl('text',{x:xs(i),y:H-5,'text-anchor':a,class:'anAx'}); tx.textContent=anDay(px[i][0]); svg.appendChild(tx); });
+  const w=el('div'); w.appendChild(svg);
+  const lg=el('div','anLeg'); const s1=el('span'); const i1=el('i'); i1.style.cssText='background:none;border-top:2px solid var(--p-gold2);height:0'; s1.append(i1,document.createTextNode(r.name||r.code));
+  const s2=el('span'); const i2=el('i'); i2.style.cssText='background:none;border-top:2px dashed rgba(163,167,174,.9);height:0'; s2.append(i2,document.createTextNode(mk||'시장'));
+  const s3=el('span'); const i3=el('i'); i3.style.background='rgba(214,180,106,.25)'; s3.append(i3,document.createTextNode('전날 → 다음 거래일(반응 창)'));
+  lg.append(s1,s2,s3); w.appendChild(lg);
+  return w;
+}
+
+function anUpcoming(R, d){
+  const box=el('div','fdSec frSec'), ups=R.upcoming||[], t=R.today, nb=anNextBiz(t), W3=anWeeks(t), wk=[t,W3[0]], nx=[W3[1],W3[2]];
+  box.appendChild(fdH('② 발표 예정 — 아직 '+anQ(R.season)+' 잠정실적을 내지 않은 곳','결산실적공시 예고(회사가 날을 미리 알린 것) > IR(실적 설명회) 날 > 작년 이맘때(작년 같은 분기 첫 잠정실적 + 52주 — 추정). 예상 = 지금 걸린 네이버 분기 컨센서스. ★ = 발표 전날 알림'));
+  if(!ups.length){ box.appendChild(el('p','frNote','발표 예정으로 잡힌 곳이 없다.')); return box; }
+  const U=S.anU||(S.anU={k:null,c:true});
+  const yest=anYmd(new Date(anDate(t).getTime()-864e5));
+  const rng={tom:[nb,nb],week:[t,wk[1]],next:[nx[0],nx[1]],all:[t,'99999999'],late:['00000000',yest]};
+  const PS=[['tom','다음 평일 '+anDay(nb)],['week','이번 주(오늘 ~ '+anDay(wk[1])+')'],['next','다음 주('+anDay(nx[0])+' ~)'],['all','앞으로 전부'],['late','추정일 지남 · 아직 발표 없음']];
+  const keep=u=>!U.c||u.cons||u.w||u.src!=='추정';
+  const inR=(u,k)=>u.d>=rng[k][0]&&u.d<=rng[k][1]&&(k==='late'?u.late:!u.late);
+  if(!U.k) U.k=ups.some(u=>inR(u,'tom')&&keep(u))?'tom':'week';
+  const tbl=el('div');
+  const bar=el('div','anBar'); bar.appendChild(el('span','lab','언제'));
+  const chips=[];
+  const draw=()=>{ chips.forEach(([b,k])=>{ b.classList.toggle('on',U.k===k); b.querySelector('em').textContent=String(ups.filter(u=>inR(u,k)&&keep(u)).length); });
+    tbl.innerHTML=''; tbl.appendChild(anUpTable(ups.filter(u=>inR(u,U.k)&&keep(u)), R, d)); };
+  PS.forEach(([k,lab])=>{ const b=el('button','frChip'); b.type='button'; b.appendChild(document.createTextNode(lab)); b.appendChild(el('em')); b.onclick=()=>{ U.k=k; draw(); }; chips.push([b,k]); bar.appendChild(b); });
+  const lw=el('label'), cb=el('input'); cb.type='checkbox'; cb.checked=!!U.c; cb.onchange=()=>{ U.c=cb.checked; draw(); };
+  lw.append(cb, document.createTextNode('예상치 있는 곳 · 예고 · IR · 관심종목만')); lw.title='끄면 작년 이맘때로만 짐작한 예상치 없는 회사(대개 작은 회사)까지 모두'; bar.appendChild(lw);
+  box.append(bar,tbl); draw();
+  box.appendChild(el('p','frNote','예고 = DART "결산실적공시 예고"의 공시 예정일(회사 사정으로 바뀔 수 있다). IR = "기업설명회(IR) 개최" 안내 가운데 목적 · 내용에 실적이 든 것의 날(NDR · 탐방 · 세미나는 뺀다) — 실적 공시는 보통 그날이나 전날. 추정 = 작년 같은 분기 첫 잠정실적 날 + 52주(같은 요일) — 올해도 그럴지는 모른다. 잠정실적을 내지 않는 회사는 분기 보고서(분기 말 45일 안)로만 숫자를 낸다 — 이 표에 없다. "다음 평일"은 주말만 건너뛴다(휴장일 달력은 모른다).'));
+  return box;
+}
+
+function anUpTable(list, R, d){
+  const wrap=el('div','frTblWrap'), t=el('table','frTbl sgTbl anTbl');
+  const hr=el('tr'); ['날','회사','근거','예상 영업이익','작년 같은 분기 영업이익','예상 전년비','예상 매출'].forEach(x=>hr.appendChild(el('th',null,x))); t.appendChild(hr);
+  const addRow=u=>{
+    const c=u.cons||{};
+    const tr=el('tr',u.w?'w':null);
+    tr.appendChild(el('td',null,anDay(u.d)));
+    const nm=el('td','nm'); nm.appendChild(anStarBtn(u, d)); nm.appendChild(el('b',null,u.name||u.code)); nm.appendChild(document.createTextNode(' '));
+    const go=grLink(u.code,'↗','fund'); go.className='sgGo'; go.title='기본적분석 (새 탭)'; nm.appendChild(go);
+    nm.appendChild(el('small',null,' '+u.code+' · '+(u.mkt||'')+(u.rank?' · 시총 '+u.rank+'위':''))); tr.appendChild(nm);
+    const src=el('td','tg'); src.appendChild(el('span','sgChip',u.src));
+    src.appendChild(el('small',null,' '+(u.src==='예고'?(u.ir_d?'IR '+anDay(u.ir_d)+(u.ir_t?' '+u.ir_t:''):''):u.src==='IR'?'실적 설명'+(u.ir_t?' '+u.ir_t:''):'작년 '+anDay(u.ly)+' 기준')));
+    src.title=anSrcName(u);
+    if(u.src==='IR'&&u.ir_p) src.title=u.ir_p+(u.ir_m?' · '+u.ir_m:''); tr.appendChild(src);
+    tr.appendChild(el('td',frSgn(c.op),u.cons?sgWon(c.op):'—'));
+    tr.appendChild(el('td',frSgn(u.ly_op),u.ly_op!=null?sgWon(u.ly_op):'—'));
+    const yy=u.cons&&c.op!=null&&u.ly_op!=null&&u.ly_op>0&&c.op>0?(c.op/u.ly_op-1)*100:null;
+    tr.appendChild(el('td',frSgn(yy),yy!=null?sgP(yy,1):u.cons&&c.op!=null&&u.ly_op!=null?(c.op>0&&u.ly_op<=0?'흑자전환':c.op<=0&&u.ly_op>0?'적자전환':'—'):'—'));
+    tr.appendChild(el('td',null,u.cons?sgWon(c.rev):'—'));
+    t.appendChild(tr);
+  };
+  list.slice(0,AN_PAGE).forEach(addRow);
+  wrap.appendChild(t);
+  if(list.length>AN_PAGE){ const m=el('button','frChip anMore','나머지 '+(list.length-AN_PAGE)+'곳 더 보기'); m.type='button'; m.onclick=()=>{ list.slice(AN_PAGE).forEach(addRow); m.remove(); }; wrap.appendChild(m); }
+  if(!list.length) wrap.appendChild(el('p','frNote','이 칸에 든 회사가 없다.'));
+  return wrap;
+}
+
+function anStats(R){
+  const box=el('div','fdSec frSec'), st=R.stats||{}, rc=st.react||{};
+  box.appendChild(fdH('③ 이 시즌 — 판정별 다음 거래일 반응(시장 대비)','묶음마다 평균 · 중앙값 · 시장보다 오른 비율 · 건수. 10건 아래는 흐리게(표본 적음) — 판정하지 않는다. 같은 시즌 숫자일 뿐 앞날을 말해 주지 않는다'));
+  const ks=Object.keys(rc);
+  if(!ks.length){ box.appendChild(el('p','frNote','아직 반응이 채워진 발표가 없다 — 다음 거래일 장 마감 뒤에 생긴다.')); return box; }
+  const wrap=el('div','frTblWrap'), t=el('table','frTbl sgStat');
+  const hr=el('tr'); ['묶음','건수','평균','중앙값','시장보다 오름'].forEach(x=>hr.appendChild(el('th',null,x))); t.appendChild(hr);
+  ks.forEach(k=>{ const s=rc[k]; const tr=el('tr'); const td=el('td','lab'+(k==='전체'?'':' ind'),k); if(s.few) td.appendChild(el('small',null,'표본 적음')); tr.appendChild(td);
+    tr.appendChild(el('td',null,String(s.n||0)));
+    [['mean',v=>anPp(v)],['med',v=>anPp(v)],['up',v=>v==null?'—':Math.round(v)+'%']].forEach(([f,fn])=>{ const c=el('td',f==='up'?'':frSgn(s[f]),fn(s[f])); if(s.few) c.classList.add('few'); tr.appendChild(c); });
+    t.appendChild(tr); });
+  wrap.appendChild(t); box.appendChild(wrap);
+  box.appendChild(el('p','frNote','반응 = 발표 전날 종가 → 다음 거래일 종가 − 같은 기간 코스피(유가증권) · 코스닥 지수(%p). 예상 · ○ = 발표 전 예상치와 맞댄 판정, 전년 · ○ = 예상치 기록이 없어 전년 동기 영업이익으로만 가른 갈래. 임시(20:10 전) 종가는 세지 않는다.'));
+  return box;
+}
+
+function anSources(R, d){
+  const det=el('details','frDet frSrc');
+  const sm=el('summary'); sm.appendChild(el('b',null,'④ 자료 · 판정 규칙 · 한계')); sm.appendChild(el('span',null,'무엇을 어디서 받아 어떻게 가르는지, 무엇을 못 하는지')); det.appendChild(sm);
+  const ru=(R&&R.rules)||{}, au=(d&&d.auto)||{};
+  const ul=el('ul','frList');
+  ['실적 = DART "영업(잠정)실적(공정공시)" 원문의 당해실적(분기 단독) — 매출액 · 영업이익 · 법인세비용차감전이익 · 당기순이익 · 지배기업 소유주지분 순이익과 그 전기 · 전년동기. 연결 공시가 있으면 연결, 없으면 별도. 자회사 것(지주사가 낸 "자회사의 주요경영사항")은 뺀다. 같은 분기 정정 공시는 한 줄로 — 발표일은 첫 공시, 숫자는 마지막 정정.',
+   '예상치 = 네이버 금융 분기 재무 요약의 컨센서스 칸(FnGuide). 네이버는 "지금" 예상만 주고 지난 예상을 돌려주지 않아, 이 PC 가 평일 '+(au.cons||'06:10')+'(KIND 공시가 시작하는 07:00 전)에 시총 1천여 곳 · 발표 예정 · 관심종목의 예상을 적어 둔다(값이 바뀔 때만 한 줄). 판정에는 발표일 전 마지막 기록(당일은 '+(ru.cons_cut||'07:00')+' 전 기록)만 쓴다 — 발표 뒤 애널리스트가 고친 예상과 맞대지 않으려고.',
+   '판정 = 영업이익 (실제 − 예상) ÷ |예상|(소수 한 자리로 반올림한 값): 서프라이즈 ≥ +'+(ru.surprise||10)+'% · 미스 ≤ '+(ru.miss||-5)+'% · 쇼크 ≤ '+(ru.shock||-10)+'% · 그 사이 보통. 예상 흑자에 실제 적자면 쇼크, 예상 적자에 실제 흑자면 서프라이즈. 예상 이익이 예상 매출의 '+(ru.small_margin||1)+'% 밑이고 차이가 매출의 '+(ru.small_base||0.5)+'% 안이면 그 판정만 보통(뒤집힘은 그대로), 실제 ÷ 예상 매출이 '+((ru.rev_sane||[0.6,1.6]).join('~'))+'배 밖이면 대조 못 함.',
+   '반응 · 예상치 기준일 = 영업이익이 처음 나온 공시. 매출만 먼저 내고 몇 주 뒤 정정 공시로 이익을 내는 회사는 그 정정 날(첫 공시 날 주가에 이익 판정을 붙이지 않는다).',
+   '예상치가 없으면 = 전년 동기 영업이익 대비 증익(+'+(ru.yoy_up||10)+'% 이상) · 비슷 · 감익('+(ru.yoy_dn||-10)+'% 이하) · 흑자전환 · 적자전환 · 적자지속 — "전년" 칩으로 판정과 따로 적는다.',
+   '주가 반응 = 발표 전날 종가 → 발표 다음 거래일 종가(장 전 · 장중 · 장 뒤 발표를 모두 담는다), 시장 대비 = 같은 날들 코스피(유가증권) · 코스닥 지수 수익률을 뺀 것. 네이버 일봉(KRX+NXT 통합 시세, 수정주가) — 20:10 뒤 값만 확정이라 그 전엔 "임시".',
+   '좋은데 빠짐 · 나쁜데 오름 = 판정(없으면 전년비)이 좋음/나쁨인데 시장 대비 반응이 ∓'+(ru.flag||3)+'%p 넘게 반대로 간 것.',
+   '발표 예정 = 결산실적공시 예고(공시 예정일) > IR 개최 안내(목적 · 내용에 실적, NDR · 탐방 · 세미나 뺌) > 작년 같은 분기 첫 잠정실적 + 52주(추정). 관심종목 알림은 예고 · IR 만.',
+   '자동 = 평일 '+(au.cons||'06:10')+' 예상치 기록 · 낮 '+((au.day||[]).join('~'))+' '+(au.every||30)+'분마다 공시 목록 · 원문 · 결과 · '+(au.final||'20:25')+' 확정 종가로 한 번 더 · 매일 '+(au.alert||'18:00')+' 관심종목 전날 알림 — 모두 뷰어가 켜져 있을 때.'
+  ].forEach(x=>ul.appendChild(el('li',null,x)));
+  det.appendChild(el('div','frGh','자료 · 규칙')); det.appendChild(ul);
+  const ul2=el('ul','frList');
+  ['발표 전 예상치 기록은 2026-11-04 밤부터 쌓였다 — 그 전에 발표한 회사(이번 시즌 앞쪽 대형주 대부분)는 예상치가 없어 전년비로만 보인다. 다음 시즌부터 판정이 촘촘해진다.',
+   '뷰어가 꺼져 있던 날 아침에는 예상치를 적지 못한다 — 그 사이 예상이 바뀌었으면 더 오래된 기록과 맞댄다("오래된 예상치" 꼬리표 = 발표 전 마지막으로 예상치를 본 날이 발표 '+(ru.stale||7)+'일 넘게 앞). 2026-11-04 전 기록은 "마지막 확인"이 없어 그 값이 된 날로 센다.',
+   '네이버 예상치는 보통 연결 기준이다 — 별도로만 잠정실적을 낸 회사는 기준이 다를 수 있다(매출이 크게 어긋나면 "대조 못 함"으로 거른다).',
+   '잠정실적을 내지 않고 분기 보고서로만 숫자를 내는 회사(대개 작은 회사)는 이 탭에 없다. 4분기 · 연간 실적만 낸 공시(12개월)는 분기 예상과 맞대지 않는다.',
+   '공시 시각(장 전 · 장중 · 장 뒤)은 목록에 없어 반응 창을 전날 → 다음 거래일 이틀로 잡았다 — 그 사이 다른 뉴스도 섞인다. 반응은 "그 사이 주가"이지 실적 때문이라는 증명이 아니다.',
+   '컨센서스(FnGuide · 네이버)는 개인 열람 자료다 — 기록 파일은 이 PC 캐시에만 두고 공개 저장소에 넣지 않는다.'
+  ].forEach(x=>ul2.appendChild(el('li',null,x)));
+  det.appendChild(el('div','frGh','한계')); det.appendChild(ul2);
+  if(R&&(R.unread||[]).length){ det.appendChild(el('div','frGh','원문을 읽지 못한 잠정실적 '+R.unread.length+'건')); const u3=el('ul','frList'); R.unread.slice(0,12).forEach(x=>u3.appendChild(el('li',null,anDay(x.d)+' '+(x.name||x.code)+' — '+(x.why||'')))); det.appendChild(u3); }
+  const dc=(R&&R.docs)||{};
+  if(dc.notice_bad||dc.ir_bad) det.appendChild(el('p','frNote sgMiss','읽지 못한 예고 '+(dc.notice_bad||0)+'건 · IR 안내 '+(dc.ir_bad||0)+'건 — 그 회사는 발표 예정에 "추정"으로만 나올 수 있다.'));
+  if(R&&(R.errors||[]).length){ det.appendChild(el('div','frGh','마지막 실행에서 받지 못한 것 '+R.errors.length+'건(다음에 다시)')); const u4=el('ul','frList'); R.errors.slice(0,10).forEach(x=>u4.appendChild(el('li',null,x))); det.appendChild(u4); }
+  return det;
+}
+
+async function annBadge(){
+  try{
+    const d=await (await fetch('/api/ann?badge=1')).json();
+    const b=document.querySelector('#tabs [data-t="ann"]');
+    if(!b||!d||!d.n) return;
+    b.appendChild(el('span','anBadge',String(d.n)));
+    b.title=b.title+'\n\n관심종목 오늘 · 내일 발표: '+d.items.map(x=>(x.name||x.code)+' '+anDay(x.d)+'('+x.src+')').join(', ');
+  }catch(e){}
+}
+setTimeout(annBadge, 2500);
 
 // ---------------------------------------------------------- 공포 국면 (EXHIBIT 10, 2026-10-26) — 지금 얼마나 무서운가 · 과거 공포 때 샀다면 · 공포 때 싸진 회사
 // 계산은 모두 도구/공포_백테스트.py(사건 · 주 지표 · 규칙 지문은 공포.py). 화면은 그리기만 — 숫자를 새로 만들지 않는다.

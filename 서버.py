@@ -14792,6 +14792,379 @@ def surge_view(date="", lite=False):
             "last": "%02d:%02d" % SURGE_LAST, "today": today, "log": _surge_log_tail() if failed else []}
 
 
+# ---------------------------------------------------------------- 실적발표추적 — 잠정실적 × 발표 전 컨센서스 판정 · 다음 거래일 주가 반응 · 발표 예정 · 관심종목 전날 알림 (2026-11-04, EXHIBIT 13)
+# 규칙 · 공시 읽기는 실적발표.py(순수), 수집은 도구/실적발표_수집.py(DART 목록 · 원문, 네이버 컨센서스 · 주가) → .cache/실적발표/result.json.
+# 네이버는 지난 기대치를 돌려주지 않아 '발표 전 예상치'는 cons 단계가 날마다 07:00(KIND 공시 시작) 전에 적어 둔 기록뿐 —
+# 뷰어가 꺼져 있던 날은 그날 아침 기록이 빈다(그 전 기록이 쓰인다). 서버는 파일을 읽어 주고, 도구를 띄우고, 알림만 낸다.
+AN = _load_mod("실적발표")
+ANN_DIR = os.environ.get("ORBIT_ANN_DIR") or os.path.join(CACHE_DIR, "실적발표")     # 시험 포트는 다른 폴더로
+ANN_STAR = os.path.join(BASE, "개인", "실적발표", "관심.json")
+ANN = {"running": None, "mode": None, "at": None, "rc": None, "py": None, "secs": None, "error": None, "pending": None}
+ANN_LOCK = threading.Lock()
+ANN_CONS_AT = (6, 10)          # 컨센서스 기록(평일) — KIND 공시(07:00) 전에 끝나게
+ANN_DAY = ((7, 20), (19, 30))  # 평일 낮 — 공시 목록 · 원문 · 결과를 ANN_EVERY 마다
+ANN_EVERY = 30 * 60
+ANN_FINAL_AT = (20, 25)        # 그날 통합 종가가 굳은 뒤(20:10) 한 번 더 — 반응 숫자 확정
+ANN_ALERT_AT = (18, 0)         # 관심종목 발표 전날 알림(윈도 알림 — 뷰어가 켜져 있을 때만) — 18:00 ~ 자정 매 분 다시 본다(그 사이 새로 잡힌 예고도)
+ANN_ALERT_TRIES = 3            # 알림을 띄우지 못하면(PowerShell 실패) 이만큼까지 다시 — 끝없이 띄우지 않게
+ANN_CONS_MIN_OK = 100          # 예상치 기록이 '오늘 끝났다' = 오늘 실행에서 이만큼 넘는 회사를 받았을 때(다 실패한 날은 다시)
+ANN_AUTO = {"cons": None, "final": None, "last": 0.0}
+ANN_VIEW = {"at": 0.0}
+ANN_STAR_LOCK = threading.Lock()
+ANN_CODE = re.compile(r"[0-9][0-9A-Z]{5}")        # 글자 든 종목코드(0126Z0)도 — \d 는 전각 숫자를 받아서 쓰지 않는다
+
+
+def _ann_path(name):
+    return os.path.join(ANN_DIR, name)
+
+
+def _ann_run(mode="all"):
+    """mode 'all' = 공시 목록 → 원문 → 결과(첫 번엔 원문 수백 건 — 몇 분) · 'build' = 결과만 · 'cons' = 컨센서스 기록(유니버스 1천여 곳, 5분 안팎)."""
+    if ANN["running"]:
+        return False
+    ANN["mode"] = mode
+    return _tool_run(ANN, ANN_LOCK, os.path.join(BASE, "도구", "실적발표_수집.py"), _ann_path("run_cons.log" if mode == "cons" else "run.log"),
+                     ["ann", mode, "--stage", mode, "--out", ANN_DIR])
+
+
+def _ann_kicked(mode):
+    try:
+        _ann_run(mode)
+    finally:
+        ANN["pending"] = None
+
+
+def ann_kick(mode="all"):
+    """화면 단추 — 도구를 띄우고 곧바로 '도는 중'으로 보이게 pending 을 단다."""
+    if READONLY or mode not in ("all", "build", "cons"):
+        return False
+    with ANN_LOCK:
+        if ANN["running"] or ANN.get("pending"):
+            return False
+        ANN["pending"] = mode
+    threading.Thread(target=_ann_kicked, args=(mode,), daemon=True).start()
+    return True
+
+
+def _ann_toast(title, body):
+    """윈도 알림 한 장(PowerShell · WinRT — 모듈 설치 없음). 실패해도 조용히 False."""
+    try:
+        xml = ('<toast><visual><binding template="ToastGeneric"><text>%s</text><text>%s</text></binding></visual></toast>'
+               % (html.escape(title, quote=True), html.escape(body, quote=True)))
+        ps = ("[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null;"
+              "[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null;"
+              "$x = New-Object Windows.Data.Xml.Dom.XmlDocument; $x.LoadXml('%s');"
+              "$t = [Windows.UI.Notifications.ToastNotification]::new($x);"
+              "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("
+              "'{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show($t)") % xml.replace("'", "''")
+        import base64
+        enc = base64.b64encode(ps.encode("utf-16-le")).decode("ascii")
+        pr = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", enc],
+                            timeout=30, capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return pr.returncode == 0
+    except Exception as e:
+        print("실적발표 알림 실패: %s" % type(e).__name__, flush=True)
+        return False
+
+
+def _ann_alert_due(res, watch, day):
+    """day(date) 다음 날 발표 예정인 관심종목 — 예고 · IR 만(작년 이맘때 추정은 알리지 않는다). [(code, name, d, src)]"""
+    if not res:
+        return []
+    nxt = (day + dt.timedelta(days=1)).strftime("%Y%m%d")
+    return [(u["code"], u.get("name") or u["code"], u["d"], u.get("src")) for u in res.get("upcoming") or []
+            if u.get("code") in watch and u.get("d") == nxt and u.get("src") in ("예고", "IR")]
+
+
+def _ann_alert(n):
+    """관심종목 발표 전날 알림 — 같은 (회사, 날)은 한 번 띄우면 끝(alerts.json). 띄우지 못했으면 ANN_ALERT_TRIES 번까지 다음 분에 다시."""
+    if AN is None:
+        return
+    res = _ind_file("ann_result", _ann_path("result.json"))
+    watch = AN.watch_codes(BASE)
+    due = _ann_alert_due(res, watch, n.date())
+    if not due:
+        return
+    sent_p = _ann_path("alerts.json")
+    try:
+        with open(sent_p, "r", encoding="utf-8") as fh:
+            sent = json.load(fh)
+    except (OSError, ValueError):
+        sent = {}
+
+    def done(k):
+        v = sent.get(k) or {}
+        return v.get("toast") is True or (v.get("tries") or 1) >= ANN_ALERT_TRIES
+    new = [x for x in due if not done("%s|%s" % (x[0], x[2]))]
+    if not new:
+        return
+    d = new[0][2]
+    body = " · ".join("%s(%s)" % (nm, "예고" if src == "예고" else "IR 날") for _, nm, _, src in new[:6]) + (" 외 %d곳" % (len(new) - 6) if len(new) > 6 else "")
+    ok = _ann_toast("내일(%s/%s) 실적 발표 — 관심종목 %d곳" % (d[4:6].lstrip("0"), d[6:8].lstrip("0"), len(new)), body)
+    for c, _, dd, _ in new:
+        k = "%s|%s" % (c, dd)
+        sent[k] = {"at": n.isoformat(timespec="seconds"), "toast": ok, "tries": ((sent.get(k) or {}).get("tries") or 0) + 1}
+    keep = (n.date() - dt.timedelta(days=120)).strftime("%Y%m%d")
+    sent = {k: v for k, v in sent.items() if k.split("|")[-1] >= keep}
+    os.makedirs(ANN_DIR, exist_ok=True)
+    _atomic_json(sent_p, sent)
+
+
+def _ann_cons_done(day):
+    """오늘 예상치 기록이 끝났나 — cons_state.json 의 이번 실행 요약(_run)이 오늘이고 ANN_CONS_MIN_OK 곳 넘게 받았을 때."""
+    try:
+        with open(_ann_path("cons_state.json"), "r", encoding="utf-8") as fh:
+            r = (json.load(fh) or {}).get("_run") or {}
+    except (OSError, ValueError):
+        return False
+    return str(r.get("at") or "")[:10].replace("-", "") == day and (r.get("ok") or 0) >= ANN_CONS_MIN_OK
+
+
+def _ann_tick(n):
+    """1분마다 — 평일 06:10 컨센서스 기록(하루 한 번, 실패했으면 다음 분에 다시) · 평일 낮 30분마다 공시 · 20:25 종가 반영 ·
+    매일 18:00 ~ 자정 관심종목 전날 알림(매 분 — 새로 잡힌 예고도, 띄우지 못한 것도 다시)."""
+    day = n.strftime("%Y%m%d")
+    hm = (n.hour, n.minute)
+    wk = n.weekday() < 5
+    if hm >= ANN_ALERT_AT:
+        _ann_alert(n)
+    if ANN["running"] or ANN.get("pending"):
+        return
+    if wk and hm >= ANN_CONS_AT and ANN_AUTO["cons"] != day:
+        if _ann_cons_done(day):                       # 오늘 이미 기록했으면(뷰어 재시작) 건너뛴다
+            ANN_AUTO["cons"] = day
+        else:
+            ANN_AUTO["cons"] = day if ANN_AUTO.get("cons_try") == day else None     # 실패하면 한 번만 더(같은 날)
+            ANN_AUTO["cons_try"] = day
+            _ann_run("cons")
+            return
+    if wk and hm >= ANN_FINAL_AT and ANN_AUTO["final"] != day:
+        ANN_AUTO["final"] = day
+        _ann_run("all")
+        ANN_AUTO["last"] = time.time()
+        return
+    if wk and ANN_DAY[0] <= hm <= ANN_DAY[1] and time.time() - ANN_AUTO["last"] >= ANN_EVERY:
+        ANN_AUTO["last"] = time.time()
+        _ann_run("all")
+
+
+def _ann_auto_loop():
+    time.sleep(240)
+    while True:
+        try:
+            _ann_tick(dt.datetime.now())
+        except Exception as e:
+            print("실적발표 자동: %s" % e, flush=True)
+        time.sleep(60)
+
+
+def _ann_log_tail(name="run.log", k=8):
+    try:
+        with open(_ann_path(name), "r", encoding="utf-8", errors="replace") as fh:
+            lines = [x.rstrip() for x in fh.readlines() if x.strip()]
+    except OSError:
+        return []
+    return [_no_secret(x)[:300] for x in lines[-k:]]
+
+
+def _ann_caps():
+    st = (_kis_snapshot() or {}).get("status") or {}
+    return {c: (v or {}).get("cap") for c, v in st.items() if isinstance(v, dict) and (v or {}).get("cap")}
+
+
+def ann_view(season="", lite=False):
+    """탭이 읽는 것 — 고른 시즌(없으면 이번 시즌) 발표 줄 · 발표 예정 · 요약 · 실행 상태. 줄마다 관심종목(w) · 별표(star) · 시총(cap)을 붙인다.
+    결과가 없거나 낮 동안 1시간 넘게 묵었으면 한 번 띄운다(조회 전용 아니면)."""
+    run = dict(ANN)
+    if run.get("pending") and not run.get("running"):
+        run["running"] = run["pending"]
+    if lite:
+        return {"lite": True, "run": run}
+    res = _ind_file("ann_result", _ann_path("result.json"))
+    try:
+        age = time.time() - os.path.getmtime(_ann_path("result.json"))
+    except OSError:
+        age = None
+    if not READONLY and not run.get("running") and (age is None or age > 3600) and time.time() - ANN_VIEW["at"] > 600:
+        ANN_VIEW["at"] = time.time()
+        ann_kick("all")
+        run["running"] = "all"
+    failed = bool(run.get("at")) and ((run.get("rc") not in (None, 0)) or bool(run.get("error")))
+    logf = "run_cons.log" if run.get("mode") == "cons" else "run.log"          # 예상치 기록은 따로 쓴다
+    out = {"run": run, "readonly": READONLY, "log": _ann_log_tail(logf) if failed else [], "log_file": logf, "module": AN is not None,
+           "auto": {"cons": "%02d:%02d" % ANN_CONS_AT, "day": ["%02d:%02d" % x for x in ANN_DAY], "every": ANN_EVERY // 60,
+                    "final": "%02d:%02d" % ANN_FINAL_AT, "alert": "%02d:%02d" % ANN_ALERT_AT}}
+    if not res:
+        out["result"] = None
+        return out
+    watch = AN.watch_codes(BASE) if AN else {}
+    caps = _ann_caps()
+    seasons = [s.get("key") for s in res.get("seasons") or []]
+    key = season if season in seasons else res.get("season")
+
+    def deco(r):
+        c = r.get("code")
+        return dict(r, w=watch.get(c) or None, cap=caps.get(c))
+    body = {k: v for k, v in res.items() if k not in ("rows", "upcoming")}
+    body["key"] = key
+    body["rows"] = [deco(r) for r in res.get("rows") or [] if (r.get("season") or r.get("key")) == key]
+    body["upcoming"] = [deco(u) for u in res.get("upcoming") or []] if key == res.get("season") else []
+    if key != res.get("season") and AN:
+        body["stats"] = AN.summarize(body["rows"])
+    out["result"] = body
+    out["watch_n"] = len(watch)
+    try:
+        out["cons_at"] = dt.datetime.fromtimestamp(os.path.getmtime(_ann_path("cons_state.json"))).isoformat(timespec="minutes")
+    except OSError:
+        out["cons_at"] = None
+    return out
+
+
+def ann_badge():
+    """탭 단추 표시 — 관심종목 가운데 오늘 · 내일 발표(예고 · IR · 추정) 몇 곳. 파일만 읽는다."""
+    res = _ind_file("ann_result", _ann_path("result.json"))
+    if not res or AN is None:
+        return {"n": 0, "items": []}
+    watch = AN.watch_codes(BASE)
+    t = dt.date.today()
+    days = (t.strftime("%Y%m%d"), (t + dt.timedelta(days=1)).strftime("%Y%m%d"))
+    its = [{"code": u["code"], "name": u.get("name"), "d": u["d"], "src": u.get("src")} for u in res.get("upcoming") or []
+           if u.get("code") in watch and u.get("d") in days]
+    return {"n": len(its), "items": its[:8]}
+
+
+def ann_detail(code, key=""):
+    """한 회사 상세 — 분기 매출 · 영업이익 · 순이익(가속도 캐시, 없으면 네이버 재무 요약 캐시) + 잠정 실적 +
+    발표 앞뒤 주가(발표 전날 = 100, 시장 지수와 함께) + 그 분기 컨센서스 기록 이력. key = 누른 줄의 분기(앞 시즌 줄을 눌렀으면 그 줄)."""
+    code = str(code or "").strip().upper()
+    if not ANN_CODE.fullmatch(code):
+        return {"error": "종목코드 없음"}
+    res = _ind_file("ann_result", _ann_path("result.json")) or {}
+    rows = sorted([r for r in res.get("rows") or [] if r.get("code") == code], key=lambda r: r.get("key") or "")
+    row = next((r for r in rows if r.get("key") == key), None) or (rows[-1] if rows else None)
+    up = next((u for u in res.get("upcoming") or [] if u.get("code") == code), None)
+    q = []
+    dpath = os.path.join(CACHE_DIR, "druck", code + ".json")
+    d, old = None, False
+    try:
+        if DRK and os.path.exists(dpath):
+            d = DRK.read_cache(dpath)
+            if d is None:      # 옛 판 원장(VERSION 이 올라 다시 계산되기 전) — 그림엔 그대로 쓴다. 옛 판의 결함은 아래 화면 단계 함수들이 가린다
+                with open(dpath, "r", encoding="utf-8") as fh:
+                    d = json.load(fh)
+                old = isinstance(d, dict)
+    except Exception:
+        d = None
+    for p in (d.get("points") or []) if isinstance(d, dict) else []:
+        if not (p.get("year") and p.get("q")):
+            continue
+        g = set(p.get("품질") or [])
+        x = {"key": "%d%02d" % (p["year"], p["q"] * 3), "rev": p.get("매출액"), "op": p.get("영업이익"),
+             "ni": p.get("당기순이익"), "oni": p.get("지배순이익"), "src": "DART", "fs": p.get("fs"),   # CFS 연결 · OFS 별도
+             # 같은 보고서에 함께 실린 전년 같은 분기 값 — 그림의 전년 동기 대비 기준(가속도 탭 YoY_r 와 같은 뜻)
+             "rev_p": p.get("매출액_전"), "op_p": p.get("영업이익_전"), "ni_p": p.get("당기순이익_전"), "oni_p": p.get("지배순이익_전")}
+        if "neg" in g:         # 손익 표를 못 읽은 분기(매출이 0 이하로 읽힘 — 같은 표의 영업이익 · 순이익도 엉뚱) → 비우고 다음 해 보고서 값으로(refill)
+            for m in ("rev", "op", "ni", "oni"):
+                x[m] = x[m + "_p"] = None
+            x["bad"] = "neg"
+        elif not any(x[m] is not None for m in ("rev", "op", "ni")):
+            continue
+        if "stub" in g:        # 원장 v6 — 분할 · 신설 첫 기간(설립일로 고름)
+            x["part"] = True
+        if "ytd" in g:         # 원장 v6 — 첫 보고서 누적을 다음 해 비교 칸 3개월 값으로 바꾼 분기
+            x["fix"] = "누적"
+        if "fx" in g:          # 원장 v6 — 외화 보고(두산밥캣 달러)를 월평균 환율로 원화 환산한 분기
+            x["fx"] = True
+        q.append(x)
+    src = "가속도 캐시(DART 분기 보고서)"
+    if not q:
+        try:
+            with open(os.path.join(CACHE_DIR, "consensus", code + "_quarter.json"), "r", encoding="utf-8") as fh:
+                nv = json.load(fh)
+        except (OSError, ValueError):
+            nv = {}
+        rws = nv.get("rows") or {}
+        for c in nv.get("cols") or []:
+            k = c.get("key")
+            if k and not c.get("consensus"):
+                q.append({"key": k, "rev": (rws.get("매출액") or {}).get(k), "op": (rws.get("영업이익") or {}).get(k),
+                          "ni": (rws.get("당기순이익") or {}).get(k), "src": "네이버"})
+        src = "네이버 재무 요약(최근 분기)" if q else None
+    q = sorted({x["key"]: x for x in q}.values(), key=lambda x: x["key"])
+    if AN:                                           # 원장(가속도 캐시)은 그대로 — 넘겨받은 줄만 고친다
+        q = AN.refill_bad_quarters(q)                # 손익 표를 못 읽은 분기(neg) → 다음 해 보고서에 함께 실린 그 분기 값
+        q = AN.fix_ytd_quarters(q)                   # 첫 보고서가 누적만 실은 분기(새 상장) → 다음 해 보고서의 그 분기 3개월 값(원장 v6 은 이미 고쳐 와 그대로 지나간다)
+        if old:
+            q = AN.mark_stub_quarters(q)             # 옛 판 원장만 — 분할 · 신설 첫 기간(3개월이 안 됨) → part(v6 은 원장의 품질 stub)
+    q = q[-17:]                                      # 그림은 13칸(3년 + 이번) — 앞 4분기는 전년 동기 대비의 기준으로만
+    if AN:
+        q = AN.drop_unit_breaks(q, row)              # 단위 · 통화가 공시와 다른 분기(옛 판의 달러 보고) → 비우고 unit_bad
+    have = {x["key"] for x in q if not x.get("unit_bad")}
+    fil = {}
+    for r in rows:                                   # 아직 분기 보고서 전(또는 그 보고서가 단위가 달라 비운 분기) — 잠정 실적을 그 분기 칸으로
+        if r.get("key") and r.get("months") in (3, None) and r["key"] not in have:
+            v = r.get("v") or {}
+            q = [x for x in q if x["key"] != r["key"]]
+            q.append({"key": r["key"], "rev": v.get("rev"), "op": v.get("op"), "ni": v.get("ni"), "oni": v.get("oni"), "src": "잠정",
+                      "basis": r.get("basis")})      # 연결 · 별도 — 그림이 정기 보고서 줄(fs)과 기준이 다른지 본다
+            have.add(r["key"])
+            fil[r["key"]] = r
+    q.sort(key=lambda x: x["key"])
+    if AN:
+        q = AN.mark_basis_gaps(q, fil)               # 잠정 칸마다 막대 기준(연결 · 별도)과 다른가 — 가까운 보고서 분기의 fs, fs 없는 이력은 값으로
+    hist = FIN.consensus_history(code, "quarter") if FIN else {}
+    key = (row or {}).get("key") or res.get("season")
+    ch = [{"at": e.get("기록일"), "t": e.get("기록시각"), "op": e.get("영업이익"), "rev": e.get("매출액")}
+          for e in (hist or {}).get("_이력") or [] if e.get("분기") == key][-12:]
+    px = _px_file(code) or {}
+    if not px and FIN and not READONLY:
+        try:
+            px = FIN.fetch_prices(code) or {}
+        except Exception:
+            px = {}
+    out = {"code": code, "row": row, "up": up, "q": q, "q_src": src, "cons_hist": ch, "key": key, "px": [], "mkt_name": None}
+    if row and px:
+        mk = "KOSDAQ" if row.get("cls") == "K" else "KOSPI"
+        out["mkt_name"] = "코스닥" if mk == "KOSDAQ" else "코스피"
+        mi = _idx_prices(mk) or {}
+        ds = sorted(px)
+        i = bisect.bisect_left(ds, row["d"])
+        if i > 0:
+            b = ds[i - 1]
+            lo, hi = max(0, i - 1 - 25), min(len(ds), i + 26)
+            ms = sorted(mi)
+
+            def m_at(x):
+                k = bisect.bisect_right(ms, x) - 1
+                return mi[ms[k]] if k >= 0 else None
+            pb, mb = px[b], m_at(b)
+            for dd in ds[lo:hi]:
+                mv = m_at(dd)
+                out["px"].append([dd, round(px[dd] / pb * 100, 2), round(mv / mb * 100, 2) if mv and mb else None])
+            out["b"] = b
+    return out
+
+
+def ann_change(body):
+    """별표(발표 알림 받을 회사) 켜고 끄기 — 개인/실적발표/관심.json {codes}. POST /api/ann {code, on}. 잇단 클릭이 서로 지우지 않게 잠근다."""
+    code = str((body or {}).get("code") or "").strip().upper()
+    if not ANN_CODE.fullmatch(code):
+        raise ValueError("종목코드가 아닙니다")
+    on = bool((body or {}).get("on"))
+    with ANN_STAR_LOCK:
+        try:
+            with open(ANN_STAR, "r", encoding="utf-8") as fh:
+                st = json.load(fh)
+        except (OSError, ValueError):
+            st = {}
+        codes = [c for c in st.get("codes") or [] if ANN_CODE.fullmatch(str(c)) and c != code]
+        if on:
+            codes.append(code)
+        os.makedirs(os.path.dirname(ANN_STAR), exist_ok=True)
+        _atomic_json(ANN_STAR, {"codes": codes, "at": dt.datetime.now().isoformat(timespec="seconds")})
+    return {"ok": True, "code": code, "on": on, "codes": codes}
+
+
 # ---------------------------------------------------------------- 신호판 — 흩어진 탭의 신호를 회사마다 한 줄로 (2026-10-20, docs/superpowers/specs/2026-10-20-beads-design.md)
 # 신호 함수 · 문턱 · 해석은 신호판.py(순수) 한 곳 — 백테스트(도구/신호판_백테스트.py)와 같은 함수. 서버는 캐시에서 재료를 모아 넘기고 결과를 저장만 한다.
 # 새 DART · 네이버 · KIS · 관세청 · 텔레그램 호출 없음. 재료: 저평가 행(공시 위험 · KIS 반영 뒤) · 시너지(메모리, 없으면 forward 스냅샷) · 수출 선행 ·
@@ -15704,8 +16077,30 @@ def _fund_won(v):
     return ("-" if v < 0 else "") + s
 
 
-def _fund_reports(code, name, px):
-    """리포트 — 최근 180일 수 · 증권사 수 · 목표가 중앙 · 상승여력(리포트.consensus) · 최신 제목 넷 · 자주 나온 낱말(내러티브.hot_words). 쌓인 행만, 네트워크 없음."""
+FUND_HOT_JUNK = re.compile(r"^(?:A\d{6}|\d+|기업명|시가총액|목표주가|투자의견|BUY|Buy|NR|Hold|매수|보고서|리포트|기업|분석|코스피|코스닥|신규|더한|앞으로|전진|과도한|하반기|상반기|분기|실적|"
+                           r"이제|다시|계속|크게|더욱|아직|여전히|이미|결국|드디어|모두|함께|가장|매우|통한|그렇지|TP|금주|주간|제시|선호|추천|관심|종목|Top\s*Pick|"
+                           r"끌고|밀고|넘고|받고|잡고|딛고|업고|안고|품고)$", re.I)
+# 동사 · 형용사 조각(멈추지 · 않는 · 빨라진 · 높아진 · 민다 · 끌고) — 리포트 제목 속 꾸밈말이지 이야기의 낱말이 아니다(2026-11-19 LS '멈추지 · 않는 · 이제 · 빨라진', SK '끌고 · 민다 · 안했다')
+FUND_HOT_VERB = re.compile(r"(?:[는던된운]|[아어여해라커]진|[추하되않]지|어난|어든|하게|되게|에서|으로|부터|까지|[가-힣]다)$")    # '재고' · '광고' 는 낱말이라 '-고' 꼴은 목록(JUNK)으로만
+
+
+def _fund_close_at(px, ks, d8):
+    """d8(YYYYMMDD) 그날 또는 그 전 마지막 종가"""
+    i = bisect.bisect_right(ks, d8) - 1
+    return px[ks[i]] if i >= 0 else None
+
+
+def _rep_px_bad(r, px, ks):
+    """그날 종가와 30% 넘게 다른 '그때 주가'를 단 리포트 줄 — 이 회사 리포트가 아니다(POSCO홀딩스에 붙은 시황 글 '미 증시, 반도체주…' 441,000 — 그날 종가 268,500).
+    분할 전 리포트도 목표가 · 주가가 옛 단위라 지금 주가와 견줄 수 없다. 여력 · 목록 · 낱말 · 최근 소식 카드에서 모두 뺀다."""
+    d8 = (r.get("date") or "")[:10].replace("-", "")
+    p0, c0 = r.get("price_at"), (_fund_close_at(px, ks, d8) if (ks and d8) else None)
+    return bool(p0 and c0 and abs(p0 / c0 - 1) > 0.3)
+
+
+def _fund_reports(code, name, px, aliases=None):
+    """리포트 — 최근 180일 수 · 증권사 수 · 목표가 중앙 · 상승여력(리포트.consensus: 지금 주가 대비 up · 그 리포트 날 주가 대비 up_at) · 마지막 리포트 뒤
+    며칠 · 그 뒤 주가 변화(리포트가 낡았나) · 최근 90일 목표가 올림/그대로/내림 · 최신 여섯(증권사 없으면 채널 · 원문 링크) · 자주 나온 낱말. 쌓인 행만, 네트워크 없음."""
     if REP is None:
         return None
     try:
@@ -15714,11 +16109,16 @@ def _fund_reports(code, name, px):
         return None
     if not rows:
         return {"n180": 0}
+    rows = sorted(rows, key=lambda r: r.get("date") or "", reverse=True)
     today = dt.date.today()
     since = (today - dt.timedelta(days=180)).isoformat()
-    recent = [r for r in rows if (r.get("date") or "")[:10] >= since]
     ks = sorted(px) if px else []
     price = px[ks[-1]] if ks else None
+    n_bad = sum(1 for r in rows if _rep_px_bad(r, px, ks))
+    rows = [r for r in rows if not _rep_px_bad(r, px, ks)]
+    if not rows:
+        return {"n180": 0, "px_bad": n_bad}
+    recent = [r for r in rows if (r.get("date") or "")[:10] >= since]
     try:
         cs = REP.consensus(rows, price, since, closes=px) or {}
     except Exception:
@@ -15727,20 +16127,133 @@ def _fund_reports(code, name, px):
     for r in recent:
         if r.get("opinion"):
             ops[r["opinion"]] = ops.get(r["opinion"], 0) + 1
+    # 목표가 방향 — 최근 90일, 직전 목표가(tp_prev)를 같이 적은 리포트만
+    s90 = (today - dt.timedelta(days=90)).isoformat()
+    trend = {"up": 0, "same": 0, "down": 0}
+    for r in rows:
+        if (r.get("date") or "")[:10] < s90:
+            break
+        tp, tq = r.get("tp"), r.get("tp_prev")
+        if tp and tq:
+            trend["up" if tp > tq else "down" if tp < tq else "same"] += 1
     hot = []
     if NAR is not None:
         try:
-            items = [{"type": "report", "title": r.get("title") or "", "d": (r.get("date") or "")[:10].replace("-", "")} for r in rows]
-            hot = NAR.hot_words(items, (today - dt.timedelta(days=120)).strftime("%Y%m%d"), name, [], top=16, code=code) or []
-            # 리포트 제목의 상용구(종목코드 · 기업명 · BUY · 시가총액 …)는 이야기가 아니다
-            junk = re.compile(r"^(?:A\d{6}|\d+|기업명|시가총액|목표주가|투자의견|BUY|Buy|NR|Hold|매수|보고서|리포트|기업|분석|코스피|코스닥|신규|더한|앞으로|전진|과도한|하반기|상반기|분기|실적)$")
-            hot = [h for h in hot if not junk.match(str(h.get("w") or "")) and len(str(h.get("w") or "")) >= 2][:8]
+            # 같은 글을 채널 여럿이 옮긴 것(SK '아직 시작도 안했다' 두 채널 → 낱말마다 2)은 한 번 — 날짜 · 이 회사 이름을 뺀 제목 글자로 가른다
+            al_rx = re.compile("|".join(re.escape(a) for a in sorted(aliases or [], key=len, reverse=True) if a) or r"(?!x)x", re.I)
+            seen_t, uniq = set(), []
+            for r in rows:
+                k = re.sub(r"[^0-9A-Za-z가-힣]", "", al_rx.sub("", r.get("title") or "")).lower()
+                if k and k in seen_t:
+                    continue
+                seen_t.add(k)
+                uniq.append(r)
+            items = [{"type": "report", "title": r.get("title") or "", "d": (r.get("date") or "")[:10].replace("-", "")} for r in uniq]
+            hot = NAR.hot_words(items, (today - dt.timedelta(days=120)).strftime("%Y%m%d"), name, [], top=24, code=code) or []
+            # 리포트 제목의 상용구(종목코드 · 기업명 · BUY …) · 이 회사 이름 조각(LS · ELECTRIC) · 꾸밈말 조각 · 두 번 미만은 이야기가 아니다
+            own = {t.lower() for a in (aliases or []) for t in re.split(r"[^0-9A-Za-z가-힣]+", a) if t}
+            words = {str(h.get("w") or "") for h in hot}
+            merged = {}
+            for h in hot:                         # 'HBM이 2' + 'HBM 3' → 'HBM 5' — 영문 · 숫자 뒤 조사, 또는 조사 뗀 꼴이 목록에 있을 때만('주가' · '평가'는 그대로)
+                w = str(h.get("w") or "")
+                if len(w) >= 3 and w[-1] in "이가" and (w[:-1] in words or re.search(r"[A-Za-z0-9]$", w[:-1])):
+                    w = w[:-1]
+                merged[w] = merged.get(w, 0) + (h.get("n") or 0)
+            hot = [{"w": w, "n": n} for w, n in sorted(merged.items(), key=lambda kv: -kv[1])]
+            hot = [h for h in hot if len(h["w"]) >= 2 and h["n"] >= 2 and not FUND_HOT_JUNK.match(h["w"])
+                   and h["w"].lower() not in own and not FUND_HOT_VERB.search(h["w"])][:8]
         except Exception:
             hot = []
-    latest = [{"date": (r.get("date") or "")[:10], "broker": r.get("broker"), "title": r.get("title"), "opinion": r.get("opinion"), "tp": r.get("tp"),
-               "concl": (r.get("concl") or "")[:160]} for r in rows[:4]]
+
+    def one(r):
+        d8 = (r.get("date") or "")[:10].replace("-", "")
+        p0 = r.get("price_at") or (_fund_close_at(px, ks, d8) if ks and d8 else None)
+        tp, tq = r.get("tp"), r.get("tp_prev")
+        return {"date": (r.get("date") or "")[:16], "broker": r.get("broker"), "channel": (r.get("channel") or "")[:24] or None, "title": r.get("title"),
+                "opinion": r.get("opinion"), "tp": tp, "tp_prev": tq, "move": ("up" if tp > tq else "down" if tp < tq else "same") if (tp and tq) else None,
+                "px_at": p0, "up_at": ((tp / p0 - 1) * 100) if (tp and p0) else None, "url": r.get("msg_url"), "concl": (r.get("concl") or "")[:160]}
+    latest = [one(r) for r in rows[:6]]
+    last = rows[0]
+    ld = (last.get("date") or "")[:10]
+    try:
+        days = (today - dt.date.fromisoformat(ld)).days
+    except ValueError:
+        days = None
+    p_last = _fund_close_at(px, ks, ld.replace("-", "")) if (ks and ld) else None
     return {"n180": len(recent), "brokers": len({r.get("broker") for r in recent if r.get("broker")}), "tp_med": cs.get("med"), "tp_n": cs.get("n"),
-            "upside": cs.get("up"), "price": price, "opinions": ops, "hot": [{"w": h.get("w"), "n": h.get("n")} for h in hot][:10], "latest": latest}
+            "upside": cs.get("up"), "upside_at": cs.get("up_at"), "asof": cs.get("asof"), "price": price, "opinions": ops, "trend90": trend, "px_bad": n_bad,
+            "last": {"date": ld, "days": days, "px": p_last, "chg": ((price / p_last - 1) * 100) if (price and p_last) else None},
+            "hot": [{"w": h.get("w"), "n": h.get("n")} for h in hot][:10], "latest": latest}
+
+
+_CORP_EN = {}
+_KO_ABBR = (("HD", "에이치디"), ("LG", "엘지"), ("SK", "에스케이"), ("LS", "엘에스"), ("CJ", "씨제이"), ("GS", "지에스"), ("DL", "디엘"), ("KT", "케이티"), ("HL", "에이치엘"), ("DN", "디엔"))
+# DART 이름은 영문인데 기사는 한글로 읽어 쓰는 회사(2026-11-19 실측: NAVER 기사 293건 중 'NAVER' 든 것 4건 — 제목은 '네이버')
+_KO_READ = (("NAVER", "네이버"), ("POSCO", "포스코"), ("S-Oil", "에쓰오일"), ("S-OIL", "에쓰오일"))
+# 영문 이름 꼬리(Co., Ltd. · Inc. · Corporation) — 띄어 쓴 꼬리, 'CO.,LTD.' 처럼 붙인 꼬리, 대소문자로 붙인 꼬리('SIMPACInc' · 'KoreaGasCorporation')만.
+# 첫 판은 경계 없이 세 번 돌아 이름 끝 글자까지 먹었다(KOREA ZINC INC → 'KOREA Z' · KISCO Corp. → 'KIS' → 'KIS자산평가' 기사가 한국철강 것으로)
+_EN_TAIL = re.compile(r"(?:(?<=[^\s,.&])(?:CORPORATION|COMPANY|LIMITED|(?-i:Inc)\.?)|CO[.,]+\s*(?:LTD|INC)\.?|"
+                      r"[\s,.]+(?:CO\.?\s*,?\s*(?:LTD|INC)\.?|INCORPORATED|INCORPORATION|CORPORATION|CORP\.?|INC\.?|LTD\.?|LIMITED|COMPANY|CO\.?))\s*$", re.I)
+
+
+def _corp_en(code):
+    """종목코드 → DART 영문 이름(CORPCODE.xml corp_eng_name, 같은 코드가 둘이면 modify_date 최신). 처음 한 번만 읽는다."""
+    global _CORP_EN
+    if not _CORP_EN:
+        got, at = {}, {}
+        try:
+            with open(os.path.join(CACHE_DIR, "CORPCODE.xml"), "rb") as fh:
+                text = fh.read().decode("utf-8", errors="replace")
+        except OSError:
+            return None
+        for m in re.finditer(r"<list>(.*?)</list>", text, re.S):
+            b = m.group(1)
+            s = re.search(r"<stock_code>\s*(\d{6})\s*</stock_code>", b)
+            e = re.search(r"<corp_eng_name>(.*?)</corp_eng_name>", b, re.S)
+            md = (re.search(r"<modify_date>(.*?)</modify_date>", b) or [None, ""])[1]
+            if s and e and e.group(1).strip() and md >= at.get(s.group(1), ""):
+                got[s.group(1)], at[s.group(1)] = html.unescape(e.group(1).strip()), md
+        del text
+        _CORP_EN = got or {"": ""}
+    return _CORP_EN.get(code)
+
+
+def _fund_names(code, name):
+    """이 회사 이름들 — DART 국문 · 약자 바꿈(엘에스일렉트릭 ↔ LS일렉트릭) · 짧은 꼴(LS일렉) · 영문(LS ELECTRIC CO., LTD → LS ELECTRIC).
+    고객 표의 자기 법인 · 리포트 낱말에서 회사 이름 조각 · 뉴스가 이 회사 이야기인지 가르는 데 쓴다."""
+    out = [name]
+    for a, b in _KO_ABBR:
+        if name.startswith(b):
+            out.append(a + name[len(b):])
+        elif name.startswith(a):
+            out.append(b + name[len(a):])
+    for a, b in _KO_READ:                      # NAVER → 네이버 · POSCO홀딩스 → 포스코홀딩스
+        if a in name:
+            out.append(name.replace(a, b))
+    try:
+        listed = _listed_names()
+    except Exception:
+        listed = {}
+    for n in list(out):                        # 'LS일렉트릭' → 'LS일렉'(기사 제목 꼴) — 영문 약자 + 한글 셋 이상, 짧은 꼴이 다른 상장사 이름이 아니고
+        m = re.match(r"^([A-Za-z&]{2,4})([가-힣]{3,})$", n)       # 다른 상장사 이름의 앞머리도 아닐 때만('HD현대중공업' → 'HD현대' 는 지주사 · 'SK바이' 는 바이오팜 · 바이오사이언스 둘 다)
+        if m:
+            short = m.group(1) + m.group(2)[:2]
+            sn = _norm_corp(short)
+            if listed.get(sn) in (None, code) and not any(k.startswith(sn) and v != code for k, v in listed.items()):
+                out.append(short)
+    for n in list(out):                        # 지주사 이름의 줄기 — 'POSCO홀딩스' → POSCO · 포스코(기사는 '포스코' · '포스코그룹'으로 쓴다: 첫 판 '이 회사' 170건 중 3건). 줄기가 다른 상장사 이름이면 넣지 않는다
+        m = re.match(r"^(.{2,}?)(?:홀딩스|지주)$", n)
+        if m and listed.get(_norm_corp(m.group(1))) in (None, code):
+            out.append(m.group(1))
+    en = _corp_en(code) or ""
+    for _ in range(3):
+        e2 = _EN_TAIL.sub("", en).strip(" ,.")
+        if e2 == en:
+            break
+        en = e2
+    if len(en) >= 3:
+        out.append(en)
+    return list(dict.fromkeys(x for x in out if x and len(x) >= 2))
 
 
 def _fund_sector(code):
@@ -15810,7 +16323,11 @@ def _fund_build(c, r_main, r_ann, sig):
     out["materials"] = [{"item": m.get("item"), "pct": m.get("pct"), "amt": m.get("amt"), "segment": m.get("segment"),
                          "suppliers": [s.get("name") for s in (m.get("suppliers") or []) if s.get("name")][:3], "commodity": FUND.commodity_of(m.get("item") or "")}
                         for m in (vc.get("materials") or [])[:8]]
-    out["customers"] = [{"name": x.get("name"), "pct": x.get("pct"), "kind": x.get("kind"), "country": x.get("country")} for x in (vc.get("customers") or [])[:8]]
+    selfs = _fund_names(code, name)
+    out["names"] = selfs
+    out["customers"] = [{"name": x.get("name"), "pct": x.get("pct"), "kind": x.get("kind"), "country": x.get("country"),
+                         "seg": x.get("seg"), "basis": x.get("basis"), "scope": x.get("scope"),      # 부문 표 비중(basis '부문')은 회사 매출 몫이 아니다
+                         "self": FUND.is_self_name(x.get("name"), selfs)} for x in (vc.get("customers") or [])[:8]]
     ex = vc.get("export") or {}
     export_pct = ex.get("export_pct") if isinstance(ex, dict) else None
     if export_pct is None:
@@ -15905,9 +16422,23 @@ def _fund_build(c, r_main, r_ann, sig):
     out["fx_sens"] = fx_sens
     out["price_tables"] = pick("price_tables", lambda t: (lambda s: {"products": FUND.price_table(s.get("products") or ""), "materials": FUND.price_table(s.get("materials") or "")})(FUND.sections(t)),
                                empty=lambda v: not (v["products"] or v["materials"]))
-    # 호재 · 악재 판
-    out["drivers"] = FUND.drivers(export_pct=export_pct, materials=out["materials"], fx_sens=out["fx_sens"], risk=risk, net_debt_ratio=nd_ratio, backlog=backlog,
-                                  regions_=regs, product_index=pidx, competitors=out["competition"], customers=out["customers"], plants=plants)
+    # 호재 · 악재 판 — 원재료는 표 전부(화면 표는 여덟 줄까지). 금액 단위는 그 표가 나온 보고서 「사업의 내용」의 「(단위 : …)」 줄에서 읽는다(FUND.mat_units —
+    # 첫 판은 같은 기간 매출로 어림해 백만원 표를 억원으로 100배 읽었다). 같은 기간 매출(사업보고서 해 = 풍경 그 해 매출 · 분기 누적 = TTM × 달/12)은 검산에만
+    mk = vy.get("materials") or ""
+    mat_months = 12 if re.fullmatch(r"\d{4}", mk) else (int(mk[5:7]) if re.fullmatch(r"\d{4}-(?:03|06|09|12)", mk) else None)
+    rev_ref = next((r_.get("rev") for r_ in rows if str(r_.get("year")) == mk and r_.get("rev")), None) if mat_months == 12 else None
+    if rev_ref is None and rev_ttm and mat_months:
+        rev_ref = rev_ttm * mat_months / 12
+    mats_all = [{"item": m.get("item"), "pct": m.get("pct"), "amt": m.get("amt"), "segment": m.get("segment")} for m in (vc.get("materials") or [])]
+    my = ((vcraw or {}).get("years") or {}).get(mk) or {}
+    r_mat = next((r_ for r_ in c["reports"] if my.get("rcept") and r_["rcept"] == my["rcept"]), None)
+    mat_text = (biz if r_mat is r_main else biz_ann if (r_mat is r_ann and biz_ann) else _sec_text(c, r_mat, "사업의 내용")) if r_mat else ""
+    mat_src = ((mk[:4] + " 사업보고서") if my.get("label") == "사업보고서" else ("%s %s" % ((my.get("stamp") or mk)[:7], my.get("label") or ""))).strip() if mk else None
+    ttm_y = re.match(r"(\d{4})", str((cur or {}).get("label") or ""))
+    out["drivers"] = FUND.drivers(export_pct=export_pct, materials=mats_all, fx_sens=out["fx_sens"], risk=risk, net_debt_ratio=nd_ratio, backlog=backlog,
+                                  regions_=regs, product_index=pidx, competitors=out["competition"], customers=out["customers"], plants=plants,
+                                  op_ttm=op_ttm, rev_ttm=rev_ttm, rev_ref=rev_ref, mat_months=mat_months, self_names=selfs,
+                                  mat_text=mat_text, mat_year=int(mk[:4]) if mk[:4].isdigit() else None, ttm_year=int(ttm_y.group(1)) if ttm_y else None, mat_src=mat_src)
     # 주가가 따라간 것 — 분기 주가 1년 변화 vs 각 숫자의 1년 변화(피어슨 r)
     px = _px_file(code) or {}
     px_q = _fund_px_q(px)
@@ -15925,15 +16456,43 @@ def _fund_build(c, r_main, r_ann, sig):
     if pseries:
         named["업종 수출물가(분기 평균)"] = _fund_q_of(pseries)
     out["followers"] = FUND.followers(px_q, named) if px_q and named else []
+    # 그림 = 화면 머리 문장과 같은 숫자 — 표본이 받쳐 주는 뚜렷한 것(|r| ≥ 0.5 · ≥ 2/√(n+2), 화면 strong 과 같은 식)이 먼저, 없으면 |r| 0.3 넘는 첫 것
+    fl = [f for f in out["followers"] if f.get("r") is not None]
+    top = next((f for f in fl if abs(f["r"]) >= 0.5 and abs(f["r"]) >= 2 / ((f.get("n") or 0) + 2) ** 0.5), None) or \
+        next((f for f in fl if abs(f["r"]) >= 0.3), None)
+    out["follow_chart"] = FUND.follow_detail(px_q, named[top["name"]], top["name"]) if top else None
     ks = sorted(px)
     if ks:
         last_d = ks[-1]
+        v = px[last_d]
         y1 = next((k for k in reversed(ks) if k <= str(int(last_d[:4]) - 1) + last_d[4:]), None)
-        out["px"] = {"d": last_d, "v": px[last_d], "chg1y": ((px[last_d] / px[y1] - 1) * 100) if y1 and px.get(y1) else None}
+        base = dt.datetime.strptime(last_d, "%Y%m%d")
+
+        def back(days):
+            p0 = _fund_close_at(px, ks, (base - dt.timedelta(days=days)).strftime("%Y%m%d"))
+            return ((v / p0 - 1) * 100) if p0 else None
+        yr = [k for k in ks if k > (base - dt.timedelta(days=365)).strftime("%Y%m%d")]
+        hk = max(yr, key=lambda k: px[k]) if yr else None
+        qk = next((k for k in reversed(ks) if k < "%s%02d01" % (last_d[:4], (int(last_d[4:6]) - 1) // 3 * 3 + 1)), None)     # 지난 분기 마지막 거래일
+        out["px"] = {"d": last_d, "v": v, "chg1y": ((v / px[y1] - 1) * 100) if y1 and px.get(y1) else None, "chg1m": back(30), "chg3m": back(91),
+                     "hi52": px[hk] if hk else None, "hi52_d": hk, "dd52": ((v / px[hk] - 1) * 100) if hk else None,
+                     "since_q": {"d": qk, "chg": (v / px[qk] - 1) * 100} if qk and px.get(qk) else None}
+        # 그림의 마지막 점 뒤 주가 — 그 점 분기 마지막 거래일부터(환율 그림은 2026Q2 에서 끝나는데 since_q 는 지난 분기 끝부터라 기간 · 부호가 틀렸다 — DMS '−15%' 실제 +34%)
+        fc = out.get("follow_chart")
+        lq = re.fullmatch(r"(\d{4})Q([1-4])", str(((fc or {}).get("pts") or [{}])[-1].get("q") or ""))
+        if fc and lq:
+            qend = "%s%02d31" % (lq.group(1), int(lq.group(2)) * 3)
+            q0 = _fund_close_at(px, ks, qend)
+            q0d = ks[bisect.bisect_right(ks, qend) - 1] if bisect.bisect_right(ks, qend) else None
+            fc["px_after"] = {"q": lq.group(0), "d": q0d, "chg": (v / q0 - 1) * 100} if (q0 and q0d and q0d < last_d and qend < last_d) else None
+            fc["src"] = "report" if fc.get("name") in named and fc.get("name", "").split("(")[0] in ("매출", "영업이익", "주당순이익", "영업이익률") else "stat"
+        val = out["value"]
+        if val.get("per") and val.get("px"):                     # 풍경 PER 은 그 날 주가 기준 — 지금 주가로 다시(이익은 그대로)
+            val["per_now"] = val["per"] * v / val["px"]
     else:
         out["px"] = None
     # 시장의 이야기 — 리포트 · 공시 위험 · 업종 동인
-    out["reports"] = _fund_reports(code, name, px)
+    out["reports"] = _fund_reports(code, name, px, aliases=selfs)
     dr = _disc_risk() or {}
     rc = (dr.get("codes") or {}).get(code) or {}
     out["risk_flags"] = {"level": rc.get("level"), "hits": rc.get("hits"), "ref": rc.get("ref"), "s12": (dr.get("s12") or {}).get(code), "as_of": dr.get("기준일")}
@@ -15974,6 +16533,444 @@ def fundamental_view(code, refresh=False):
         os.makedirs(FUND_DIR, exist_ok=True)
         _atomic_json(p, out)
         return out
+
+
+# ── 기본적분석 · 최근 소식 (2026-11-19 사용자: "시장이 말하는 이야기에 대한 최근 업데이트를 최대한 최근 소식으로도 볼 수 있게") ──────────────────
+# 네이버 증권 종목 뉴스(키 없음 · 쪽당 20묶음 · 묶음 크기 = 같은 사건 기사 수) + DART 공시 목록(최근 60일 · 키는 재무 모듈) + 쌓인 증권사 리포트를 한 시간표로.
+# 소식마다 그 소식이 닿은 거래일(장 마감 15:30 뒤 · 휴일이면 다음 거래일)의 주가 · 시장(유니버스 중앙값) 대비를 붙이고, 최근 60거래일 중 시장 대비 ±3%p 넘게
+# 움직인 날(큰 순 다섯)에 그날 닿은 소식을 모은다 — 근거가 있다는 것이지 그 때문이라는 증명이 아니다. 네이버 종목 뉴스엔 그 종목과 먼 기사(지주사 · 업종 · 시황)도
+# 섞여 오므로 제목 · 첫 문단에 이 회사 이름(국문 · 약자 · 영문)이 있는 것만 '이 회사'로, 나머지는 접어 둔다.
+# 캐시 .cache/기본분석/news/{code}.json — 10분 안이면 받지 않는다. 처음엔 45일 · 30쪽까지, 그 뒤엔 받은 기사를 만날 때까지만. 조회 전용(KH)은 네트워크 없이 캐시 · 공시 색인만.
+# 이 회사 · 업종 · 주가 기사는 90일(최대 1,000건) 두고 그 밖 기사는 새것 300건만 — 기사 많은 회사(삼성전자 30쪽 = 20시간)도 쌓이면 지난 큰 날을 설명한다.
+# 쪽 한도 · 오류로 받은 기사까지 못 닿으면 그 사이를 '빠진 구간'(gaps)으로 적어 두고 화면에 보인다 — 닿을 만하면 다음에 받은 기사를 지나쳐 메운다.
+# 닿은 거래일 = 통합 시세(KRX + 대체거래소) 마감 20:00 전이면 그날. 15:30~20:00 소식 · 시각 모르는 공시는 이튿날(rd2) 큰 날 카드에도 든다(2026-11-19 검토).
+SJ = _load_mod("급등일지")
+FNEWS_DIR = os.path.join(FUND_DIR, "news")
+FNEWS_TTL = 600
+FNEWS_DAYS = 45           # 처음 받을 때 이 날수까지
+FNEWS_KEEP = 90           # 캐시에 두는 날수
+FNEWS_PAGES = 30          # 기사 많은 회사(엘에스일렉트릭)는 15쪽이 22일뿐이었다
+# 주가 기사 — 큰 날엔 이 회사 이름이 없어도 그날 업종 · 시장이 왜 움직였나를 적은 기사가 근거다(2026-11-05 LS −15%: '블루웨이브… 반도체·전력기기 급락')
+FNEWS_MOVE = re.compile(r"급락|급등|폭락|폭등|약세|강세|우수수|뚝|투매|추락|곤두박질|반등|신고가|신저가|상한가|하한가|특징주|\[특징|주가\s*(?:↑|↓|하락|상승)|株|"
+                        r"먹구름|쇼크|충격|악재|호재|빨간불|경고등|찬물|직격탄|우려")      # 뒤 줄 = 왜 움직였나를 적는 말(LS 11-09 '美 데이터센터 규제 변수…K전력기기 호황 먹구름')
+FNEWS_SEC_SKIP = {"부품", "소재", "장비", "기기", "서비스"}
+_FNEWS_DLIST = r"(?:기업\s*공시|오늘의\s*공시|공시\s*(?:모음|종합|브리핑|요약))"
+FNEWS_NOISE = re.compile(r"^\s*(?:[\[【]\s*%s\s*[\]】]|%s\s*(?:[\[\(【]|$))" % (_FNEWS_DLIST, _FNEWS_DLIST))   # 그날 공시 목록 기사('기업 공시 [11월 4일]' · '[오늘의 공시] …')
+FNEWS_CAP_REL = 1000      # 이 회사 · 업종 · 주가 기사 — 90일 안 이만큼
+FNEWS_CAP_OTHER = 300     # 그 밖 기사 — 새것 이만큼만
+FNEWS_DISC_DAYS = 95      # 공시 · 리포트 — 큰 날 창(60거래일 ≈ 85일)을 덮게(첫 판 60일은 옛 큰 날의 공시를 못 봤는데 '없었다'고 적었다)
+FNEWS_BIG = 3.0           # 시장 대비 %p — 이 이상 움직인 날을 '큰 날'로
+FNEWS_SHOW_REL = 500      # 내보내는 뉴스 — 이 회사 · 업종 · 주가 기사(큰 날 카드에 든 것은 따로 다)
+FNEWS_SHOW_OTHER = 120    # 내보내는 뉴스 — 그 밖
+FNEWS_WRAP = re.compile(r"마감|마켓\s*뷰|장\s*(?:종료|끝)|종가|폐장")      # 장 마감 시황 — 15:30 뒤에 나와도 그날 이야기라 이튿날 카드엔 넣지 않는다
+FNEWS_LOCKS = {}
+FNEWS_GUARD = threading.Lock()
+NV_STOCK_NEWS = "https://m.stock.naver.com/api/news/stock/%s?pageSize=20&page=%d"
+
+
+def _fnews_lock(code):
+    with FNEWS_GUARD:
+        return FNEWS_LOCKS.setdefault(code, threading.Lock())
+
+
+def _fnews_get(url, timeout=8):
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Referer": "https://m.stock.naver.com/"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def _fnews_naver(code, known, since, pages, get=None, fill_to=None):
+    """네이버 종목 뉴스 → (새 기사 [{id, dt, src, title, body, url, n}], {받은 기사 id: 지금 묶음 크기}, 오류, 멈춘 까닭, 본 기사 중 가장 옛 시각 YYYYMMDDHHMM).
+    묶음마다 첫 기사 하나(n = 묶음 기사 수). 받은 기사(known)를 만난 쪽 · since(YYYYMMDD)보다 옛 기사가 나온 쪽까지만 본다 — fill_to(YYYYMMDDHHMM)를 주면
+    받은 기사를 만나도 그 시각 이하 받은 기사가 나올 때까지 더 본다(지난번에 끊긴 구간 메우기). 멈춘 까닭 = known · fill · since · end(더 없음) · pages(쪽 한도) · error."""
+    get = get or _fnews_get
+    new, seen_n, err, why, low = [], {}, None, "pages", None
+    for pg in range(1, pages + 1):
+        try:
+            js = get(NV_STOCK_NEWS % (code, pg))
+        except Exception as e:
+            err, why = "네이버 뉴스 %d쪽: %s" % (pg, type(e).__name__), "error"
+            break
+        if not isinstance(js, list) or not js:
+            why = "end"
+            break
+        stop = None
+        for grp in js:
+            its = (grp or {}).get("items") or []
+            if not its:
+                continue
+            it = its[0]
+            dtm = str(it.get("datetime") or "")
+            if len(dtm) < 12:
+                continue
+            low = min(low or dtm[:12], dtm[:12])
+            iid = str(it.get("id") or "%s%s" % (it.get("officeId") or "", it.get("articleId") or ""))
+            n = int(grp.get("total") or len(its) or 1)
+            if dtm[:8] < since:
+                stop = stop or "since"
+                continue
+            if iid in known:
+                seen_n[iid] = n
+                if fill_to is None or dtm[:12] <= fill_to:
+                    stop = stop or ("fill" if fill_to else "known")
+                continue
+            url = str(it.get("mobileNewsUrl") or "")
+            new.append({"id": iid, "dt": dtm[:12], "src": it.get("officeName"), "n": n,
+                        "title": html.unescape(str(it.get("titleFull") or it.get("title") or "")).strip(),
+                        "body": html.unescape(str(it.get("body") or "")).strip()[:240],
+                        "url": url if url.startswith("https://n.news.naver.com/") else None})
+        if stop:
+            why = stop
+            break
+        if get is _fnews_get:
+            time.sleep(0.12)
+    return new, seen_n, err, why, low
+
+
+def _fnews_dart(code, days=FNEWS_DISC_DAYS):
+    """최근 공시 [{d, rcept, title, flr}] · 출처 · 오류 — DART list.json(그 회사 · 모든 종류). 조회 전용이거나 키 · 고유번호가 없거나 실패하면 공시 색인(쌓인 것).
+    키가 든 주소 · 응답은 남기지 않는다(오류는 종류만)."""
+    since = (dt.date.today() - dt.timedelta(days=days)).strftime("%Y%m%d")
+    rows, src, err = None, None, None
+    corp = corp_code_of(code)
+    key = getattr(FIN, "API_KEY", None) if FIN is not None else None
+    if not READONLY and corp and key:
+        try:
+            import requests
+            got = []
+            for page in range(1, 6):
+                js = requests.get(DART_API_LIST, timeout=20, params={"crtfc_key": key, "corp_code": corp, "bgn_de": since,
+                                                                       "end_de": dt.date.today().strftime("%Y%m%d"), "page_no": page, "page_count": 100}).json()
+                st = js.get("status")
+                if st == "013":
+                    break
+                if st != "000":
+                    err = "DART 상태 %s" % st
+                    got = None
+                    break
+                for x in js.get("list") or []:
+                    got.append({"d": str(x.get("rcept_dt") or ""), "rcept": x.get("rcept_no"), "title": str(x.get("report_nm") or "").strip(), "flr": x.get("flr_nm")})
+                if page >= int(js.get("total_page") or 1):
+                    break
+            if got is not None:
+                rows, src = got, "DART"
+        except Exception as e:
+            err = "DART: %s" % type(e).__name__
+    if rows is None and NAR is not None:
+        try:
+            d = NAR.disc_rows(code, STORY_DISC_DIR) or []
+        except Exception:
+            d = []
+        rows = [{"d": str(r.get("d") or ""), "rcept": r.get("rcept"), "title": r.get("title") or "", "flr": r.get("flr")} for r in d if str(r.get("d") or "") >= since]
+        src = "공시 색인(쌓인 것)"
+    return rows or [], src, err
+
+
+def _fnews_norm(s):
+    return re.sub(r"\s+", "", html.unescape(str(s or ""))).lower()
+
+
+_FNEWS_PRE = r"(?<![0-9A-Za-z가-힣&])"
+_FNEWS_POST = (r"(?=(?:그룹|지주|회장|측)?(?:은|는|이|가|을|를|의|도|와|과|에|로|만|에서|으로|보다|까지|에게|이다|이며|이고|마저|조차|처럼|발)?"
+               r"(?![0-9A-Za-z가-힣&])|㈜|\(주\)|株)")
+
+
+def _fnews_matcher(code, aliases):
+    """이 회사 이름이 글에 있나 → hit(text). 두 글자 이름 · 영문만인 이름 · 다른 상장사 이름에 든 이름('포스코' ⊂ 포스코퓨처엠 · 'HD현대' ⊂ HD현대중공업 ·
+    'KISCO' ⊂ KISCO홀딩스)은 앞뒤가 낱말 경계일 때만 — 뒤에 조사 · 그룹 · 회장 · 측 · ㈜ 는 된다. 나머지는 띄어쓰기를 빼고 글자 그대로.
+    첫 판은 모두 글자 그대로라 '포스코' 가 포스코퓨처엠 기사에, 'TES' 가 Tesla 기사에 걸렸다(2026-11-19 검토)."""
+    try:
+        listed = _listed_names()
+    except Exception:
+        listed = {}
+    strict, loose = [], []
+    for a in aliases or []:
+        raw = re.sub(r"\s+", "", html.unescape(str(a or "")))
+        if len(raw) < 2:
+            continue
+        na = _norm_corp(raw)
+        inside = bool(na) and any(na in k and v != code for k, v in listed.items())
+        if len(raw) <= 2 or not re.search(r"[가-힣]", raw) or inside:
+            strict.append(r"\s*".join(re.escape(ch) for ch in raw))
+        else:
+            loose.append(_fnews_norm(raw))
+    rx = re.compile(_FNEWS_PRE + "(?:" + "|".join(sorted(strict, key=len, reverse=True)) + ")" + _FNEWS_POST, re.I) if strict else None
+
+    def hit(text):
+        t = html.unescape(str(text or ""))
+        if loose:
+            nt = _fnews_norm(t)
+            if any(a in nt for a in loose):
+                return True
+        return bool(rx and rx.search(t))
+    hit.strict, hit.loose = strict, loose
+    return hit
+
+
+def _fnews_lv(n, hit, sector_words):
+    """기사 한 건의 자리 — 'co'(제목 · 첫 문단에 이 회사 이름, hit = _fnews_matcher) · 'sec'(제목에 업종 낱말) · None."""
+    t = n.get("title") or ""
+    if hit(t) or hit(n.get("body") or ""):
+        return "co"
+    return "sec" if any(w in t for w in sector_words) else None
+
+
+def _fnews_noise(title):
+    t = title or ""
+    return bool((SJ is not None and SJ.NEWS_NOISE.search(t)) or FNEWS_NOISE.search(t))
+
+
+def _fnews_big_score(x):
+    """큰 날 카드의 순서 — 그날 왜 움직였나를 적은 것부터. 제목에 이 회사 + 주가 낱말 7 · 주요 공시(실적 · 계약 · 합병 …) 6 · 업종 + 주가 5 ·
+    제목에 이 회사 4 · 목표가 바뀐 리포트 4 · 이름이 첫 문단에만 3 · 그 밖 공시 · 리포트 3 · 주가 기사 3 · 업종 2. 같으면 묶음(기사 수) 큰 순.
+    이름이 첫 문단에만 있으면 제목의 주가 낱말은 다른 회사 · 시장 이야기일 때가 많아 더하지 않는다(LS 11-05 '‘반도체 급락’에 고수는 삼성전자 팔고…')."""
+    if x["k"] == "disc":
+        return 6 if x.get("kind") not in (None, "기타", "noise") else 3
+    if x["k"] == "rep":
+        return 4 if x.get("move") in ("up", "down") else 3
+    if x["lv"] == "co" and x.get("co_t"):
+        return 4 + (3 if x.get("move") else 0)
+    s = (2 if x.get("sec_t") else 0) + (3 if x.get("move") else 0)      # 이름이 첫 문단에만 있어도 제목에 업종 낱말이 있으면 업종 기사로 친다
+    return max(s, 3) if x["lv"] == "co" else s
+
+
+def _fnews_react(ks, d8, hhmm=None):
+    """그 소식이 닿은 거래일 — 그날이 거래일이고 통합 시세 마감(20:00 — 종가 캐시는 KRX + 대체거래소 통합) 전이면 그날, 아니면 다음 거래일.
+    아직 열리지 않았으면 None. 첫 판 15:30 은 16:00 실적 기사를 그날 종가(20:00까지 거래 반영)와 떼어 놓았다."""
+    i = bisect.bisect_left(ks, d8)
+    if i < len(ks) and ks[i] == d8 and (hhmm is None or hhmm < "2000"):
+        return d8
+    j = bisect.bisect_right(ks, d8)
+    return ks[j] if j < len(ks) else None
+
+
+def _fnews_med():
+    try:
+        with open(_story_mkt_path(), "r", encoding="utf-8") as fh:
+            return (json.load(fh) or {}).get("med") or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _fnews_sector_words(code):
+    """산업 탭 섹터 이름 → 업종 기사 가르는 낱말('전력기기' · '제약·바이오' → 제약 · 바이오). 너무 넓은 조각(부품 · 소재)은 뺀다."""
+    try:
+        key = _sector(code)
+    except Exception:
+        key = None
+    if not key:
+        return []
+    parts = [key] + [p.strip() for p in re.split(r"[·ㆍ/]", key) if p.strip() != key]
+    return list(dict.fromkeys(p for p in parts if len(p) >= 2 and p not in FNEWS_SEC_SKIP))
+
+
+def _fnews_assemble(c, cache, px, med, aliases, sector_words=()):
+    """캐시(뉴스 · 공시) + 리포트 + 종가 → 화면 한 장. 네트워크 없음.
+    뉴스 lv: 'co' = 제목 · 첫 문단에 이 회사 이름(_fnews_matcher) · 'sec' = 제목에 업종 낱말 · None = 그 밖(접어 둔다). 큰 날 카드는 _fnews_big_score 순.
+    큰 날 · 수는 받아 둔 소식 전부로 고르고 센다. 내보내는 목록만 줄인다 — 뉴스는 이 회사 · 업종 · 주가 기사 FNEWS_SHOW_REL + 그 밖 FNEWS_SHOW_OTHER,
+    공시 · 리포트 · 큰 날 카드에 든 소식은 다(첫 판은 목록을 먼저 잘라 큰 날을 골라 기사 많은 회사의 옛 큰 날 카드가 비었다). news_cut = 목록에서 뺀 뉴스 수."""
+    code = c["code"]
+    ks = sorted(k for k in px if px.get(k))
+    day = {}
+    for i, k in enumerate(ks[1:], 1):
+        p0 = px[ks[i - 1]]
+        if p0:
+            ch = (px[k] / p0 - 1) * 100
+            m = med.get(k)
+            day[k] = {"chg": round(ch, 2), "ex": round(ch - m, 2) if m is not None else None}
+    hit = _fnews_matcher(code, aliases)
+
+    def when(x, d8, hm, wrap=False):
+        """닿은 거래일 rd(통합 시세 마감 20:00 전이면 그날) · rd2 = 그다음 거래일 — 15:30~20:00 소식(시간외 · 대체거래소만 열린 때)과 시각 모르는 공시 · 리포트는
+        이튿날 정규장에서 반영될 수도 있어 그날 큰 날 카드에도 넣는다(장 마감 시황 기사는 그날 이야기라 뺀다)."""
+        rd = _fnews_react(ks, d8, hm or None) if ks else None
+        rd2 = _fnews_react(ks, d8, "2000") if (rd and rd == d8 and not wrap and (not hm or "1530" <= hm < "2000")) else None
+        x.update({"rd": rd, "chg": (day.get(rd) or {}).get("chg"), "ex": (day.get(rd) or {}).get("ex"),
+                  "rd2": rd2, "chg2": (day.get(rd2) or {}).get("chg"), "ex2": (day.get(rd2) or {}).get("ex")})
+        return x
+    items = []
+    for n in cache.get("news") or []:
+        t = n.get("title") or ""
+        if _fnews_noise(t):
+            continue                                   # 시황 · 순위 자동 기사 · 그날 공시 목록
+        lv = _fnews_lv(n, hit, sector_words)
+        rel = lv == "co"
+        items.append(when({"k": "news", "dt": n["dt"], "title": t, "src": n.get("src"), "url": n.get("url"), "n": n.get("n") or 1, "rel": rel, "lv": lv,
+                           "co_t": rel and hit(t), "sec_t": any(w in t for w in sector_words), "move": bool(FNEWS_MOVE.search(t)),     # co_t = 이름이 제목에(첫 문단에만이 아니라)
+                           "tags": (SJ.news_tags(t) if SJ is not None else [])[:3], "body": (n.get("body") or "")[:160] if rel else None},
+                          n["dt"][:8], n["dt"][8:12], wrap=bool(FNEWS_WRAP.search(t))))
+    for d in cache.get("disc") or []:
+        d8 = d.get("d") or ""
+        if len(d8) != 8:
+            continue
+        kind = SJ.dart_kind(d.get("title")) if SJ is not None else None
+        items.append(when({"k": "disc", "dt": d8, "title": d.get("title"), "src": d.get("flr"), "rel": True, "lv": "co", "kind": kind, "noise": kind == "noise",
+                           "url": ("https://dart.fss.or.kr/dsaf001/main.do?rcpNo=%s" % d["rcept"]) if d.get("rcept") else None}, d8, None))
+    today = dt.date.today()
+    since = (today - dt.timedelta(days=FNEWS_DISC_DAYS)).isoformat()
+    try:
+        reps = [r for r in ((_rep_rows().get("by_code") or {}).get(code) or []) if (r.get("date") or "")[:10] >= since] if REP is not None else []
+    except Exception:
+        reps = []
+    rep_bad = sum(1 for r in reps if _rep_px_bad(r, px, ks))                 # 그날 종가와 30% 넘게 다른 주가를 단 줄 — 남의 글 · 분할 전(기본적분석 리포트 칸과 같은 거르개)
+    for r in reps:
+        if _rep_px_bad(r, px, ks):
+            continue
+        d = r.get("date") or ""
+        d8, hm = d[:10].replace("-", ""), d[11:16].replace(":", "")
+        tp, tq = r.get("tp"), r.get("tp_prev")
+        items.append(when({"k": "rep", "dt": d8 + (hm or ""), "title": r.get("title"), "src": r.get("broker") or (r.get("channel") or "")[:24] or None, "url": r.get("msg_url"),
+                           "rel": True, "lv": "co", "tp": tp, "tp_prev": tq, "opinion": r.get("opinion"),
+                           "move": ("up" if tp > tq else "down" if tp < tq else "same") if (tp and tq) else None}, d8, hm or None))
+    order = lambda x: (x["dt"] or "")[:12].ljust(12, "9")                    # 날만 있는 공시는 그날 맨 위(시각 모름)
+    items.sort(key=order, reverse=True)
+    # 큰 날 — 최근 60거래일 중 시장 대비 ±FNEWS_BIG %p(시장 값이 없으면 그날 등락 ±FNEWS_BIG+1) 이상, 큰 순 다섯. 그날 닿은 소식 + 전날 장 뒤 소식(rd2)
+    cand = []
+    for k in ks[-60:]:
+        dd = day.get(k)
+        if not dd:
+            continue
+        v = dd["ex"] if dd["ex"] is not None else dd["chg"]
+        lim = FNEWS_BIG if dd["ex"] is not None else FNEWS_BIG + 1
+        if abs(v) >= lim:
+            cand.append((abs(v), k))
+    picked = []
+    for _, k in sorted(cand, reverse=True)[:5]:
+        rank = lambda i, k=k: (-_fnews_big_score(items[i]), 0 if items[i].get("rd") == k else 1, -(items[i].get("n") or 1), i)
+        picked.append((k, sorted((i for i, x in enumerate(items) if k in (x.get("rd"), x.get("rd2")) and not x.get("noise") and (x.get("lv") or x.get("move"))), key=rank)))
+    keep = {i for _, its in picked for i in its}                               # 큰 날 소식은 다 둔다('그 밖 N건은 아래 시간표'가 참이게)
+    nm = nr = 0
+    for i, x in enumerate(items):
+        if x["k"] != "news":
+            keep.add(i)
+        elif x["lv"] or x.get("move"):
+            nm += 1
+            if nm <= FNEWS_SHOW_REL:
+                keep.add(i)
+        else:
+            nr += 1
+            if nr <= FNEWS_SHOW_OTHER:
+                keep.add(i)
+    idx = sorted(keep)
+    pos = {o: j for j, o in enumerate(idx)}
+    shown = [items[i] for i in idx]
+    big = [{"d": k, "chg": day[k]["chg"], "ex": day[k]["ex"], "px": px.get(k), "items": [pos[i] for i in its[:8]], "more": max(0, len(its) - 8)} for k, its in picked]
+    big.sort(key=lambda b: b["d"], reverse=True)
+    last = ks[-1] if ks else None
+    n_news = sum(1 for x in items if x["k"] == "news")
+    d_min = min(((x["dt"] or "")[:8] for x in shown if x.get("dt")), default=None)
+    days = {k: v for k, v in day.items() if d_min and k >= d_min}           # 시간표 날 머리의 그날 등락(그날 소식이 다 장 마감 뒤여도)
+    # 받아 둔 기간 — 뉴스는 처음 받은 날(news_from, 없으면 가장 옛 기사) · 90일 창 중 늦은 쪽, 공시 · 리포트는 FNEWS_DISC_DAYS. 그 밖 날은 '없었다'가 아니라 '모른다'
+    nf = cache.get("news_from") or min(((n.get("dt") or "")[:8] for n in cache.get("news") or [] if n.get("dt")), default=None)
+    dat = cache.get("disc_at")
+    try:
+        d0 = (dt.date.fromtimestamp(dat) if dat else today) - dt.timedelta(days=FNEWS_DISC_DAYS)
+    except (TypeError, ValueError, OSError):
+        d0 = today - dt.timedelta(days=FNEWS_DISC_DAYS)
+    cover = {"news": max(nf, (today - dt.timedelta(days=FNEWS_KEEP)).strftime("%Y%m%d")) if nf else None,
+             "disc": d0.strftime("%Y%m%d") if cache.get("disc_src") else None,
+             "rep": since.replace("-", "") if REP is not None else None}
+    return {"code": code, "name": c["name"], "at": cache.get("at"), "news_at": cache.get("news_at"), "disc_at": cache.get("disc_at"), "disc_src": cache.get("disc_src"),
+            "errs": cache.get("errs") or [], "readonly": READONLY, "aliases": aliases, "items": shown, "big": big, "days": days,
+            "px_last": {"d": last, "v": px.get(last), **(day.get(last) or {})} if last else None,
+            "counts": {"news": n_news, "news_rel": sum(1 for x in items if x["k"] == "news" and x["rel"]), "news_sec": sum(1 for x in items if x["k"] == "news" and x["lv"] == "sec"),
+                       "disc": sum(1 for x in items if x["k"] == "disc"), "rep": sum(1 for x in items if x["k"] == "rep")},
+            "news_cut": n_news - sum(1 for x in shown if x["k"] == "news"), "rep_bad": rep_bad, "cover": cover,
+            "gaps": [[g[0], g[1]] for g in cache.get("gaps") or [] if len(g) >= 2],
+            "sector_words": list(sector_words), "mkt_last": max(med) if med else None, "big_min": FNEWS_BIG}
+
+
+def fund_news_view(code, refresh=False, net=True, get=None, dart=None):
+    """GET /api/fund_news?code= — 최근 소식 한 장. 10분 안 캐시면 받지 않는다(refresh=1 이면 받는다). net=False(다른 출처 요청) · 조회 전용은 받지 않는다.
+    회사 없으면 None. get(url) → JSON · dart(code) → (공시, 출처, 오류) 는 시험용으로 바꿔 끼우는 자리(기본은 네이버 · DART)."""
+    dart = dart or _fnews_dart
+    c = company_by_code(code)
+    if not c:
+        return None
+    p = os.path.join(FNEWS_DIR, code + ".json")
+    aliases, sector_words = _fund_names(code, c["name"]), _fnews_sector_words(code)
+    with _fnews_lock(code):
+        try:
+            with open(p, "r", encoding="utf-8") as fh:
+                cache = json.load(fh)
+        except (OSError, ValueError):
+            cache = {}
+        fresh = cache.get("at") and time.time() - cache["at"] < FNEWS_TTL
+        if net and not READONLY and (refresh or not fresh):
+            errs = []
+            old = cache.get("news") or []
+            known = {n["id"] for n in old}
+            today = dt.date.today()
+            since = (today - dt.timedelta(days=FNEWS_DAYS)).strftime("%Y%m%d")
+            keep = (today - dt.timedelta(days=FNEWS_KEEP)).strftime("%Y%m%d")
+            gaps = [list(g) for g in cache.get("gaps") or [] if len(g) >= 2 and str(g[1])[:8] >= keep]
+            # 지난번에 끊긴 구간 — 가장 새 구간 하나를, 그 위에 받아 둔 기사 수로 보아 쪽 한도 안에 닿을 때만 메운다. 한 번 못 닿으면 다시 하지 않는다(쪽마다 0.1초 + 응답)
+            fill = None
+            for g in sorted(gaps, key=lambda g: g[1], reverse=True):
+                if not (len(g) > 2 and g[2]) and sum(1 for n in old if n["dt"] > g[0]) / 20.0 + 2 <= FNEWS_PAGES:
+                    fill = g
+                break
+            since_eff = min(since, fill[0][:8]) if fill else since
+            new, seen_n, err, why, low = _fnews_naver(code, known, since_eff, FNEWS_PAGES, get=get, fill_to=fill[0] if fill else None)
+            if err:
+                errs.append(err)
+            # 이번에 지금부터 cov 까지 이어 받았다 — 그 안의 끊긴 구간은 메워졌다. 받아 둔 기사를 하나도 못 만나고 멈췄으면(쪽 한도 · 오류 · since — 오래 안 열어
+            # 받아 둔 기사가 다 since 보다 옛것) 받아 둔 가장 새 기사와 cov 사이가 새 끊긴 구간
+            cov = "" if why == "end" else (since_eff + "0000") if why == "since" else (low or "9" * 12)
+            ng = []
+            for g in gaps:
+                if g[0] >= cov:
+                    continue
+                ng.append([g[0], min(g[1], cov), bool(len(g) > 2 and g[2]) or (g is fill and why == "pages")])
+            if why in ("pages", "error", "since") and old and low and not seen_n:
+                lo = max((n["dt"] for n in old if n["dt"] < cov), default=None)
+                if lo:
+                    g = next((g for g in ng if g[0] == lo), None)
+                    if g:
+                        g[1] = max(g[1], cov)
+                    else:
+                        ng.append([lo, cov, False])
+            if not old and (new or why in ("since", "end")):
+                cache["news_from"] = since if why in ("since", "end") else (low or "")[:8] or None     # 처음 받은 기간 — 쪽 한도면 본 가장 옛 기사부터
+            keep_gaps = [g for g in ng if g[1][:8] >= keep]
+            if keep_gaps or cache.get("gaps"):
+                cache["gaps"] = keep_gaps
+            for n in old:
+                if n["id"] in seen_n:
+                    n["n"] = seen_n[n["id"]]
+            news = sorted({n["id"]: n for n in old + new}.values(), key=lambda n: n["dt"], reverse=True)
+            hit = _fnews_matcher(code, aliases)
+            hold, rest = [], []
+            for n in news:
+                if n["dt"][:8] >= keep:
+                    (hold if (_fnews_lv(n, hit, sector_words) or FNEWS_MOVE.search(n.get("title") or "")) else rest).append(n)
+            if len(hold) > FNEWS_CAP_REL and cache.get("news_from"):
+                cache["news_from"] = max(cache["news_from"], hold[FNEWS_CAP_REL - 1]["dt"][:8])     # 이 회사 · 주가 기사를 한도에서 자르면 그 앞은 다 있지 않다
+            cache["news"] = sorted(hold[:FNEWS_CAP_REL] + rest[:FNEWS_CAP_OTHER], key=lambda n: n["dt"], reverse=True)
+            if not err or new:
+                cache["news_at"] = time.time()
+            disc, src, derr = dart(code)
+            if derr:
+                errs.append(derr)
+            if disc or src:
+                cache["disc"], cache["disc_src"], cache["disc_at"] = disc, src, time.time()
+            cache["at"], cache["errs"] = time.time(), errs
+            try:
+                os.makedirs(FNEWS_DIR, exist_ok=True)
+                _atomic_json(p, cache)
+            except OSError:
+                pass
+        elif READONLY and not cache.get("disc"):
+            disc, src, _ = dart(code)                      # 조회 전용 — 공시 색인만(_fnews_dart 가 네트워크를 건너뛴다)
+            cache["disc"], cache["disc_src"] = disc, src
+        elif not net and not cache:
+            cache["errs"] = ["이 화면 밖에서 온 요청 — 새 소식은 받지 않았다"]
+    px = _px_file(code) or {}
+    out = _fnews_assemble(c, cache, px, _fnews_med(), aliases, sector_words)
+    if READONLY:
+        out["errs"] = (out.get("errs") or []) + ["조회 전용 PC — 새 소식은 받지 않고 받아 둔 것만 보인다"]
+    return out
 
 
 # ── 보고서 사실 (2026-10-28, 궤도 탭 아래 칸) — 정기보고서의 표(생산능력 · 가동률 · 연구개발비 · 등기임원 · 직원 수 · 최대주주 지분 · 발행주식 · 정관 사업목적 · 정관 변경 ·
@@ -16214,7 +17211,7 @@ class Handler(BaseHTTPRequestHandler):
             origin = (self.headers.get("Origin") or "").strip().lower()
             if not self._local_host() or origin not in ("http://127.0.0.1:%d" % port, "http://localhost:%d" % port):
                 return self._send(403, {"error": "이 PC 의 화면에서 온 요청만 받습니다"})
-            post_fn = {"/api/trades": "trades_change", "/api/watch": "watch_change"}.get(u.path)   # 이름으로 찾는다(시험이 갈아 끼운다)
+            post_fn = {"/api/trades": "trades_change", "/api/watch": "watch_change", "/api/ann": "ann_change"}.get(u.path)   # 이름으로 찾는다(시험이 갈아 끼운다)
             if not post_fn:
                 return self._send(404, {"error": "no route"})
             if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
@@ -16512,6 +17509,16 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(403, {"error": "이 PC 의 화면에서 온 요청만 받습니다"})
                     surge_kick(q["run"])
                 return self._send(200, surge_view(q.get("date", ""), lite=q.get("lite") == "1"))
+            if path == "/api/ann":              # 실적발표추적 — ?season=YYYYMM · ?code= 상세 · ?badge=1 탭 표시 · ?run=all|build|cons 는 이 PC 의 이 화면에서만(같은 출처)
+                if q.get("run") in ("all", "build", "cons"):
+                    if not self._same_origin_get():
+                        return self._send(403, {"error": "이 PC 의 화면에서 온 요청만 받습니다"})
+                    ann_kick(q["run"])
+                if q.get("badge") == "1":
+                    return self._send(200, ann_badge())
+                if q.get("code"):
+                    return self._send(200, ann_detail(q["code"], q.get("key", "")))
+                return self._send(200, ann_view(q.get("season", ""), lite=q.get("lite") == "1"))
             if path == "/api/toppick":          # 탑픽 — ?run=latest|full 은 이 PC 의 이 화면에서만(같은 출처)
                 if q.get("run") in ("latest", "full"):
                     if not self._same_origin_get():
@@ -16533,6 +17540,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(404, {"error": "회사 없음"})
                 if res.get("module"):
                     return self._send(500, res)
+                return self._send(200, res)
+            if path == "/api/fund_news":        # 기본적분석 · 최근 소식 — 네이버 종목 뉴스 · DART 공시 · 리포트(10분 캐시). ?refresh=1 은 지금 받기(같은 출처)
+                refresh = q.get("refresh") == "1"
+                if refresh and not self._same_origin_get():
+                    return self._send(403, {"error": "이 PC 의 화면에서 온 요청만 받습니다"})
+                # 받으러 나가는 일(네이버 · DART)은 이 화면에서 온 요청만 — 다른 사이트가 심은 요청은 받아 둔 것만 본다
+                res = fund_news_view(q.get("code", ""), refresh=refresh, net=self._same_origin_get())
+                if res is None:
+                    return self._send(404, {"error": "회사 없음"})
                 return self._send(200, res)
             if path == "/api/facts":            # 보고서 사실 — 궤도 탭 아래 칸(표에서 읽은 변화, 원문 · 캐시만). ?refresh=1 은 다시 읽기(같은 출처)
                 refresh = q.get("refresh") == "1"
@@ -16772,6 +17788,7 @@ def main():
         threading.Thread(target=_fear_auto_loop, daemon=True).start()
         threading.Thread(target=_swept_auto_loop, daemon=True).start()
         threading.Thread(target=_surge_auto_loop, daemon=True).start()
+        threading.Thread(target=_ann_auto_loop, daemon=True).start()
     # 예전 보컬 탭은 '차트 발굴'(Tech)로 바뀌어 매일 07:00 전 시장 일봉 · 깔때기 계산을 껐다(2026-10-09, 사용자 결정).
     # /api/vocal 은 그대로 살아 있다(부르면 그때 센다). 다시 켜려면 아래 줄을 되살린다.
     # if VOC is not None:
