@@ -15,6 +15,7 @@ import re
 import sys
 import json
 import time
+import tempfile
 import threading
 import datetime as dt
 
@@ -706,13 +707,31 @@ def record_consensus(stock_code, period, data):
     path = os.path.join(CONSENSUS_DIR, "%s_%s_기록.json" % (stock_code, period))
     hist = {}
     if os.path.exists(path):
-        try:
-            with open(path, "r", encoding="utf-8") as fh:
-                hist = json.load(fh)
-        except Exception:
+        # 이 이력은 다시 받을 수 없는 '발표 전 예상치'다(실적발표추적 판정의 바닥) — 못 읽었다고 빈 판으로 덮어쓰지 않는다(검토 2026-11-04).
+        hist, broken = None, 0
+        for _ in range(2):
+            try:
+                with open(path, "r", encoding="utf-8") as fh:
+                    hist = json.load(fh)
+                break
+            except ValueError:               # 깨진 파일(쓰다 끊김) — 다른 프로세스가 쓰는 중일 수도 있어 한 번 더
+                broken += 1
+            except OSError:                  # 잠김(드라이브 동기화 · 다른 프로세스) — 이번엔 적지 않는다
+                pass
+            time.sleep(0.2)
+        if hist is None:
+            if broken < 2:
+                return {}
+            try:                             # 두 번 다 깨졌으면 바이트는 남기고(.bad-시각) 새로 시작
+                os.replace(path, "%s.bad-%s" % (path, dt.datetime.now().strftime("%Y%m%d%H%M%S")))
+            except OSError:
+                return {}
             hist = {}
-    today = dt.date.today().isoformat()
+    now = dt.datetime.now()
+    today = now.date().isoformat()
+    hm = now.strftime("%H:%M")
     changed = False
+    stamp_keys = ("기록일", "기록시각")       # 기록시각(2026-11-04, 실적발표추적) — 발표일 아침 07:00(KIND 공시 시작) 전 기록인지 가린다
     for c in data.get("cols", []):
         if not c.get("consensus"):
             continue
@@ -722,15 +741,31 @@ def record_consensus(stock_code, period, data):
         if not snap:
             continue
         snap["기록일"] = today
+        snap["기록시각"] = hm
         prev = hist.get(key)
-        if prev is None or {k: v for k, v in prev.items() if k != "기록일"} != \
-                {k: v for k, v in snap.items() if k != "기록일"}:
+        if prev is None or {k: v for k, v in prev.items() if k not in stamp_keys} != \
+                {k: v for k, v in snap.items() if k not in stamp_keys}:
             hist.setdefault("_이력", []).append(dict(snap, 분기=key))
             changed = True
+        else:
+            # 같은 값을 다시 봤다 — 그 값의 이력 줄에 '마지막 확인'(확인일 · 확인시각)을 적는다. 값이 바뀌면 새 줄이 생기므로
+            # 이 날짜까지 그 값이 걸려 있었다는 뜻이다(실적발표.pick_consensus 가 '오래된 예상치'를 이 날로 센다)
+            last = next((e for e in reversed(hist.get("_이력") or []) if e.get("분기") == key), None)
+            if last is not None and (last.get("확인일"), last.get("확인시각")) != (today, hm):
+                last["확인일"], last["확인시각"] = today, hm
+                changed = True
         hist[key] = snap
     if changed:
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump(hist, fh, ensure_ascii=False)
+        fd, tmp = tempfile.mkstemp(dir=CONSENSUS_DIR, suffix=".tmp")     # 다 쓴 뒤 바꿔 넣는다 — 읽는 쪽이 반쯤 쓴 파일을 보지 않게
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump(hist, fh, ensure_ascii=False)
+            os.replace(tmp, path)
+        except OSError:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
     return hist
 
 
