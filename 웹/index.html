@@ -1011,6 +1011,9 @@ button.vbCo small{font:500 var(--fs-1) var(--mono);color:var(--faint)}button.vbC
 .drkOChk.asf,.drkSwRing.asf{stroke-dasharray:3 2.5}
 .drkONote{font:400 11px var(--f-body);fill:var(--p-dim)}
 .drkONote.kwBad{fill:var(--del);font-weight:600}
+.drkOAcc,.drkSwSq{fill:none;stroke:var(--p-hi);stroke-width:1.6}
+.drkSwSq{stroke-width:1.5}
+.drkONote.accBad{fill:var(--del);font-weight:600}
 .drkOPeer{fill:none;stroke-width:1.8;stroke-dasharray:5 4;stroke-linecap:round;opacity:.55}
 .drkOPeer.g{stroke:#c98500}.drkOPeer.m{stroke:#3987e5}
 .drkPeerL{fill:none;stroke:rgba(200,205,212,.6);stroke-width:1.6;stroke-dasharray:5 4}
@@ -1033,8 +1036,8 @@ button.vbCo small{font:500 var(--fs-1) var(--mono);color:var(--faint)}button.vbC
   stroke-dasharray:4000;stroke-dashoffset:4000;animation:spDraw 1.6s .2s cubic-bezier(.3,.7,.2,1) forwards}
 .drkplate.anim .drkSSvg.still .drkGLine,.drkplate.anim .drkSSvg.still .drkMLine,.drkplate.anim .drkSSvg.still .drkEps,.drkplate.anim .drkSSvg.still .drkPx,.drkplate.anim .drkSSvg.still .drkOLine{
   stroke-dasharray:none;stroke-dashoffset:0;animation:none}
-.drkplate.anim .drkSSvg.still .drkMArea,.drkplate.anim .drkSSvg.still .drkEndDot,.drkplate.anim .drkSSvg.still .drkTLine,.drkplate.anim .drkSSvg.still .drkOEnd,.drkplate.anim .drkSSvg.still .drkOChk{animation:none}
-.drkplate.anim .drkMArea,.drkplate.anim .drkEndDot,.drkplate.anim .drkTLine,.drkplate.anim .drkOEnd,.drkplate.anim .drkOChk{animation:spFade .8s 1.2s both}
+.drkplate.anim .drkSSvg.still .drkMArea,.drkplate.anim .drkSSvg.still .drkEndDot,.drkplate.anim .drkSSvg.still .drkTLine,.drkplate.anim .drkSSvg.still .drkOEnd,.drkplate.anim .drkSSvg.still .drkOChk,.drkplate.anim .drkSSvg.still .drkOAcc{animation:none}
+.drkplate.anim .drkMArea,.drkplate.anim .drkEndDot,.drkplate.anim .drkTLine,.drkplate.anim .drkOEnd,.drkplate.anim .drkOChk,.drkplate.anim .drkOAcc{animation:spFade .8s 1.2s both}
 /* 변곡 기록 */
 .drkTurns{margin-top:22px}
 .drkSum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,1.4fr);gap:10px;margin:8px 0 12px}
@@ -15983,6 +15986,8 @@ function drkTipBody(r, K){
   if(kc){ const eok=v=>Math.round(v/1e8).toLocaleString('ko-KR')+'억';
     f.appendChild(el('p',null,'한투 분기 손익과 다름(2% · 1억 원 넘게) — '+[['rev','매출'],['op','영업이익']].filter(([k])=>kc[k]).map(([k,t])=>
       t+' 한투 '+eok(kc[k].kis)+' vs DART '+eok(kc[k].dart)+(kc[k].src==='재작성'?'(다음 해 재작성 값)':'(그 분기 보고서 — 증권사 값은 재작성이라 재작성 차이일 수 있음)')+' '+(dNum(kc[k].pct)?dPct(kc[k].pct,1):'')).join(' · '))); }
+  const ac0=drkAccRow(K, r.n, true);
+  if(ac0) f.appendChild(el('p',null,ac0));
   const g=el('div','spTipG');
   [['그 분기 '+M+' (1년 전 대비)',dPct(drkY(r),1)],['최근 반년 증가율',dPct(r.s,1)],
    ['반년 전보다',dNum(r.a)&&dNum(r.s)?dPp(r.a,1)+' ('+dPct(r.s-r.a,0)+' → '+dPct(r.s,0)+')':'—'],['1년 합계 증가율',dPct(r.g,1)],
@@ -16127,9 +16132,10 @@ function drkStack(R, K){
   const N=R.length, W=1000, L=56, Rr=112, T=24;
   const RIB=16, YRH=22, HA=160, HB=100, HC=104, HD=150, GAP=46, HO=300;
   let oT=null, aT=null, bT=null, dT=null, cT=null, y=T;
-  // 키움 연간 대조 한 줄(drkKwTxt) — 있으면 한눈에 판 아래 메모 여백을 한 줄(13) 늘린다: 메모가 다섯 줄(+83)이어도 판 구분선(ribY−24) 위
-  const kwT=has('o')?drkKwTxt((K.kis||{}).kw):null; let kwEl=null;
-  if(has('o')){ oT=y+34; y=oT+HO+106+(kwT?13:0); } else y=T+24;
+  // 키움 연간 대조 한 줄(drkKwTxt) · DART 주요계정 분기 대조 한 줄(drkAccTxt) — 있으면 한눈에 판 아래 메모 여백을 한 줄(13)씩 늘린다:
+  // 메모가 다섯 줄(+83)이어도 판 구분선(ribY−24) 위
+  const kwT=has('o')?drkKwTxt((K.kis||{}).kw):null, acT=has('o')?drkAccTxt(K.acc):null; let kwEl=null, acEl=null;
+  if(has('o')){ oT=y+34; y=oT+HO+106+(kwT?13:0)+(acT?13:0); } else y=T+24;
   const ribY=y, yTop=ribY+RIB+YRH-4; y=ribY+RIB+YRH-10;
   if(has('a')){ aT=y+GAP; y=aT+HA; }
   if(has('b')){ bT=y+GAP; y=bT+HB; }
@@ -16167,8 +16173,9 @@ function drkStack(R, K){
         : k==='up' ? svgEl('path',{d:'M'+(sx+7)+','+(sy-5)+'l-5.5,9.5h11z'})
         : k==='down' ? svgEl('path',{d:'M'+(sx+7)+','+(sy+5)+'l-5.5,-9.5h11z'})
         : k==='ring'||k==='ringd' ? svgEl('circle',{cx:sx+7,cy:sy,r:5,class:'drkSwRing'+(k==='ringd'?' asf':'')})
+        : k==='sq' ? svgEl('rect',{x:sx+2,y:sy-5,width:10,height:10,class:'drkSwSq'})
         : svgEl('rect',{x:sx+(k==='bar'?4:0),y:sy-5,width:k==='bar'?6:14,height:10,rx:k==='bar'?1:2.5});
-      if(k==='line'||k==='dash'||k==='ring'||k==='ringd') sw.style.stroke=c; else sw.style.fill=c;
+      if(k==='line'||k==='dash'||k==='ring'||k==='ringd'||k==='sq') sw.style.stroke=c; else sw.style.fill=c;
       svg.appendChild(sw); x=sx-16; }); };
   const grid=(top,h,lo,hi,fmtv,n)=>{ const Y=v=>top+h-(v-lo)/((hi-lo)||1)*h;
     const s=(hi-lo)/(n||3), p=Math.pow(10,Math.floor(Math.log10(s||1))), m=[1,2,2.5,5,10].find(k=>k*p>=s)*p;
@@ -16227,9 +16234,18 @@ function drkStack(R, K){
       const c=chk[n], asf=x=>x.src!=='재작성';
       if(M==='매출'){ if(c.rev&&dNum(r.s)) ring.push([i,'g',r.s,asf(c.rev)]); if(c.op&&dNum(r.m)) ring.push([i,'m',r.m,asf(c.op)]); }
       else if(c.op&&dNum(r.s)) ring.push([i,'g',r.s,asf(c.op)]); });
+    // DART 주요계정 대조 □ — 같은 공시에서 DART 가 뽑은 매출액 · 영업이익과 2% 넘게(1억 원 넘게) 다른 분기 = 원문 확인 거리(우리 줄 고르기 ·
+    // 원장 계산 · DART 두 자료 어긋남). 2026-12-10, 한투 분기 손익 API 종료의 뒤를 잇는다. 놓는 선은 고리와 같은 규칙. 놓을 선 점이 없으면
+    // (순이익만 다름 · 증가율이 빈 분기 — 흥국화재 2026 반기 · 3분기) 판 바닥에 놓는다. 값은 메모 줄 · 풍선
+    const ac=(K.acc&&K.acc.chk)||{}, sq=[];
+    Object.keys(ac).forEach(n=>{ const i=idx[n], r=R[i]; if(i===undefined) return; const c=ac[n], at=[];
+      if(M==='매출'){ if(c.rev&&dNum(r.s)) at.push([i,'g',r.s]); if(c.op&&dNum(r.m)) at.push([i,'m',r.m]); }
+      else if(c.op&&dNum(r.s)) at.push([i,'g',r.s]);
+      sq.push(...(at.length?at:[[i,null,null]])); });
     const leg=S.map(s=>['line',s.lab+' '+s.rng(s.loV,s.hiV),OC[s.k]]);
     if(ring.some(x=>!x[3])) leg.push(['ring','한투와 다름',HI]);
     if(ring.some(x=>x[3])) leg.push(['ringd','공시 당시 값과 다름',HI]);
+    if(sq.length) leg.push(['sq','DART 주요계정과 다름'+(sq.some(x=>!(x[1]&&S.find(z=>z.k===x[1])))?'(바닥 = 선 점 없는 분기)':''),HI]);
     if(S.some(s=>s.peer&&s.peer.some(dNum))&&on('peer')) leg.push(['dash','업종 중앙','rgba(200,205,212,.7)']);
     if(S.length) legend(oT-10, leg);          // 범례는 제목 아래 줄(한 줄이면 겹친다)
     // 엇갈림(4번) — 영업이익률이 1년 새 0.5%p 넘게 올랐는데 주가는 1년 5% 넘게 내린 분기(파랑 = 오른 쪽이 이익률), 그 반대(자홍 = 오른 쪽이 주가).
@@ -16275,6 +16291,8 @@ function drkStack(R, K){
       ends.push({s,x:X(i),y:YO(ts[i]),v:s.vals[i]}); });
     ring.forEach(([i,k,v,asf])=>{ const s=S.find(z=>z.k===k); if(!s) return;
       put('circle',{cx:X(i),cy:YO(s.t(v)),r:8,class:'drkOChk'+(asf?' asf':'')}); });
+    sq.forEach(([i,k,v])=>{ const s=k&&S.find(z=>z.k===k), cy=s?YO(s.t(v)):oT+HO-6;  // □ 는 ○(지름 16) 안쪽 — 둘 다 다르면 둘 다 보인다
+      put('rect',{x:X(i)-5.5,y:cy-5.5,width:11,height:11,class:'drkOAcc'+(s?'':' base')}); });
     // 끝 이름표 — 겹치면 위아래로 벌리고 가는 선으로 잇는다
     ends.sort((a,b)=>a.y-b.y);
     ends.forEach((e,j)=>{ e.ly=Math.max(e.y, j?ends[j-1].ly+17:oT+6); });
@@ -16296,6 +16314,8 @@ function drkStack(R, K){
     put('text',{x:L,y:ny,class:'drkONote'}).textContent=src;
     if(kwT){ ny+=13; kwEl=put('text',{x:L,y:ny,class:'drkONote'+(kwT.bad?' kwBad':'')}); kwEl.textContent=kwT.text;   // 키움 연간 대조 — 한투 분기 손익 API 종료(2026-11-11)의 대신
       if(kwT.title) kwEl.appendChild(svgEl('title',{})).textContent=kwT.title; }
+    if(acT){ ny+=13; acEl=put('text',{x:L,y:ny,class:'drkONote'+(acT.bad?' accBad':'')}); acEl.textContent=acT.text;   // DART 주요계정 분기 대조(2026-12-10)
+      if(acT.title) acEl.appendChild(svgEl('title',{})).textContent=acT.title; }
     if(more){ ny+=13; put('text',{x:L,y:ny,class:'drkONote'}).textContent=more; }
     if(gu||gd){ ny+=13; put('text',{x:L,y:ny,class:'drkONote optGap'}).textContent='칠한 칸 = 영업이익률(1년 새 ±0.5%p 넘게)과 주가(1년 ±5% 넘게)가 반대로 간 분기 — 파랑 이익률↑ · 주가↓ '+gu+'칸 · 자홍 이익률↓ · 주가↑ '+gd+'칸';
       const gt=drkGapBtTxt(K); if(gt){ ny+=13; put('text',{x:L,y:ny,class:'drkONote optGap'}).textContent=gt; } } }
@@ -16467,6 +16487,7 @@ function drkStack(R, K){
   });
   // 키움 줄은 마우스 칸(.drkHit — 메모 띠까지 덮는다) 위로 다시 붙인다 — 그래야 풍선(억원 값 · 받은 때 · 실패 사유)이 뜬다
   if(kwEl){ kwEl.style.pointerEvents='bounding-box'; svg.appendChild(kwEl); }
+  if(acEl){ acEl.style.pointerEvents='bounding-box'; svg.appendChild(acEl); }        // DART 주요계정 줄도 — 풍선에 다른 분기마다 억원 값 · 받은 때
   // 두 시점 비교 — 한눈에 판에서 누른 채 가로로 끌면 구간을 칠하고, 놓으면 위 막대에 변화 한 줄
   const selR=put('rect',{y:oT||0,height:HO,class:'drkSel'}); selR.style.display='none';
   const slotAt=e=>{ const sb=svg.getBoundingClientRect(), x=(e.clientX-sb.left)*W/(sb.width||1); return Math.max(0,Math.min(N-1,Math.floor((x-L)/step))); };
@@ -16544,8 +16565,48 @@ function drkGlance(r, K){
     if(ev) f.appendChild(el('p',null,drkEvTxt(ev, K)));
     const kc=K.kis&&K.kis.chk&&K.kis.chk[r.n];
     if(kc) f.appendChild(el('p',null,'한투 분기 손익과 다름 — '+[['rev','매출'],['op','영업이익']].filter(([k])=>kc[k]).map(([k,t])=>t+' '+dPct(kc[k].pct,1)+(kc[k].src==='재작성'?'':' (공시 당시 값과)')).join(' · ')));
+    const at=drkAccRow(K, r.n, false);
+    if(at) f.appendChild(el('p',null,at));
   }
   return f;
+}
+
+// DART 주요계정 분기 대조(/api/druck/aux 의 acc — 서버 주요계정.acc_check, 2026-12-10). 같은 공시에서 DART 가 뽑은 매출액 · 영업이익 ·
+// 당기순이익과 가속도 선(전체 재무제표에서 우리가 고른 줄)을 분기마다 맞댄다 — 다르면 원문 확인 거리: 우리 줄 고르기 · 원장 계산(흥국화재 2026:
+// 금융사 3개월 칸에 누적) · DART 두 자료 어긋남(전체 재무제표 ≠ 주요계정, 2016~17 1분기 4건) 가운데 하나(2026-12-10 전 종목 32,668분기 중 6분기).
+// DART 쪽 줄 이름 어긋남(롯데렌탈 '영업이익' 칸에 매출)은 서버가 걸러 skip.label 로 센다. 회사 공시 오류 · 증권사(FnGuide) 정의 차이는 못 잡는다
+// (그래서 한투 분기 대조를 다 대신하지는 못한다). 문턱은 서버와 같은 '2% 넘게 그리고 1억 원 넘게'. pct = (우리 − DART) ÷ |DART|
+const DRK_ACC_NM={rev:'매출',op:'영업이익',ni:'순이익'};
+function drkAccQ(n){ return Math.floor(n/4)+'Q'+(n%4+1); }
+function drkAccPc(p){ return dNum(p)?(p<0?'−':'+')+Math.abs(p).toFixed(1)+'%':''; }
+function drkAccEok(v){ return dNum(v)?Math.round(v/1e8).toLocaleString('ko-KR')+'억':'—'; }
+// 풍선 한 줄 — 다른 분기는 칸마다 차이(long 이면 억원 값까지), 견줬는데 같으면 '같음'(long 일 때만), 견주지 않은 분기는 null
+function drkAccRow(K, n, long){
+  const a=K.acc; if(!a) return null;
+  const c=(a.chk||{})[n];
+  if(c) return 'DART 주요계정과 다름(우리 읽기와, 2% · 1억 원 넘게) — '+Object.keys(c).map(k=>DRK_ACC_NM[k]+' '+drkAccPc(c[k].pct)+
+    (long?'(우리 '+drkAccEok(c[k].ours)+' · DART '+drkAccEok(c[k].acc)+')':'')).join(' · ')+' — 원문 확인 거리';
+  return long&&(a.qs||[]).includes(n) ? 'DART 주요계정과 같음(견준 칸 모두 2% 또는 1억 원 안)' : null;
+}
+// 한눈에 판 메모 한 줄 + 풍선(title)
+function drkAccTxt(acc){
+  if(!acc) return null;
+  const sk=acc.skip||{}, skp=[['cur','외화 원장'],['tag','원장을 고친 분기(외화 · 단위 · 첫 보고서 누적)'],['fs','같은 기준(연결/별도) 줄 없음'],['none','주요계정 없음'],
+      ['label','DART 쪽 줄 이름 어긋남(영업이익 칸에 매출 등 — 그 칸만 뺌)']]
+    .filter(([k])=>sk[k]).map(([k,t])=>t+' '+sk[k]).join(' · ');
+  const ns=Object.keys(acc.chk||{}).map(Number).sort((a,b)=>a-b);
+  const title=ns.map(n=>drkAccQ(n)+' — '+Object.keys(acc.chk[n]).map(k=>{ const v=acc.chk[n][k];
+      return DRK_ACC_NM[k]+' 우리 '+drkAccEok(v.ours)+' · DART '+drkAccEok(v.acc)+' ('+drkAccPc(v.pct)+')'; }).join(' · '))
+    .concat(['우리 = 가속도 선(전체 재무제표에서 고른 줄 · 4분기 = 사업보고서 연간 − 3분기 누적) · DART = 같은 공시의 주요계정(다중회사 fnlttMultiAcnt)',
+      '다름 = 2% 넘게 그리고 1억 원 넘게'+(acc.ncmp?' · 견준 칸 '+acc.ncmp+'개':''),
+      '다름의 까닭 = 우리 줄 고르기 · 원장 계산 · DART 두 자료(전체 재무제표 · 주요계정) 어긋남 가운데 하나 — 원문으로 가린다',
+      '못 잡는 것 = 회사 공시 자체의 오류 · 증권사 정의 차이(지주사 지분법 손익 등)',
+      skp?'맞대지 않은 분기: '+skp:'', acc.at?'주요계정 받은 때 '+String(acc.at).replace('T',' ').slice(0,16):''].filter(Boolean)).join('\n');
+  if(!acc.nq) return {text:'DART 주요계정 분기 대조 없음 — '+(acc.why||'맞댈 분기가 없음'), title};
+  const head='DART 주요계정과 분기 대조 — '+drkAccQ(acc.from)+'~'+drkAccQ(acc.to)+' 중 '+acc.nq+'분기 견줌', tail=' · 회사 공시 오류 · 증권사 정의 차이는 못 잡음';
+  if(!ns.length) return {text:head+' · 모두 같음(2% 또는 1억 원 안)'+tail, title};
+  const cell=n=>drkAccQ(n)+' '+Object.keys(acc.chk[n]).map(k=>DRK_ACC_NM[k]+' '+drkAccPc(acc.chk[n][k].pct)).join(' · ');
+  return {bad:true, title, text:head+' · 다름 '+ns.length+'분기('+ns.slice(-2).reverse().map(cell).join(' / ')+(ns.length>2?' 외 '+(ns.length-2):'')+') — 원문 확인 거리'+tail};
 }
 
 // 그 분기의 주가 — 증권사 주간 주가(그 분기 마지막 주, 한눈에 판이 K.kpq 에 둔다), 없으면 공시일 종가
@@ -16615,7 +16676,7 @@ async function drkAuxLoad(wrap, K, draw){
   for(let k=0;k<40;k++){
     let x; try{ x=await (await fetch('/api/druck/aux?code='+code)).json(); }catch(e){ return; }
     if(!wrap.isConnected) return;
-    K.react=x.react||null; K.peer=x.peer||null; K.gapbt=x.gapbt||null;
+    K.react=x.react||null; K.peer=x.peer||null; K.gapbt=x.gapbt||null; K.acc=x.acc||null;
     draw();
     if(!(x.peer&&x.peer.building)) return;
     await new Promise(r=>setTimeout(r,3000));

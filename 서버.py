@@ -1170,6 +1170,14 @@ except Exception as _e:
     DRK = None
     print("드러켄밀러 모듈 로드 실패:", _e)
 
+try:                    # DART 주요계정 분기 대조(가속도 탭 □ · 메모 줄) — 받기는 밤 미리 계산 끝(_acc_nightly), 화면은 캐시만 읽는다(acc_view)
+    _aspec = _ilu.spec_from_file_location("주요계정", os.path.join(BASE, "주요계정.py"))
+    ACC = _ilu.module_from_spec(_aspec)
+    _aspec.loader.exec_module(ACC)
+except Exception as _e:
+    ACC = None
+    print("주요계정 모듈 로드 실패:", _e)
+
 try:
     _yspec = _ilu.spec_from_file_location("시너지", os.path.join(BASE, "시너지.py"))
     SYN = _ilu.module_from_spec(_yspec)
@@ -1857,12 +1865,13 @@ def _druck_needs_net(c):
     return DRK.needs_net(corp, years, _druck_meta(c))
 
 
-def _druck_prebuild(now=dt.datetime.now, run_bt=True):
-    """전 종목 druck(offline) — _druck_order 순서로, 시작 뒤 처음 오는 06:00 에 멈춘다. 끝나면(멈춰도) 기저율 백테스트를 돌린다.
+def _druck_prebuild(now=dt.datetime.now, run_bt=True, run_acc=None):
+    """전 종목 druck(offline) — _druck_order 순서로, 시작 뒤 처음 오는 06:00 에 멈춘다. 끝나면(멈춰도) DART 주요계정을 받고(_acc_nightly —
+    run_acc, 기본은 run_bt 를 따른다: 백테스트를 끈 시험 · 손 실행은 DART 도 부르지 않는다) 기저율 백테스트를 돌린다.
     DRUCK_PRE: done/total(회사) · fresh(이미 지금 sig) · built(새로 씀) · transient(일시 오류 · DART 예산 끝 — 안 씀) · failed · net(DART 받은 수)
     · skipped_budget(DART 예산이 바닥난 뒤, 원장을 새로 받아야 해서 건너뛴 회사 — 다음 밤. 받을 것이 없는 회사는 예산이 끝나도 계속 쌓는다)
     · per_co(새로 쌓은 회사당 초) · stopped('06:00' 이면 시간에 멈춤)
-    · bt(백테스트 결과). 미캐시 결과는 DRUCK_SOFT 에 남기지 않는다. 이미 돌고 있으면 False."""
+    · acc(주요계정 받기 결과 — ACC.refresh) · bt(백테스트 결과). 미캐시 결과는 DRUCK_SOFT 에 남기지 않는다. 이미 돌고 있으면 False."""
     with DRUCK_PRE_LOCK:
         if DRUCK_PRE["running"] or DRK is None:
             return False
@@ -1873,7 +1882,7 @@ def _druck_prebuild(now=dt.datetime.now, run_bt=True):
         stop = _druck_deadline(start)
         comps = list(INDEX["companies"])
         DRUCK_PRE.update(started=start.isoformat(timespec="seconds"), stop_at=stop.isoformat(timespec="seconds"), done=0, total=len(comps),
-                         net=0, fresh=0, built=0, transient=0, failed=0, skipped_budget=0, per_co=None, stopped=None, bt=None, code=None)
+                         net=0, fresh=0, built=0, transient=0, failed=0, skipped_budget=0, per_co=None, stopped=None, acc=None, bt=None, code=None)
         comps = _druck_order(comps, lambda code: bool(code) and os.path.exists(_druck_path(code)))     # 파일 확인 988번 — 드라이브라 몇 초 걸린다
         DRK.NET.update(budget=DRUCK_NET_BUDGET, used=0)
         for c in comps:
@@ -1908,6 +1917,9 @@ def _druck_prebuild(now=dt.datetime.now, run_bt=True):
             DRUCK_PRE["done"] += 1
             DRUCK_PRE["net"] = DRK.NET["used"]
         DRUCK_PRE["code"] = None
+        if run_bt if run_acc is None else run_acc:
+            DRUCK_PRE["acc"] = {"running": True}
+            DRUCK_PRE["acc"] = _acc_nightly(now)
         if run_bt:
             DRUCK_PRE["bt"] = {"running": True}
             DRUCK_PRE["bt"] = _druck_run_bt()
@@ -10711,6 +10723,51 @@ def kfin_view(code, pts):
             "is_off": bool(isq.get("off")), "kw": kw_check(pts, d.get("kw"))}
 
 
+# DART 주요계정 분기 대조(2026-12-10) — 한투 분기 손익 API 가 닫힌(2026-11-11) 뒤 분기 대조를 DART 다중회사 주요계정(fnlttMultiAcnt)으로 잇는다.
+# 같은 공시에서 DART 가 뽑은 매출액 · 영업이익 · 당기순이익과 가속도 점(우리가 고른 줄)을 맞대 우리 줄 고르기 실수를 잡는다 — 회사 공시 오류 ·
+# 증권사 정의 차이는 못 잡는다(그래서 한투 대조를 완전히 대신하지 못한다). DART 만 쓰니 유료판에 넣어도 된다 → /api/druck/aux 의 acc.
+# 받기 = 밤 미리 계산(02:00) 끝 _acc_nightly(최근 8개 보고서 다시 + 옛 보고서 빈 칸 ACC_BUDGET 번), 화면 = 캐시 파일만(.cache/fin_key). 규칙은 주요계정.py.
+ACC_BUDGET = 100             # 하룻밤 옛 보고서 채우기 호출 상한(최근 보고서 다시 받기 8 × 10번 남짓은 따로)
+
+
+def _acc_dir():
+    return os.path.join(CACHE_DIR, "fin_key")
+
+
+def _acc_targets():
+    """가속도 대상 회사 {종목코드: DART 고유번호} — 색인 회사 가운데 고유번호가 있는 곳."""
+    out = {}
+    for c in INDEX["companies"]:
+        code = c.get("code")
+        corp = corp_code_of(code) if code else None
+        if corp:
+            out[code] = corp
+    return out
+
+
+def _acc_nightly(now=dt.datetime.now):
+    """주요계정 받기(ACC.refresh) — 조회 전용 · 모듈 없음 · 키 없음이면 부르지 않는다. 예외는 문장(키 가림)으로 돌려준다."""
+    if ACC is None or READONLY:
+        return {"stop": "readonly" if READONLY else "nomodule"}
+    try:
+        res = ACC.refresh(_acc_targets(), getattr(FIN, "API_KEY", "") if FIN is not None else "", now=now(), d=_acc_dir(), budget=ACC_BUDGET)
+    except Exception as e:
+        res = {"error": _no_secret("%s: %s" % (type(e).__name__, e))}
+    if res.get("stop") not in (None, "readonly", "nokey") or res.get("error"):
+        print("DART 주요계정 받기 멈춤:", _no_secret(res), flush=True)
+    return res
+
+
+def acc_view(code, pts):
+    """가속도 점 vs DART 주요계정(ACC.view — 파일만 읽는다). 점이 아직 없으면(쌓는 중) None — 틀린 사유를 내지 않는다."""
+    if ACC is None or not pts:
+        return None
+    try:
+        return ACC.view(code, pts, _acc_dir())
+    except Exception as e:
+        return {"chk": {}, "ncmp": 0, "nq": 0, "why": "DART 주요계정 대조 실패 — " + _no_secret("%s: %s" % (type(e).__name__, e))}
+
+
 # 실적 발표 표시 · 주가 반응 + 업종 중앙값 — 가속도 '한눈에' 판(2026-10-20, 사용자가 고른 1 · 3번).
 # 증권사 자료 없이 DART 공시 목록 · 네이버 주가 · 가속도 캐시만 쓴다 — 유료판에도 넣을 수 있다. 사실만(판정 · 처방 없음).
 REACT_DAYS = (1, 5, 20)                     # 발표일(그 날 또는 그 뒤 첫 거래일)부터 k 거래일째 종가 ÷ 발표 전날 종가
@@ -10940,7 +10997,8 @@ def peer_view(code, cells=None):
 
 
 def druck_aux(code):
-    """/api/druck/aux — {react: {events, mkt}, peer}. 공시 목록 색인 · 주가 · 지수 · 가속도 캐시만 읽는다(지수는 하루 한 번 네이버)."""
+    """/api/druck/aux — {react: {events, mkt}, peer, gapbt, acc}. 공시 목록 색인 · 주가 · 지수 · 가속도 캐시 · 주요계정 캐시만 읽는다(지수는 하루 한 번 네이버).
+    acc = DART 주요계정 분기 대조(acc_view)."""
     res = druck(code, wait=False) or {}
     pts = res.get("points") or []
     disc = NAR.disc_rows(code, STORY_DISC_DIR) if NAR else None
@@ -10952,7 +11010,7 @@ def druck_aux(code):
     if PEER["building"]:
         pv["building"] = True
     return {"react": {"events": ev, "mkt": mk, "disc": disc is not None, "mq": idx_quarter_close(idx, pts)}, "peer": pv,
-            "gapbt": _gap_bt()}
+            "gapbt": _gap_bt(), "acc": acc_view(code, pts)}
 
 
 _GAPBT = {"mt": None, "d": None}
