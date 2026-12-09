@@ -3354,6 +3354,229 @@ def exp_auto_view():
     return out
 
 
+# ---------------------------------------------------------------- 수출 추적 '이 회사' 칸(2026-12-10)
+# 위 검색창(?co=)이나 칸 안 찾기로 고른 회사 하나 — 깔때기(수집 → 거점·주력 제품 → 그 주소에서 수출 → A·B)의 어디까지 왔나(reach),
+# 빠졌으면 왜(한두 줄), 남았으면 결과 줄 · 월별 12개월(전년 같은 달 대비) · 신뢰도 · 이번 분기 방향 · 신호 묶음.
+# 읽는 것: 수출 추적 결과(export_view) · 보고서 원문 · 관세청 캐시 · 업종표 캐시 · CORPCODE(수집 밖 이름) — 바깥 호출 없음.
+# 1단계에서 빠진 회사 · 통로 떠보기 값이 없는 옛 결과(2026-12-10 전)는 수출추적.screen · probe_cached 로 같은 규칙을 다시 돌린다.
+EXP_CO = {"key": None, "d": {}}
+EXP_CO_LOCK = threading.Lock()
+EXP_STAGES = ["수집된 회사", "거점·주력 제품이 잡힘", "그 주소에서 수출이 찍힘", "매출과 같이 움직여 믿을 만함(A·B)"]
+
+
+class _ExpReader:
+    """수출추적.profile 이 부르는 S.read_section 만 넘긴다(부를 때 찾는다 — 시험이 read_section 을 바꾼다)."""
+    read_section = staticmethod(lambda c, r, fn: read_section(c, r, fn))
+
+
+def _exp_sect_cached():
+    """업종표(종목 → 업종) — 캐시만. sector_map() 은 하루 지나면 네이버에서 다시 받는다 — 회사 칸은 바깥 호출을 안 한다."""
+    if SECT is None:
+        return {}
+    m = SECT_STATE.get("map")
+    if m is None:
+        try:
+            m = SECT_STATE["map"] = SECT.load()
+        except Exception:
+            m = None
+    return (m or {}).get("stocks") or {}
+
+
+def _exp_find(code, q):
+    """칸 대상 — (수집 회사 또는 None, 종목코드 또는 None, 이름). code 가 먼저, 없으면 q(이름 · 종목코드).
+    이름 차례: 수집된 이름 그대로 → 상장사 이름 그대로(DART 상장사 목록 = 로컬 CORPCODE.xml, _listed_names) → 수집된 이름에 들어 있음.
+    상장사 이름을 포함 맞춤보다 먼저 본다 — 수집 밖 'X' 를 쳤는데 수집된 'X증권' 이 열리지 않게."""
+    code, q = (code or "").strip(), (q or "").strip()
+    if not code and re.fullmatch(r"[0-9A-Za-z]{6}", q) and re.search(r"\d", q):
+        code = q
+    if code:
+        c = company_by_code(code) or company_by_code(code.upper())
+        return c, (c["code"] if c else code.upper()), (c["name"] if c else None)
+    if not q:
+        return None, None, None
+    nq = _norm_corp(q)
+    comps = INDEX.get("companies") or []
+    c = next((x for x in comps if _norm_corp(x["name"]) == nq), None)
+    if c is None and nq:
+        lc = _listed_names().get(nq)
+        if lc:
+            c = company_by_code(lc)                 # DART 공식 이름으로 쳤는데 다른 이름으로 수집된 회사면 그 회사
+            if c is None:
+                return None, lc, q
+        else:
+            c = next((x for x in comps if nq in _norm_corp(x["name"])), None)
+    if c:
+        return c, c["code"], c["name"]
+    return None, None, q
+
+
+def _exp_q_report(c, q, at=None):
+    """분기 q('2026Q3')를 다룬 정기보고서가 지금 수집돼 있나 — 결과 계산 뒤에 나왔으면 '아직 공시 전'이 낡은 것이다.
+    when = 접수일과 결과 계산 시각(at)의 앞뒤: after(계산 뒤) · same(같은 날 — 접수일엔 시각이 없다) · before(계산 전인데
+    결과의 매출엔 그 분기가 없었다 — 매출 원장이 아직 못 읽은 것) · None(at 모름)."""
+    if not c or not q:
+        return None
+    stamp = "%s-%02d" % (q[:4], int(q[5]) * 3)
+    r = next((r for r in reversed(c.get("reports") or []) if r.get("stamp") == stamp and not r.get("tag")), None)
+    if not r:
+        return None
+    d = rcept_dt_of(r)
+    day, a = "%s-%s-%s" % (d[:4], d[4:6], d[6:8]), (at or "")[:10]
+    return {"label": r.get("label"), "date": day,
+            "when": None if len(a) != 10 else "after" if day > a else "same" if day == a else "before"}
+
+
+def _exp_months12(ser):
+    """월별 통관(천 달러) 최근 12개월 — [{ym, v, ly(전년 같은 달), yoy}]. 기록 없는 달은 0, 전년 같은 달이 0 · 없으면 yoy 없음."""
+    ks = sorted(k for k, v in (ser or {}).items() if v is not None)
+    if not ks or EXPM is None:
+        return []
+    out = []
+    for i in range(11, -1, -1):
+        ym = EXPM._ym_shift(ks[-1], i)
+        v, ly = ser.get(ym) or 0, ser.get(EXPM._ym_shift(ym, 12))
+        out.append({"ym": ym, "v": v, "ly": ly, "yoy": (v / ly - 1) * 100 if ly else None})
+    return out
+
+
+def _exp_now(c, al, partial, at=None):
+    """이번 분기 — 아직 공시 안 된 분기(통관 2개월↑)면 그 분기, 아니면 마지막 공시 분기(aligned). 제출 기한 · 지금 수집된 그 분기 보고서
+    (접수일이 결과 계산 at 의 앞인지 뒤인지) · 마지막 공시 분기 뒤의 달 전부(partial)도 붙인다."""
+    if not al:
+        return None
+    now = {k: al.get(k) for k in ("cur_q", "prev_q", "months", "reported", "cur", "prev", "acc", "est", "err", "lumpy", "state")}
+    now["months_label"] = _exl_months_label(al.get("months"))
+    if al.get("cur_q") and not al.get("reported"):
+        now["due"] = EXL.due_label(al["cur_q"], dt.date.today()) if EXL is not None else None
+        now["filed"] = _exp_q_report(c, al["cur_q"], at)
+    if partial and partial.get("months"):
+        now["after"] = {"label": _exl_months_label(partial["months"]), "yoy": partial.get("yoy")}
+    return now
+
+
+def _exp_groups(x, g):
+    """지금 든 신호 묶음 — 탭 아래 칸과 같은 규칙(이익에 우호적 · 변곡 경보는 A·B 만, 상태는 aligned 로 덮인 것).
+    '수출은 먼저 올랐다'(주가 · 값)는 화면이 같은 탭의 /api/exlead 응답으로 붙인다(첫 호출이 느려 이 칸을 붙잡지 않게)."""
+    s = x.get("signals") or {}
+    st = s.get("state") or "보합"
+    nat = (x.get("national") or [{}])[0] or {}
+    ab = g in ("A", "B")
+    chips, note = [{"k": "state", "label": st}], ""
+    if ab and st in ("고성장 유지", "가속"):
+        good = (s.get("y3") is not None and s["y3"] >= 10 and nat.get("unit_yoy") is not None and nat["unit_yoy"] >= 5)
+        chips.append({"k": "up", "label": "이익에 우호적" + (" · 단가 %+.0f%%" % nat["unit_yoy"] if good else "")})
+    elif ab and st in ("급감 변곡", "꺾임"):
+        chips.append({"k": "dn", "label": "변곡 경보"})
+    elif ab:
+        note = "상태 '%s' — '이익에 우호적'(고성장 유지 · 가속) · '변곡 경보'(급감 변곡 · 꺾임) 밖" % st
+    if not ab:
+        note = "신뢰도 C — '이익에 우호적' · '변곡 경보' · '수출은 먼저 올랐다' 묶음은 A·B 만 넣는다(표에는 'C까지'로 보인다)"
+    return {"chips": chips, "note": note}
+
+
+def _exp_rescreen(c, d):
+    """결과에 흔적이 없는 수집 회사 — 1단계를 보고서 원문으로 다시 거른다(수출추적.screen · 업종표 캐시, 네트워크 없음)."""
+    if EXPM is None:
+        return {"kind": "error", "lines": ["수출추적 모듈이 없어 이유를 다시 낼 수 없다"]}
+    ind = (_exp_sect_cached().get(c["code"].upper(), {}) or {}).get("industry") or ""
+    try:
+        p, why = EXPM.screen(_ExpReader, c, ind)
+    except Exception as e:
+        return {"kind": "error", "lines": ["보고서를 다시 읽지 못했다 — %s: %s" % (type(e).__name__, e)]}
+    if why:
+        return why
+    hq = (p.get("hq") or {}).get("sgg")
+    plants = [x["sgg"] for x in p.get("plants") or [] if x["sgg"] != hq]
+    return {"kind": "missing", "lines": [
+        "이번 결과에 없음 — 지금 보고서로는 거점·주력 제품이 잡히는데 %s 계산에 안 들어갔다" % (d.get("at") or "지난"),
+        d.get("stopped") or ("부분 결과(계산 중이거나 중간에 멈춤) — 이 회사 차례가 아직 안 왔을 수 있다" if d.get("partial")
+                             else "결과를 만든 뒤에 수집됐거나 그 회사 계산이 실패했다 — 다음 갱신 때 다시 돈다")],
+        "report": p.get("report"), "industry": ind, "hq": hq, "plants": plants[:6], "n_plants": len(plants),
+        "found": [{"name": x["name"], "hits": x["hits"], "fit": True} for x in (p.get("products") or [])[:6]]}
+
+
+def _exp_probe_year(d, basis):
+    """통로 거르기 해 — 수출추적._spans 처럼 결과를 만든 날의 지난달이 든 해의 작년(2026-11-16 계산 → 2025,
+    2027-02-05 계산 → 2026 — 결과 달이 2026-12 여도). 만든 날을 모르면 결과 달의 작년."""
+    try:
+        t = dt.date.fromisoformat((d.get("at") or "")[:10]).replace(day=1) - dt.timedelta(days=1)
+        return str(t.year - 1)
+    except ValueError:
+        return str(int(basis[:4]) - 1) if basis else None
+
+
+def export_co_view(code="", q=""):
+    """수출 추적 '이 회사' 칸 — reach(깔때기 자리: -1 수집 밖 · 0 거점·제품에서 빠짐 · 1 수출 안 찍힘 · 2 매출과 따로(C) · 3 A·B),
+    lines(빠진 이유 한두 줄), src(이유를 어디서 읽었나), 남은 회사는 item(결과 줄 그대로) · months · grade_line · now · groups."""
+    d = export_view()
+    if d.get("error"):
+        return {"error": d["error"]}
+    c, code, name = _exp_find(code, q)
+    if not c and not code and not (q or "").strip():
+        return {"error": "회사를 고르지 않았다 — 이름이나 종목코드"}
+    key = (_EXP.get("mt"), INDEX.get("built"), dt.date.today())     # 날도 — 제출 기한 'D+n' 은 오늘 기준
+    ck = c["code"] if c else (code or "?" + q.strip())
+    with EXP_CO_LOCK:
+        if EXP_CO["key"] != key:
+            EXP_CO.update(key=key, d={})
+        hit = EXP_CO["d"].get(ck)
+    if hit is not None:
+        return hit
+    out = _exp_co_build(d, c, code, name, q)
+    with EXP_CO_LOCK:                           # 수집 밖 이름은 안 기억한다 — 값싸고, CORPCODE 첫 읽기 도중의 '못 찾았다'가 남지 않게
+        if c is not None and EXP_CO["key"] == key and len(EXP_CO["d"]) < 400:
+            EXP_CO["d"][ck] = out
+    return out
+
+
+def _exp_co_build(d, c, code, name, q):
+    items = d.get("items") or []
+    ok = [x for x in items if x.get("status") == "ok" and x.get("signals")]
+    out = {"code": code, "name": name or (q or "").strip() or code, "basis": EXPM.data_month(d) if EXPM else d.get("month"), "at": d.get("at"),
+           "stages": EXP_STAGES, "n": [d.get("n_all"), len(items), len(ok), sum(1 for x in ok if x.get("grade") != "C")],
+           "partial": bool(d.get("partial")), "stopped": d.get("stopped"), "src": "결과"}
+    if c is None:
+        listed = bool(code and corp_code_of(code))
+        out.update(reach=-1, lines=[
+            "수집 밖 — 기업추적이 보고서를 모으는 %s곳에 없다. 수출 추적은 사업보고서에서 본사·공장 주소와 주력 제품을 뽑아야 해서 "
+            "수집된 회사만 돈다" % format(d.get("n_all") or 0, ","),
+            ("DART 상장사 목록에는 있다(종목코드 %s) — 수집 대상에 넣어 보고서를 모으면 다음 계산부터 깔때기에 들어간다" % code) if listed
+            else "DART 상장사 목록에서도 못 찾았다 — 이름이나 종목코드(6자리)를 다시 확인"])
+        return out
+    x = next((y for y in items if y.get("code") == c["code"]), None)
+    if x is None:
+        dr = next((y for y in (d.get("dropped") or []) if y.get("code") == c["code"]), None)
+        if dr is None:
+            dr, out["src"] = _exp_rescreen(c, d), "보고서 다시 읽음"
+        out.update(reach=0, lines=dr.get("lines") or [], drop={k: dr.get(k) for k in ("kind", "report", "industry", "hq", "plants", "n_plants", "found")})
+        return out
+    out["item"] = x
+    if x.get("status") != "ok":
+        year = _exp_probe_year(d, out["basis"])
+        probe = x.get("probe")
+        if probe is None and EXPM is not None and year:
+            try:
+                probe = EXPM.probe_cached(x.get("profile") or {}, year)
+            except Exception:
+                probe = None
+            if probe is not None and probe.get("tried"):
+                out["src"] = "관세청 캐시 다시 읽음"
+        out.update(reach=1, probe=probe,
+                   lines=EXPM.channel_why(x.get("profile") or {}, probe, year) if EXPM else [x.get("status") or "통로 없음"])
+        return out
+    if not x.get("signals"):
+        out.update(reach=1, lines=["수출은 찍히나 기록이 %d개월뿐 — 15개월↑ 있어야 전년 같은 달 대비 증가율 신호를 낸다"
+                                   % len(x.get("series") or {})])
+        return out
+    v = x.get("validation") or {}
+    g0, gline = EXPM.grade_why(v) if EXPM else (x.get("grade"), "")
+    g = x.get("grade") or g0
+    out.update(reach=3 if g in ("A", "B") else 2, grade=g, grade_line=gline, lines=[] if g in ("A", "B") else [gline],
+               last=(x.get("signals") or {}).get("last"), months=_exp_months12(x.get("series_long") or x.get("series") or {}),
+               now=_exp_now(c, x.get("aligned"), x.get("partial"), d.get("at")), groups=_exp_groups(x, g))
+    return out
+
+
 _SYN_BT = {"mt": None, "d": None}
 
 
@@ -17561,6 +17784,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, exlead_view())
             if path == "/api/export":
                 return self._send(200, export_view())
+            if path == "/api/export/co":
+                return self._send(200, export_co_view(q.get("code", ""), q.get("q", "")))
             if path == "/api/export/auto":
                 if q.get("on") in ("0", "1"):
                     with EXP_AUTO_LOCK:

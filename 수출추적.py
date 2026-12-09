@@ -130,6 +130,11 @@ def industry_ok(product, industry):
     return (not industry) or (not ok) or industry in ok
 
 
+def _industry_has_items(industry):
+    """이 업종에 맞는 품목이 HS 사전에 하나라도 있나(업종을 모르면 있다고 본다)."""
+    return (not industry) or any(industry in v for v in INDUSTRY_OK.values())
+
+
 def _sgg():
     with open(SGG_PATH, "r", encoding="utf-8") as fh:
         return json.load(fh)
@@ -239,6 +244,62 @@ def profile(S, c):
     cc = [(k, len(re.findall(k, biz))) for k in COUNTRY]
     out["countries"] = [k for k, n in sorted(cc, key=lambda x: -x[1]) if n >= 2][:6]
     return out
+
+
+# ---------------------------------------------------------------- 깔때기 이유(2026-12-10)
+# 탭 맨 위 '이 회사' 칸이 깔때기(수집 → 거점·주력 제품 → 그 주소에서 수출 → A·B)의 어디서 왜 빠졌는지 한두 줄로 적는다.
+# 예전 결과엔 1단계(거점·제품)에서 빠진 회사의 흔적이 없고 2단계는 '통로 없음'뿐이었다 — build_all 이 dropped · probe 로 남긴다.
+# 그 전 결과는 서버가 같은 함수(screen · probe_cached · channel_why)로 보고서 원문 · 관세청 캐시만 다시 읽어 낸다(네트워크 없음).
+TOP_MIN_HITS = 5        # 통로를 떠보는 품목 — 가장 많이 언급된 제품의 4분의 1, 최소 5번(_plan)
+PROBE_MIN_KUSD = 300    # 작년 한 해 수출이 이것(천 달러) 이상인 (시군구 × HS)만 통로(_channels_fast)
+
+
+def _hits(xs):
+    return " · ".join("%s %d번" % (x["name"], x["hits"]) for x in xs)
+
+
+def screen(S, c, industry=""):
+    """1단계 거르기 — (프로필, 빠진 이유). 통과하면 이유는 None. build_all 과 서버 회사 칸이 같이 쓴다(문턱 · 문구 한 곳).
+    프로필은 보고서 원문만 읽는다(관세청 · 네트워크 없음). 업종이 안 맞는 품목은 프로필에서 뺀다(통로 찾기 전 거름).
+    이유 = {stage: 1, kind: no_report · no_product · no_site · no_both, lines: [한두 줄], report, industry, hq, plants, found}."""
+    p = profile(S, c)
+    if not p:
+        return None, {"stage": 1, "kind": "no_report",
+                      "lines": ["보고서가 없음 — 수집된 정기보고서가 없어 본사·공장 주소와 주력 제품을 뽑을 수 없다"]}
+    raw = list(p["products"])
+    p["industry"] = industry
+    p["products"] = [x for x in raw if industry_ok(x["name"], industry)]
+    strong = [x for x in p["products"] if x["hits"] >= 2]
+    site = bool(p["hq"] or p["plants"])
+    if site and strong:
+        return p, None
+    ind = industry or "모름"
+    hq = (p["hq"] or {}).get("sgg")
+    plants = [x["sgg"] for x in p["plants"] if x["sgg"] != hq]
+    site_txt = "거점은 잡힘: " + " · ".join((["본사 " + hq] if hq else []) + (["공장 후보 %d곳" % len(plants)] if plants else []))
+    if strong:
+        lines = ["거점을 못 잡음 — 보고서에서 본사·공장 주소를 관세청 시군구 이름에 맞추지 못했다",
+                 "주력 제품은 잡힘: " + _hits(strong[:3])]
+    else:
+        if not raw:
+            s = "주력 제품을 못 잡음 — 보고서 '사업의 내용'에 HS 사전(%d개 품목) 제품 낱말이 하나도 없다" % len(HS_DICT)
+        else:
+            unfit = [x for x in raw if not industry_ok(x["name"], industry)]
+            s = "주력 제품을 못 잡음 — 사전에 걸린 낱말 " + _hits(raw[:4])
+            if len(unfit) == len(raw):
+                s += ": 모두 업종(%s) 품목이 아니라 뺐다" % ind
+            elif any(x["hits"] >= 2 for x in raw):      # 2번↑ 나온 낱말이 있었는데 모두 업종에 안 맞아 빠졌다
+                s += ": 업종(%s)에 안 맞는 품목을 빼면 2번↑ 나온 것이 없다" % ind
+            else:
+                s += ": 모두 한 번씩만 나와 주력 제품으로 안 본다(2번↑)"
+        more = []
+        if industry and not _industry_has_items(industry):
+            more.append("업종(%s) 제품은 HS 사전(%d개 품목)에 없다" % (ind, len(HS_DICT)))
+        more.append(site_txt if site else "거점도 못 잡음 — 본사·공장 주소를 관세청 시군구에 못 맞췄다")
+        lines = [s, " · ".join(more)]
+    return p, {"stage": 1, "kind": "no_both" if not (site or strong) else "no_site" if strong else "no_product",
+               "lines": lines, "report": p["report"], "industry": industry, "hq": hq, "plants": plants[:6], "n_plants": len(plants),
+               "found": [{"name": x["name"], "hits": x["hits"], "fit": industry_ok(x["name"], industry)} for x in raw[:6]]}
 
 
 # ---------------------------------------------------------------- 통관 시계열
@@ -541,20 +602,27 @@ def _rows(sd, h, a, b):
         return []
 
 
-def _channels_fast(prof, min_kusd=300):
-    """두 단계로 통로를 찾는다 — 2025년 한 해로 거르고, 남은 조합만 2023·2024·2026을 더 부른다."""
+def _plan(prof):
+    """통로 떠보기 계획 — ({시도: {시군구}}, 떠볼 품목, [(HS, 품목 이름)]). _channels_fast 와 probe_cached 가 같이 쓴다.
+    부수 품목은 뺀다 — 가장 많이 언급된 제품의 4분의 1(최소 5번) 넘게 나온 것만(한미반도체의 '기판' 4번 같은 것)."""
     cand = {}
     for p in ([prof["hq"]] if prof.get("hq") else []) + prof.get("plants", []):
         cand.setdefault(p["sido"], set()).add(p["sgg"])
-    # 부수 품목은 뺀다 — 가장 많이 언급된 제품의 4분의 1(최소 5번) 넘게 나온 것만(한미반도체의 '기판' 4번 같은 것)
     top = max([x["hits"] for x in prof.get("products", [])] or [0])
-    prods = [x for x in prof.get("products", []) if x["hits"] >= max(5, top * 0.25)][:3]
+    prods = [x for x in prof.get("products", []) if x["hits"] >= max(TOP_MIN_HITS, top * 0.25)][:3]
     hs_all, seen = [], set()
     for p in prods:
         for h in p["hs"]:
             if h not in seen:
                 seen.add(h)
                 hs_all.append((h, p["name"]))
+    return cand, prods, hs_all
+
+
+def _channels_fast(prof, min_kusd=PROBE_MIN_KUSD, log=None):
+    """두 단계로 통로를 찾는다 — 작년 한 해(2026년이면 2025년)로 거르고, 남은 조합만 앞 두 해와 올해를 더 부른다.
+    log(목록)를 주면 거르기에서 떠본 (시군구 × HS)마다 작년 한 해 값(천 달러)을 적는다 — 통로가 없을 때 '왜'를 남긴다."""
+    cand, _, hs_all = _plan(prof)
     probe, hist = _spans()
     keep = []
     for sd, sggs in cand.items():
@@ -562,6 +630,8 @@ def _channels_fast(prof, min_kusd=300):
             rows = _rows(sd, h, *probe)
             for sg in sggs:
                 tot = sum(x.get("expUsdAmt") or 0 for x in rows if x.get("sggNm") == sg)
+                if log is not None:
+                    log.append({"sgg": sg, "hs": h, "item": nm, "kusd": tot})
                 if tot >= min_kusd:
                     keep.append((sd, sg, h, nm, rows))
     start = hist[0][0]
@@ -595,6 +665,88 @@ def _grade(v):
     return "A" if (r >= 0.6 and n >= 8) else "B" if r >= 0.3 else "C"
 
 
+def grade_why(v):
+    """신뢰도 한 줄 — _grade 와 같은 문턱(회사 칸). (등급, 문장)."""
+    r, n, cov = v.get("corr"), v.get("n") or 0, v.get("coverage")
+    g = _grade(v)
+    if r is None or n < 6:
+        return g, "매출과 맞대 볼 분기가 모자람 — 통관 · 매출 증가율 짝 %d개(6개↑ 필요)" % n
+    if cov is None:
+        return g, "연결 매출을 못 읽어 통관이 매출의 몇 %인지 모른다 — 믿을지 못 정함"
+    if cov < MIN_COVER:
+        return g, "통관 수출이 매출의 %.1f%%뿐 — %.0f%% 미만이면 매출을 못 읽는다(같은 동네 남의 수출일 수도 있다)" % (cov, MIN_COVER)
+    if cov > MAX_COVER:
+        return g, "통관 수출이 매출의 %.0f%% — %.0f%%를 넘으면 같은 주소 · 품목의 다른 회사 수출이 섞인 것" % (cov, MAX_COVER)
+    if r < 0.3:
+        return g, "매출과 같이 안 움직임 — 통관 ↔ 매출 증가율 상관 %.2f(%d분기), 0.3 미만" % (r, n)
+    if g == "B":
+        return g, "상관 %.2f(%d분기) · 수출/매출 %.0f%% — B(상관 0.3↑). A 는 상관 0.6↑ · 8분기↑" % (r, n, cov)
+    return g, "상관 %.2f(%d분기) · 수출/매출 %.0f%% — A(상관 0.6↑ · 8분기↑)" % (r, n, cov)
+
+
+def _kusd(v):
+    """천 달러 → '12만 달러' · '1.2억 달러'."""
+    v = v or 0
+    if v >= 1e5:
+        return "%.1f억 달러" % (v / 1e5)
+    if v >= 10:
+        return "%d만 달러" % round(v / 10)
+    return ("%.1f만 달러" % (v / 10)) if v > 0 else "0"
+
+
+def _probe_doc(prof, log, year, miss=0):
+    """통로 떠보기 요약(통로 없음 줄의 probe) — 떠본 거점 · 품목, 조합 수, 작년 한 해 값이 큰 조합 셋."""
+    cand, prods, hs_all = _plan(prof)
+    return {"year": str(year), "min_kusd": PROBE_MIN_KUSD, "sites": sorted({s for v in cand.values() for s in v}),
+            "used": [{"name": p["name"], "hits": p["hits"], "hs": list(p["hs"])} for p in prods],
+            "n_hs": len(hs_all), "tried": len(log), "miss": miss,
+            "best": sorted(log, key=lambda x: -(x.get("kusd") or 0))[:3]}
+
+
+def probe_cached(prof, year):
+    """probe 가 없는 옛 결과(2026-12-10 전)의 통로 떠보기를 관세청 캐시만으로 다시 — 떠볼 조합이 캐시에 하나도 없으면 None.
+    _channels_fast 와 같은 계획(_plan) · 같은 해(결과 달의 작년) — 네트워크 없음."""
+    cand, _, hs_all = _plan(prof)
+    log, miss, got = [], 0, 0
+    for sd, sggs in cand.items():
+        for h, nm in hs_all:
+            rows = K.캐시만("시군구품목별", "%s01" % year, "%s12" % year, HsSgn=h, sidoCd=sd)
+            if rows is None:
+                miss += len(sggs)
+                continue
+            got += 1
+            for sg in sggs:
+                log.append({"sgg": sg, "hs": h, "item": nm, "kusd": sum(x.get("expUsdAmt") or 0 for x in rows if x.get("sggNm") == sg)})
+    if cand and hs_all and not got:
+        return None
+    return _probe_doc(prof, log, year, miss)
+
+
+def channel_why(prof, probe=None, year=None):
+    """2단계(그 주소에서 수출)에서 빠진 이유 한두 줄. probe 가 없으면(옛 결과에 캐시도 없음) 조합별 값은 모른다고 적는다."""
+    cand, prods, hs_all = _plan(prof)
+    if not prods:
+        best = max(prof.get("products") or [{"name": "—", "hits": 0}], key=lambda x: x["hits"])
+        return ["통로를 떠보지 않음 — 주력 제품 낱말이 %d번↑ 나와야 관세청에 묻는다(가장 많이 나온 %s %d번)"
+                % (TOP_MIN_HITS, best["name"], best["hits"])]
+    yr = (probe or {}).get("year") or year
+    miss = (probe or {}).get("miss")
+    tail = " · 캐시에 없는 조합 %d개는 모름" % miss if miss else ""
+    lines = ["그 주소에서 수출이 안 찍힘 — %s 한 해 거점 %d곳 × %s(HS %d개), 모든 조합이 %s 미만"
+             % (("%s년" % yr) if yr else "작년", len({s for v in cand.values() for s in v}),
+                " · ".join(p["name"] for p in prods), len(hs_all), _kusd(PROBE_MIN_KUSD))]
+    if probe is None:
+        lines.append("조합별 값은 이 결과에 없다(관세청 캐시에도 없음) — 다음 갱신부터 남는다")
+    else:
+        b = (probe.get("best") or [None])[0]
+        if b and b.get("kusd"):
+            lines.append("가장 큰 조합: %s × %s(HS %s) %s%s" % (b["sgg"], b["item"], b["hs"], _kusd(b["kusd"]), tail))
+        else:
+            lines.append("떠본 %d조합 모두 0 — 이 주소에선 이 품목 수출이 안 잡힌다(수출자 등록 주소가 다를 수 있다)%s"
+                         % (probe.get("tried") or 0, tail))
+    return lines
+
+
 def _partial(mon, last_rev_q):
     """마지막으로 공시된 분기 뒤의 달들 — 아직 보고서에 안 나온 매출의 단서."""
     if not last_rev_q:
@@ -612,9 +764,11 @@ def build_one(S, c, prof=None):
     prof = prof or profile(S, c)
     if not prof:
         return None
-    ch = _channels_fast(prof)
+    log = []
+    ch = _channels_fast(prof, log=log)
     if not ch:
-        return {"code": c["code"], "name": c["name"], "profile": prof, "channels": [], "status": "통로 없음"}
+        return {"code": c["code"], "name": c["name"], "profile": prof, "channels": [], "status": "통로 없음",
+                "probe": _probe_doc(prof, log, _spans()[0][0][:4])}
     mon, mon_long = {}, {}
     for x in ch:
         for k, v in x["months"].items():
@@ -660,18 +814,15 @@ def build_all(S, codes=None, progress=print, out_name="result.json", on_step=Non
             prev = {}
     comps = [c for c in S.INDEX.get("companies", []) if c.get("code") and (not codes or c["code"] in codes)]
     smap = (S.sector_map() or {}).get("stocks", {})
-    items = []
+    items, dropped = [], []          # dropped — 1단계(거점·주력 제품)에서 빠진 회사와 이유(2026-12-10, 탭 '이 회사' 칸)
     stopped = None
     for i, c in enumerate(comps, 1):
         if on_step:
             on_step(i, len(comps), sum(1 for x in items if x.get("channels")))
         try:
-            p = profile(S, c)
-            if p:
-                ind = (smap.get(c["code"].upper(), {}) or {}).get("industry") or ""
-                p["industry"] = ind
-                p["products"] = [x for x in p["products"] if industry_ok(x["name"], ind)]
-            if not p or not [x for x in p["products"] if x["hits"] >= 2] or not (p["hq"] or p["plants"]):
+            p, why = screen(S, c, (smap.get(c["code"].upper(), {}) or {}).get("industry") or "")
+            if why:
+                dropped.append({"code": c["code"], "name": c["name"]} | why)
                 continue
             r = build_one(S, c, p)
             if r:
@@ -682,11 +833,13 @@ def build_all(S, codes=None, progress=print, out_name="result.json", on_step=Non
             break
         except Exception as e:
             progress("  %s 실패: %s" % (c.get("code"), e))
+            dropped.append({"code": c["code"], "name": c["name"], "stage": None, "kind": "error",
+                            "lines": ["이번 계산에서 실패 — %s: %s" % (type(e).__name__, str(e)[:160])]})
         if i % 20 == 0:
             progress("  %d/%d · 통로 있는 회사 %d" % (i, len(comps), sum(1 for x in items if x.get("channels"))))
-            json.dump({"at": dt.datetime.now().isoformat(timespec="minutes"), "v": VER, "items": items, "partial": True},
-                      open(out_path, "w", encoding="utf-8"), ensure_ascii=False)
-    done = {"at": dt.datetime.now().isoformat(timespec="minutes"), "v": VER, "items": items}
+            json.dump({"at": dt.datetime.now().isoformat(timespec="minutes"), "v": VER, "items": items, "dropped": dropped,
+                       "partial": True}, open(out_path, "w", encoding="utf-8"), ensure_ascii=False)
+    done = {"at": dt.datetime.now().isoformat(timespec="minutes"), "v": VER, "items": items, "dropped": dropped}
     done["month"] = data_month(done)
     if stopped:
         done.update(partial=True, stopped=stopped)

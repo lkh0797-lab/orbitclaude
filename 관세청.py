@@ -103,10 +103,29 @@ def _parse(text):
     return items, None
 
 
+def _path(name, params):
+    tag = hashlib.md5(json.dumps([name, sorted(params.items())], ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
+    return os.path.join(CACHE, "%s_%s.json" % (name, tag))
+
+
+def 캐시만(name, 시작, 끝, **extra):
+    """_span 과 같은 조회를 캐시 파일에서만 읽는다(묵었어도 쓴다, 네트워크 없음). 구간 하나라도 캐시에 없으면 None.
+    수출 추적 탭 '이 회사' 칸이 옛 결과의 통로 떠보기 값을 다시 낼 때 쓴다 — 화면은 관세청을 부르지 않는다."""
+    out = []
+    for s, e in _months(시작, 끝):
+        p = {"strtYymm": s, "endYymm": e}
+        p.update({k: v for k, v in extra.items() if v not in (None, "")})
+        try:
+            with open(_path(name, p), "r", encoding="utf-8") as fh:
+                out += json.load(fh)
+        except (OSError, ValueError):
+            return None
+    return out
+
+
 def _get(name, params, ttl):
     os.makedirs(CACHE, exist_ok=True)
-    tag = hashlib.md5(json.dumps([name, sorted(params.items())], ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
-    path = os.path.join(CACHE, "%s_%s.json" % (name, tag))
+    path = _path(name, params)
     if (os.path.exists(path) and time.time() - os.path.getmtime(path) < ttl
             and not (ttl <= 7 * 86400 and os.path.getmtime(path) < FRESH_AFTER)):
         with open(path, "r", encoding="utf-8") as fh:

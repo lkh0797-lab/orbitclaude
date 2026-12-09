@@ -2725,6 +2725,39 @@ details.infclockwrap{margin-top:12px}details.infclockwrap>summary{cursor:pointer
 .expFunnel{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 2px}
 .expFunnel>div{display:flex;flex-direction:column;padding:6px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--panel)}
 .expFunnel b{font-size:var(--fs-6)}.expFunnel span{font-size:var(--fs-2);color:var(--dim)}.expFunnel i{color:var(--faint);font-style:normal}
+/* 수출 추적 '이 회사' 칸(2026-12-10) — 전 종목 화면 위. 깔때기 자리 ✓ · ✗, 빠진 이유, 남은 회사는 통로 · 월별 · 신뢰도 · 이번 분기 · 묶음 */
+.expCo{border:1px solid var(--line2);border-left:3px solid var(--accent);border-radius:8px;background:var(--panel);padding:10px 14px;margin:4px 0 12px}
+.expCoH{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.expCoH>b{font-size:var(--fs-6)}.expCoH>small{font:500 var(--fs-2) var(--mono);color:var(--faint)}.expCoH>.sub{font-size:var(--fs-3);color:var(--dim);max-width:60em}
+.expCoTag{font-size:var(--fs-2);font-weight:600;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--dim)}
+.expCoTag.r4{color:var(--add);border-color:var(--add)}.expCoTag.r3,.expCoTag.r2,.expCoTag.r1{color:var(--warn);border-color:var(--warn)}.expCoTag.r0{color:var(--del);border-color:var(--del)}
+.expCoFind{position:relative;margin-left:auto}
+.expCoFind input{width:210px;font:inherit;font-size:var(--fs-3);padding:4px 10px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink)}
+.expCoAc{position:absolute;right:0;top:calc(100% + 3px);z-index:30;min-width:260px;max-height:320px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.14)}
+.expCoAc>div{display:flex;justify-content:space-between;gap:12px;padding:5px 10px;font-size:var(--fs-3);cursor:pointer}
+.expCoAc>div:hover{background:var(--bg)}.expCoAc small{color:var(--faint);font-family:var(--mono)}.expCoAc .none{color:var(--faint);cursor:default}
+.expCoFun{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 4px}
+.expCoFun>div{display:flex;flex-direction:column;padding:3px 10px;border:1px solid var(--line2);border-radius:8px;background:var(--bg)}
+.expCoFun b{font-size:var(--fs-4)}.expCoFun span{font-size:var(--fs-2);color:var(--dim)}.expCoFun i{color:var(--faint);font-style:normal}
+.expCoFun .pass{border-color:var(--add)}.expCoFun .pass b{color:var(--add)}
+.expCoFun .fail{border:2px solid var(--del)}.expCoFun .fail b{color:var(--del)}
+.expCoFun .unk{border:2px dashed var(--warn)}.expCoFun .unk b{color:var(--warn)}.expCoFun .skip{opacity:.45}
+.expCoWhy{font-size:var(--fs-4);line-height:1.6;margin:6px 0 2px;padding:6px 10px;border-radius:6px;background:var(--bg);max-width:90em}
+.expCoWhy>div:first-child{font-weight:600}.expCoWhy>div+div{color:var(--dim)}
+.expCoSrc{font-size:var(--fs-2);color:var(--faint);margin:3px 0 0;max-width:90em}
+.expCoKV{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;font-size:var(--fs-4);line-height:1.55;margin:8px 0 6px}
+.expCoKV>dt{color:var(--dim);font-size:var(--fs-3);padding-top:1px}.expCoKV>dd{margin:0}
+.expCoGrp{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 6px}.expCoGrp small{color:var(--faint);font-size:var(--fs-2)}
+.expCoChip{font-size:var(--fs-3);padding:1px 7px;border-radius:999px;border:1px solid var(--line)}
+.expCoChip.up{color:var(--add);border-color:var(--add)}.expCoChip.dn{color:var(--del);border-color:var(--del)}
+.expCoLead{font-size:var(--fs-2);color:var(--faint)}.expCoLead.off{color:var(--dim)}
+.expCoTwo{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:14px;align-items:start;margin:8px 0 4px}
+@media (max-width:1000px){.expCoTwo{grid-template-columns:1fr}}
+.expCoTwo em{display:block;font-style:normal;font-size:var(--fs-3);font-weight:600;color:var(--accent);margin-bottom:3px}
+.expCoMonS{overflow-x:auto}
+.expCoMon{font-size:var(--fs-3);font-variant-numeric:tabular-nums}
+.expCoMon th,.expCoMon td{text-align:right;padding:2px 6px;white-space:nowrap}.expCoMon tr>th:first-child{text-align:left;color:var(--dim);font-weight:500}
+.expCoMon td.pos{color:var(--add)}.expCoMon td.neg{color:var(--del)}
 .expDuo{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
 @media (max-width:1000px){.expDuo{grid-template-columns:1fr}}
 .expPick{border:1px solid var(--line2);border-radius:8px;padding:10px 12px;background:var(--panel)}
@@ -5531,6 +5564,157 @@ function expLeadBox(d){
     '벌어짐 = 지난 12개월 통관 증가율 − 주가 1년 수익률(정렬에만 쓴다 — 과거 검증에서 벌어짐 크기는 성적을 가르지 못했다). 저평가 탭 줄에도 같은 단서가 배지로 붙는다.'));
   return b;
 }
+// ---------------------------------------------------------- 수출 추적 '이 회사' 칸 (2026-12-10)
+// 위 검색창(?co=)이나 이 칸의 '회사 찾기'로 고른 회사 하나 — 깔때기 어디까지 왔나(✓ · ✗), 빠졌으면 왜(한두 줄), 남았으면 통로(거점 × 품목) ·
+// 월별 통관과 전년 같은 달 대비 · 분기 매출과 나란히 · 신뢰도 · 마지막 반영 달 · 아직 공시 안 된 분기 방향 · 신호 묶음. 그 아래 전 종목 화면은 그대로.
+// 서버 /api/export/co(export_co_view)는 결과 파일 · 보고서 원문 · 관세청 캐시만 읽는다(바깥 호출 없음). '수출은 먼저 올랐다' 묶음은 아래 칸과
+// 같은 /api/exlead 응답(leadP)을 쓴다. 수집 밖 회사는 이 칸 찾기에서만 고를 수 있다(위 검색창은 수집된 회사만 안다).
+function expCoFind(p){
+  const w=el('span','expCoFind');
+  const inp=el('input'); inp.type='text'; inp.autocomplete='off'; inp.placeholder='회사 찾기 — 이름 · 종목코드';
+  inp.title='수집된 회사는 위 검색창과 같다(왼쪽 회사도 바뀐다) · 목록에 딱 맞는 이름이 없으면 Enter — 상장사 이름 그대로가 먼저, 없으면 수집된 이름 일부로 찾는다. 수집 밖 회사는 왜 수출 추적에 없는지만 나온다';
+  const ac=el('div','expCoAc'); ac.hidden=true;
+  const cos=()=>S.companies||[];
+  const go=c=>{ ac.hidden=true;
+    if(c){ S.expCoQ=null; $('#q').value=c.name; pick(c.code); return; }
+    const v=inp.value.trim(); if(!v) return;
+    S.expCoQ={q:v, co:S.co?S.co.code:null}; viewExport(p); };
+  inp.addEventListener('input',()=>{
+    const v=inp.value.trim().toLowerCase(); ac.innerHTML='';
+    if(!v){ ac.hidden=true; return; }
+    const hits=cos().filter(c=>c.name.toLowerCase().includes(v)||c.code.includes(v)).slice(0,12);
+    hits.forEach(c=>{ const d=el('div'); d.appendChild(el('span',null,c.name)); d.appendChild(el('small',null,c.code));
+      d.addEventListener('mousedown',e=>{ e.preventDefault(); go(c); }); ac.appendChild(d); });
+    if(!hits.length) ac.appendChild(el('div','none','수집된 회사에 없다 — Enter = 왜 없는지'));
+    ac.hidden=false; });
+  inp.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){ ac.hidden=true; return; }
+    if(e.key!=='Enter') return;
+    const v=inp.value.trim().toLowerCase(); if(!v) return;
+    // 딱 맞는 수집된 이름 · 코드만 바로 고른다 — 일부만 맞으면 서버로(수집 밖 'X' 가 수집된 'X증권' 에 먹히지 않게, _exp_find 차례)
+    go(cos().find(c=>c.name.toLowerCase()===v||c.code===v)||null); });
+  inp.addEventListener('blur',()=>setTimeout(()=>{ ac.hidden=true; },150));
+  w.appendChild(inp); w.appendChild(ac);
+  return w;
+}
+// 천 달러 → '27만 달러' · '1.2억 달러' — 이유 줄(수출추적._kusd)과 같은 말로
+const expKusd=v=>!(v>0)?'0':v>=1e5?(v/1e5).toFixed(1)+'억 달러':v>=10?Math.round(v/10)+'만 달러':(v/10).toFixed(1)+'만 달러';
+// 이름 · 값 두 칸 줄(dl) — 값은 글 또는 요소, 빈 값은 줄째 뺀다
+function expCoKV(into){
+  const dl=el('dl','expCoKV'); into.appendChild(dl);
+  return (k,v,tip)=>{ if(v==null||v==='') return; const dd=el('dd'); if(typeof v==='string') dd.textContent=v; else dd.appendChild(v); if(tip) dd.title=tip;
+    dl.appendChild(el('dt',null,k)); dl.appendChild(dd); };
+}
+// 월별 통관 12개월 — 통관 · 전년 같은 달 · 증감(전년 같은 달 대비) 석 줄, 달이 가로로
+function expCoMonths(ms){
+  const w=el('div','expCoMonS'), t=el('table','tbl mini expCoMon'); w.appendChild(t);
+  if(!ms.length){ w.appendChild(el('div','empty','—')); return w; }
+  const tr=(lab,f,cls)=>{ const r=el('tr'); r.appendChild(el('th',null,lab)); ms.forEach((m,i)=>r.appendChild(el(lab?'td':'th',cls?cls(m):'',f(m,i)))); t.appendChild(r); };
+  tr('',(m,i)=>(i===0||m.ym.slice(4)==='01'?m.ym.slice(2,4)+'.':'')+(+m.ym.slice(4))+'월');
+  tr('통관 수출',m=>expM(m.v));
+  tr('전년 같은 달',m=>m.ly==null?'—':expM(m.ly));
+  tr('증감',m=>m.yoy==null?'—':expP(m.yoy),m=>m.yoy==null?'':m.yoy>=10?'pos':m.yoy<=-10?'neg':'');
+  return w;
+}
+function expCoBox(p,leadP){
+  const box=el('div','expCo'), hd=el('div','expCoH'), body=el('div','expCoB'); box.appendChild(hd); box.appendChild(body);
+  // 칸 찾기로 친 이름 — 그 뒤 위 검색창으로 다른 회사를 고르면(S.co 가 바뀌면) 버린다(그 회사로 돌아와도 다시 안 뜬다)
+  if(S.expCoQ&&S.expCoQ.co!==(S.co?S.co.code:null)) S.expCoQ=null;
+  const Q=S.expCoQ?S.expCoQ.q:null, code=Q?null:(S.co&&S.co.code);
+  if(!Q&&!code){
+    hd.appendChild(el('b',null,'회사 하나 보기'));
+    hd.appendChild(el('span','sub','위 검색창이나 오른쪽 찾기로 회사를 고르면 여기에 그 회사의 통로 · 월별 통관 · 신뢰도 · 이번 분기가, 깔때기에서 빠졌으면 어디서 왜 빠졌는지가 나온다'));
+    hd.appendChild(expCoFind(p)); return box; }
+  hd.appendChild(el('b',null,Q||(S.co&&S.co.name)||code)); hd.appendChild(expCoFind(p));
+  body.appendChild(el('div','loading','불러오는 중…'));
+  fetch('/api/export/co?'+(Q?'q='+encodeURIComponent(Q):'code='+encodeURIComponent(code))).then(r=>r.json())
+    .catch(()=>({error:'불러오지 못했다'})).then(j=>{
+      // 이름으로 찾았는데 수집된 회사면(reach 0↑) 위 검색창으로 고른 것처럼 그 회사로 — 왼쪽도 바뀐다
+      if(Q&&j&&!j.error&&j.reach>=0&&j.code){ S.expCoQ=null; $('#q').value=j.name||''; pick(j.code); return; }
+      expCoDraw(hd,body,j,p,leadP); });
+  return box;
+}
+function expCoDraw(hd,body,j,p,leadP){
+  hd.innerHTML=''; body.innerHTML='';
+  if(!j||j.error){ hd.appendChild(el('b',null,'회사 하나 보기')); hd.appendChild(expCoFind(p)); body.appendChild(el('div','empty',(j&&j.error)||'불러오지 못했다')); return; }
+  const r=j.reach, x=j.item||null, dr=j.drop||{}, unk=dr.kind==='missing'||dr.kind==='error';
+  hd.appendChild(el('b',null,j.name||j.code||'—'));
+  if(j.code&&j.code!==j.name) hd.appendChild(el('small',null,j.code));
+  // 태그 = 깔때기 자리 + 이유 첫 줄의 머리(' — ' 앞) — 아래 이유와 같은 말(떠보지 않음 · 수출 비중 5% 미만 같은 것도 그대로)
+  const head=((j.lines||[])[0]||'').split(' — ')[0];
+  const tag=r>=3?'신뢰도 '+j.grade+' — 깔때기 끝까지':r<0?'수집 밖':unk?(head||'이번 결과에 없음')
+    :['1단계에서 빠짐','2단계에서 빠짐','3단계에서 빠짐(C)'][r]+(head?' — '+head:'');
+  hd.appendChild(el('span','expCoTag r'+(r+1),tag));
+  hd.appendChild(expCoFind(p));
+  // 깔때기 — 전 종목 숫자(아래 칸과 같다) 위에 이 회사 자리: ✓ 지나감 · ✗ 여기서 빠짐 · ? 이번 결과에 없음
+  const fun=el('div','expCoFun');
+  (j.stages||[]).forEach((k,i)=>{ if(i) fun.appendChild(el('i',null,'→'));
+    const st=i<=r?'pass':i===r+1?(unk?'unk':'fail'):'skip', n=(j.n||[])[i], b=el('div',st);
+    b.appendChild(el('b',null,({pass:'✓ ',fail:'✗ ',unk:'? '}[st]||'')+(n!=null?Number(n).toLocaleString('ko-KR'):'—'))); b.appendChild(el('span',null,k)); fun.appendChild(b); });
+  fun.title='전 종목 깔때기(아래와 같은 숫자) 위에 이 회사 자리 — ✓ 지나감 · ✗ 여기서 빠짐';
+  body.appendChild(fun);
+  if((j.lines||[]).length){ const w=el('div','expCoWhy'); j.lines.forEach(t=>w.appendChild(el('div',null,t))); body.appendChild(w); }
+  if(j.src&&j.src!=='결과') body.appendChild(el('div','expCoSrc','이유 출처 — '+(j.src==='보고서 다시 읽음'?'이번 결과('+(j.at||'').replace('T',' ')+')에 이 회사 흔적이 없어 지금 보고서 원문을 같은 규칙으로 다시 읽었다'
+    :'결과에 조합별 값이 없어 관세청 캐시('+((j.probe||{}).year||'')+'년 치)를 같은 규칙으로 다시 읽었다')+'. 바깥 호출 없음 · 다음 갱신부터는 결과에 같이 남는다'));
+  if(j.partial) body.appendChild(el('div','expCoSrc','이 결과는 부분 결과다(계산 중이거나 중간에 멈춤'+(j.stopped?' — '+j.stopped:'')+') — 깔때기 숫자도 아직 다 안 셌다'));
+  if(r<0) return;
+  const kv=expCoKV(body);
+  if(r===0){
+    const pl=dr.plants||[], more=(dr.n_plants||0)-pl.length;      // 공장 후보는 여섯까지만 이름으로(이유 줄의 'n곳'과 맞게 나머지는 수)
+    kv('보고서에서 뽑은 거점',([dr.hq?'본사 '+dr.hq:null].concat(pl).filter(Boolean).join(' · ')+(more>0?' 외 '+more+'곳':''))||(dr.kind&&!unk?'못 잡음':''));
+    if((dr.found||[]).length) kv('사전에 걸린 낱말',dr.found.map(f=>f.name+' '+f.hits+'번'+(f.fit?'':'(업종 불일치)')).join(' · '),'수출추적.py HS_DICT — 확신하는 HS 6단위만 넣은 제품 낱말. 2번↑ 나오고 업종에 맞아야 주력 제품');
+    kv('근거',[dr.report,dr.industry?'업종 '+dr.industry:null].filter(Boolean).join(' · '));
+    return; }
+  if(!x) return;
+  const pr=x.profile||{};
+  if(x.status!=='ok'||!x.signals){
+    kv('보고서에서 뽑은 거점',[pr.hq?'본사 '+pr.hq.sgg:null].concat((pr.plants||[]).map(q=>q.sgg).filter(s=>!pr.hq||s!==pr.hq.sgg)).filter(Boolean).join(' · ')||'—');
+    kv('주력 제품',(pr.products||[]).map(q=>typeof q==='string'?q:q.name+' '+q.hits+'번').join(' · ')||'—');
+    const pb=j.probe; if(pb&&(pb.best||[]).length&&pb.best[0].kusd) kv('떠본 조합 ('+pb.year+'년)',pb.best.filter(b=>b.kusd).map(b=>b.sgg+' × '+b.item+'(HS '+b.hs+') '+expKusd(b.kusd)).join(' · '),'관세청 시군구 × HS 6단위 작년 한 해 통관 — 통로 문턱 30만 달러');
+    kv('근거',pr.report||'');
+    return; }
+  const al=x.aligned, now=j.now||{};
+  kv('통로 (거점 × 품목)',(x.channels||[]).slice(0,4).map(ch=>ch.sgg+' × '+ch.item+'(HS '+ch.hs+') '+Math.round(ch.share)+'%').join(' · ')+((x.channels||[]).length>4?' 외 '+(x.channels.length-4)+'곳':''),
+    '관세청 시군구 × HS 6단위 가운데 이 회사 본사 · 공장 주소에서 찍힌 것 — % 는 최근 12개월 비중'+((x.shared_with||[]).length?'\n같은 통로를 쓰는 다른 회사: '+x.shared_with.join(', '):''));
+  // 이 회사 통로 기록이 결과 달보다 먼저 끝나면(관세청 응답에 그 뒤 행이 없다 — 수출 0 이거나 아직 안 냄) 0 으로 채우지 않고 그렇게 적는다
+  const stale=!!(j.basis&&j.last&&j.last<j.basis), nx=expNextYm(stale?j.basis:j.last);
+  kv('마지막 반영',expYm(j.last)+'까지'+(stale?' — 결과는 '+expYm(j.basis)+'까지인데 그 뒤 달은 이 회사 통로에 관세청 행이 없다(수출 0 이거나 관세청이 아직 안 냄)':'')
+    +' · '+(j.at||'').replace('T',' ')+' 계산 · '+expYm(nx)+'는 '+expPub(nx)+' 공개');
+  const gd=el('span'); gd.appendChild(el('span','expG '+j.grade,j.grade)); gd.appendChild(document.createTextNode(' '+(j.grade_line||'')));
+  kv('신뢰도',gd,'과거 분기(최대 12개) 매출 증가율과 통관 수출 증가율의 상관 · 수출/매출 = 통관 수출(연평균 환율 근사) ÷ 연결 매출');
+  if(al){
+    // 그 분기 달이 하나도 없으면(통로 기록이 먼저 끝남) '3분기(월)' 대신 그렇게 적는다
+    const t=el('span'); t.appendChild(el('b',null,(al.months||[]).length?expQ(al)+' 통관 '+expP(al.cur)
+      :al.cur_q.slice(5)+'분기 통관 — 이 분기 달은 이 회사 통로에 관세청 행이 없다'));
+    t.appendChild(document.createTextNode(' · 직전 '+al.prev_q.slice(5)+'분기 '+expP(al.prev)+(al.est!=null?' · 매출 추정 '+expEst(al):'')+(al.lumpy?' · 덩어리 수출이라 매출 추정 안 함':'')));
+    kv(al.reported?'마지막 공시 분기':'아직 공시 안 된 분기',t,'모두 전년 같은 달 대비 — 매출 추정 = 이 회사 과거 분기의 통관 ↔ 매출 직선(± 과거 오차)');
+    // reported=false 는 '결과의 매출에 이 분기가 없었다'일 뿐 — 보고서 접수일이 결과 계산 앞인지 뒤인지는 filed.when 으로 따로 적는다
+    const f=now.filed;
+    if(!al.reported) kv('',['결과 계산('+(j.at||'').slice(5,10)+') 때는 이 분기 매출이 결과에 없었다',now.due?'제출 기한 '+now.due.text:null,
+      f?f.label+' '+f.date.slice(5)+' 접수'+({after:'(결과 계산 뒤)',same:'(결과 계산과 같은 날)',before:'(결과 계산 전 — 그때 매출 원장이 아직 못 읽었다)'}[f.when]||'')
+        +' — 지금은 수집됨(매출과 맞대기는 다음 계산 때)':null].filter(Boolean).join(' · '));
+  }
+  if(now.after&&now.after.yoy!=null) kv('공시 뒤 달',now.after.label+' 통관 전년 대비 '+expP(now.after.yoy),'마지막 분기보고서가 다룬 분기 뒤의 달 전부 — 아직 보고서에 안 나온 매출의 단서');
+  const G=j.groups||{}, gw=el('span','expCoGrp');
+  (G.chips||[]).forEach(c=>{ const e=c.k==='state'?el('span','expSt '+expSt(c.label).c,c.label):el('span','expCoChip '+c.k,c.label); if(c.k==='state') e.title=expSt(c.label).d; gw.appendChild(e); });
+  const lw=el('span','expCoLead','수출 선행 묶음 불러오는 중…'); gw.appendChild(lw);
+  if(G.note) gw.appendChild(el('small',null,G.note));
+  kv('신호 묶음',gw);
+  (leadP||Promise.resolve(null)).then(L=>{ if(!lw.isConnected) return;
+    const row=((L&&L.rows)||[]).find(q=>q.code===j.code);
+    if(row){ lw.className='expLeadTier'+(row.tier==='발굴'?' found':''); lw.textContent='수출은 먼저 올랐다 — '+(row.tier_label||row.tier)+(row.why&&row.why.length?' · '+row.why[0]:'');
+      lw.title=(row.why&&row.why.length)?row.why.join('\n'):'세 조건 모두 통과 · 빨간불 없음'; return; }
+    if(!(j.grade==='A'||j.grade==='B')){ lw.remove(); return; }
+    const clue=(L&&L.rules&&L.rules.clue)||20;
+    lw.className='expCoLead off';
+    lw.textContent="'수출은 먼저 올랐다' 밖 — "+(!L||L.error?'불러오지 못했다':!al?'분기 자료 없음':al.lumpy?'덩어리 수출':al.reported?'아직 공시 안 된 분기가 없다(통관 2개월 미만)'
+      :(al.cur==null||al.cur<clue)?'아직 공시 안 된 분기 통관 '+expP(al.cur)+' — +'+clue+'%↑ 이어야 단서':'단서는 맞는데 목록에 없다'); });
+  const two=el('div','expCoTwo');
+  const mw=el('div'); mw.appendChild(el('em',null,'월별 통관 수출 — 최근 12개월, 전년 같은 달 대비'+(stale?' · '+expYm(j.last)+'에서 끝남(위 마지막 반영)':''))); mw.appendChild(expCoMonths(j.months||[])); two.appendChild(mw);
+  const qw=el('div'); qw.appendChild(el('em',null,'분기 — 막대 통관 · 점 공시 매출 (전년 대비)')); qw.appendChild(expQtr(x)); two.appendChild(qw);
+  body.appendChild(two);
+  body.appendChild(expDetail(x));
+}
 async function viewExport(p){
   p.innerHTML='';
   const box=el('div','expBox'); p.appendChild(box);
@@ -5541,6 +5725,9 @@ async function viewExport(p){
     '통관 자료는 매달 15일께 전월까지 나와, 분기 보고서보다 한두 달 먼저 매출의 방향을 보여 준다.'));
   box.appendChild(hd);
   box.appendChild(expAutoBar(p));
+  // 이 회사 칸(2026-12-10) — 전 종목 화면 위. 수출 선행(/api/exlead)은 이 칸과 아래 칸이 한 응답을 같이 쓴다
+  const leadP=fetch('/api/exlead').then(r=>r.json()).catch(()=>({error:'불러오지 못했다'}));
+  box.appendChild(expCoBox(p,leadP));
   const body=el('div'); box.appendChild(body);
   body.appendChild(el('div','loading','불러오는 중…'));
   let d; try{ d=await (await fetch('/api/export')).json(); }catch(e){ d={error:'불러오지 못했다'}; }
@@ -5563,7 +5750,7 @@ async function viewExport(p){
   if(S.expBasis) body.appendChild(el('div','expBasis',S.expBasis.line));
   // 수출 선행 발굴 칸 — /api/exlead 는 하루 첫 호출에 전 종목 3개월 중앙값을 세느라 느릴 수 있어 자리만 잡고 뒤에 채운다(나머지 화면은 기다리지 않는다)
   const leadSlot=el('div','expPick lead'); leadSlot.appendChild(el('div','loading','수출은 먼저 올랐다 — 주가 · 값은 아직: 불러오는 중…')); body.appendChild(leadSlot);
-  fetch('/api/exlead').then(r=>r.json()).catch(()=>({error:'불러오지 못했다'})).then(x=>{ if(leadSlot.isConnected) leadSlot.replaceWith(expLeadBox(x)); });
+  leadP.then(x=>{ if(leadSlot.isConnected) leadSlot.replaceWith(expLeadBox(x)); });
   const duo=el('div','expDuo');
   const pickBox=(title,sub,rows,cls)=>{ const b=el('div','expPick '+cls); const h=el('div','h'); h.appendChild(el('b',null,title+' '+rows.length+'곳')); h.appendChild(el('span',null,sub)); h.appendChild(el('span','hint','차트 더블클릭 = 최근 5년')); b.appendChild(h);
     if(!rows.length) b.appendChild(el('div','empty','해당 없음'));
