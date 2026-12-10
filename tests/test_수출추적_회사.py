@@ -105,6 +105,88 @@ def test_screen_caps_lists_and_no_report(monkeypatch):
     assert p is None and why["kind"] == "no_report" and why["lines"][0].startswith("보고서가 없음 — ")
 
 
+# ---------------------------------------------------------------- HS 사전 넓힘(2026-12-10): 정유 · 석유화학 · 철강 판재 · 완성차 · 패널사 · 가전
+def _hits_of(text):
+    return {nm: len(__import__("re").findall(rx, text)) for rx, nm, _ in X.HS_DICT if __import__("re").search(rx, text)}
+
+
+def _fake_report(biz, over="본점 소재지 : 울산광역시 남구 고사동 110"):
+    sec = [{"norm": "회사의 개요", "file": "o.txt"}, {"norm": "사업의 내용", "file": "b.txt"}]
+    c = {"code": "096770", "name": "가짜정유", "reports": [{"label": "사업보고서", "tag": "", "stamp": "2025-12", "rcept": "1",
+                                                          "sections": sec}]}
+    S = types.SimpleNamespace(read_section=lambda c, r, fn: over if fn == "o.txt" else biz)
+    return S, c
+
+
+def test_dict_every_item_paired_and_six_digit():
+    names = [nm for _, nm, _ in X.HS_DICT]
+    assert len(names) == len(set(names))
+    for rx, nm, hs in X.HS_DICT:
+        assert nm in X.INDUSTRY_OK, nm                          # 품목마다 업종 짝이 있다(없으면 아무 업종에나 붙는다)
+        assert hs and all(len(h) == 6 and h.isdigit() for h in hs) and len(hs) == len(set(hs)), nm
+
+
+def test_new_items_words():
+    h = _hits_of("휘발유 · 경유 · 등유 · 항공유 · 윤활기유를 만들고 석유제품을 수출한다. 홍콩을 경유하여 판다.")
+    assert h["석유제품"] == 6                                     # '경유하여'(거쳐)는 안 센다
+    h = _hits_of("에틸렌 · 프로필렌 · 부타디엔, 폴리에틸렌 · 폴리프로필렌, 에틸렌 글리콜, 알킬벤젠 · 벤젠 · 파라자일렌 · PX")
+    assert h["기초유분"] == 3                                     # 폴리- · 글리콜은 기초유분이 아니다
+    assert h["폴리에틸렌·폴리프로필렌"] == 2 and h["방향족"] == 3       # 알킬벤젠(LAB)은 방향족으로 안 센다
+    assert _hits_of("HDPE · LLDPE · PP 와 PE, PER · OPEX · PET")["폴리에틸렌·폴리프로필렌"] == 4
+    assert _hits_of("SBR · BR · EPDM · NB라텍스 · 합성고무 · ABS")["합성고무"] == 5
+    h = _hits_of("열연 · 후판 · 냉연 · 아연도금 · 컬러강판 · 석도강판")
+    assert (h["열연강판"], h["후판"], h["냉연·도금 강판"]) == (1, 1, 4)
+    assert _hits_of("승용차 · SUV · RV 와 전기차 · 친환경차, 완성차 업체")["완성차"] == 6
+    assert _hits_of("OLED · LCD · OLED패널")["OLED·LCD 패널"] == 3
+    assert _hits_of("냉장고 · 세탁기 · 에어컨 · 건조기 · 식기 세척기")["냉장고·세탁기·에어컨"] == 5
+
+
+@pytest.mark.parametrize("item,ok,no", [
+    ("석유제품", ["석유와가스"], ["화학", "가스유틸리티", "항공사"]),
+    ("기초유분", ["화학", "석유와가스"], ["철강"]),
+    ("합성고무", ["화학"], ["자동차부품", "석유와가스"]),
+    ("ABS 수지", ["화학"], ["자동차부품"]),                         # 부품사 ABS(제동장치)는 수지가 아니다
+    ("냉연·도금 강판", ["철강", "비철금속"], ["자동차부품"]),
+    ("열연강판", ["철강"], ["비철금속"]),
+    ("완성차", ["자동차"], ["자동차부품", "운송"]),                   # 부품사의 '완성차 업체' 문장은 안 붙는다
+    ("OLED·LCD 패널", ["디스플레이패널"], ["디스플레이장비및부품", "반도체와반도체장비"]),
+    ("디스플레이 패널", ["디스플레이장비및부품"], ["디스플레이패널"]),  # 옛 품목 짝은 그대로
+    ("냉장고·세탁기·에어컨", ["전자제품"], ["가정용기기와용품"]),
+    ("탄약", ["비철금속", "우주항공과국방"], ["철강"]),                 # 풍산(비철금속)
+])
+def test_new_industry_pairs(item, ok, no):
+    assert all(X.industry_ok(item, i) for i in ok) and not any(X.industry_ok(item, i) for i in no)
+
+
+@pytest.mark.parametrize("ind", ["석유와가스", "자동차", "디스플레이패널", "전자제품"])
+def test_industry_now_has_items(ind):
+    assert X._industry_has_items(ind)                           # '업종(X) 제품은 HS 사전에 없다' 줄이 안 붙는다
+
+
+def test_refinery_report_passes_screen():
+    biz = ("당사는 원유를 정제하여 휘발유, 경유, 등유, 항공유를 생산한다. 윤활기유는 별도 공장에서 만든다. 석유제품 수출 비중은 60%다. "
+           "방향족 공장에서 파라자일렌(PX)과 벤젠을 생산한다. 2차전지 사업도 한다.")
+    S, c = _fake_report(biz)
+    p, why = X.screen(S, c, "석유와가스")
+    assert why is None and p["hq"]["sgg"] == "울산광역시 남구"
+    assert [(x["name"], x["hits"]) for x in p["products"]] == [("석유제품", 6), ("방향족", 3)]   # 2차전지(업종 불일치)는 뺀다
+    _, prods, hs_all = X._plan(p)
+    assert [x["name"] for x in prods] == ["석유제품"] and [h for h, _ in hs_all] == ["271012", "271019"]   # 방향족 3번은 5번 미만
+    p, why = X.screen(S, c, "화학")                              # 화학사면 석유제품은 업종 불일치, 방향족만 남는다
+    assert why is None and [x["name"] for x in p["products"]] == ["방향족", "2차전지"]
+    p, why = X.screen(S, c, "가스유틸리티")                        # LPG 수입·유통사 — 정유 낱말이 있어도 안 붙는다
+    assert why["kind"] == "no_product" and not any(f["fit"] for f in why["found"])
+    assert why["lines"][1].startswith("업종(가스유틸리티) 제품은 HS 사전(%d개 품목)에 없다" % len(X.HS_DICT))
+
+
+def test_parts_maker_does_not_get_cars():
+    S, c = _fake_report("완성차 업체에 납품한다. 완성차 생산 회복과 전기차 · 친환경차 비중 확대. 자동차 부품 · 변속기 · 제동장치를 만든다.")
+    p, why = X.screen(S, c, "자동차부품")
+    assert why is None and [x["name"] for x in p["products"]] == ["자동차부품"]
+    p, why = X.screen(S, c, "자동차")
+    assert why is None and p["products"][0]["name"] == "완성차"
+
+
 # ---------------------------------------------------------------- 신뢰도 한 줄
 @pytest.mark.parametrize("v,g,part", [
     ({"corr": 0.9, "n": 5, "coverage": 30}, "C", "짝 5개(6개↑ 필요)"),
