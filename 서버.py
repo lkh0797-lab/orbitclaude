@@ -14930,7 +14930,7 @@ def swept_view():
 # 정해진 뒤, 21:40 = 못 만들었을 때 다시)에 오늘 기록이 없으면 만든다. 기록은 개인/급등일지/(뉴스 제목 = 언론사 저작물이라 깃 제외).
 # 서버는 파일을 읽어 주고 띄우기만 한다(키움 키 · 토큰은 kiwoom 라이브러리, DART 키는 설정.py — 서버는 만지지 않는다).
 SURGE_DIR = os.environ.get("ORBIT_SURGE_DIR") or os.path.join(BASE, "개인", "급등일지")     # 시험 포트는 다른 폴더로
-SURGE = {"running": None, "mode": None, "at": None, "rc": None, "py": None, "secs": None, "error": None, "pending": None}
+SURGE = {"running": None, "mode": None, "at": None, "rc": None, "py": None, "secs": None, "error": None, "pending": None, "started": None}
 SURGE_LOCK = threading.Lock()
 SURGE_AT = ((20, 20), (21, 40))
 SURGE_READY = (20, 10)         # 이 시각 전 기록은 '임시'(통합 고가 · 거래대금이 아직 움직인다) — 그날 다시 만든다
@@ -14941,7 +14941,11 @@ SURGE_HOLD = (19, 0)           # 평일 이 시각부터 SURGE_LAST 까지(오�
 SURGE_REST_EVERY = 3600        # 복원 거리를 다시 보는 간격(초)
 SURGE_REST_WAIT = 3 * 3600     # 복원이 실패하면 이만큼 뒤 다시
 SURGE_REST_TIMEOUT = 3 * 3600  # 복원 실행 한도(초) — 수집기는 90분 뒤 새 build 를 그만두고 after · index 로 간다(남은 날은 다음 차례)
-SURGE_REST = {"next": None}    # 복원 고리가 다음에 볼 때(ISO) — 고리가 안 도는 뷰어(조회 전용 · --no-auto)는 None
+SURGE_FIN = (8, 0)             # 수집기 FIN_HM — 다음 날 이 시각 전에 받은 시세(그날 밤 기록)의 외국계 창구 · 신용잔고율 · 외국인 보유는 임시
+SURGE_FIN_DAYS = 45            # 수집기 AFTER_DAYS — after 가 확정 수급을 채우는 기록 범위
+# next = 복원 고리가 다음에 볼 때(ISO — 고리가 안 도는 뷰어(조회 전용 · --no-auto)는 None) · fail_at = 마지막 복원이 실패하고 끝난 때
+# (고리 · 단추 어느 쪽이든 — SURGE_REST_WAIT 동안 복원을 다시 띄우지 않는다) · fin_day = 아침 확정 수급 after 를 마친 날
+SURGE_REST = {"next": None, "fail_at": None, "fin_day": None}
 
 
 def _surge_py():
@@ -15121,10 +15125,13 @@ def _surge_run(mode="all"):
         return False
     if SURGE["running"] or _surge_busy() is not None:
         return False
-    SURGE["mode"] = mode
-    return _tool_run(SURGE, SURGE_LOCK, os.path.join(BASE, "도구", "급등일지_수집.py"), os.path.join(SURGE_DIR, "run.log"),
-                     ["surge", mode, "--stage", mode, "--source", "auto", "--out", SURGE_DIR, "--tech-py", TECH_PY], pys=[[py]],   # 키움이 실패하면 네이버로
-                     timeout=SURGE_REST_TIMEOUT if mode == "restore" else 2 * 3600)
+    SURGE["mode"], SURGE["started"] = mode, dt.datetime.now().isoformat(timespec="seconds")
+    ran = _tool_run(SURGE, SURGE_LOCK, os.path.join(BASE, "도구", "급등일지_수집.py"), os.path.join(SURGE_DIR, "run.log"),
+                    ["surge", mode, "--stage", mode, "--source", "auto", "--out", SURGE_DIR, "--tech-py", TECH_PY], pys=[[py]],   # 키움이 실패하면 네이버로
+                    timeout=SURGE_REST_TIMEOUT if mode == "restore" else 2 * 3600)
+    if ran and mode == "restore" and SURGE.get("rc") != SURGE_LOCKED:      # 단추로 띄운 복원이 실패해도 고리가 곧바로 다시 훑지 않게(검토 2026-12-10)
+        SURGE_REST["fail_at"] = SURGE.get("at") if (SURGE.get("rc") != 0 or SURGE.get("error")) else None
+    return ran
 
 
 def _surge_kicked(mode):
@@ -15164,7 +15171,8 @@ def _surge_auto_loop():
 
 def _surge_restore_loop():
     """빠진 날 복원(2026-12-10 사용자: "여기 급등일지는 내가 개입안하면 매번 업데이트가 안되는데 자동 업데이트가 되도록") — 뷰어를 켜고
-    5분 뒤, 그 뒤 SURGE_REST_EVERY 마다: 빠진 날이나 뉴스를 못 받은 날이 있으면 수집기 restore. 실패하면 SURGE_REST_WAIT 뒤 다시.
+    5분 뒤, 그 뒤 SURGE_REST_EVERY 마다: 빠진 날이나 뉴스를 못 받은 날이 있으면 수집기 restore. 실패하면(단추로 띄운 것도) SURGE_REST_WAIT 뒤 다시.
+    복원할 것이 없으면 아침(SURGE_FIN 뒤) 하루 한 번 after — 그날 밤 기록의 외국계 창구 · 신용잔고율 · 외국인 보유를 확정값으로.
     깨우기 작업(GiupChujeok_SurgeWake 20:15)은 자는 PC 만 깨운다 — 전원 끄기로 꺼져 있던 날(12-03 · 12-07 · 12-09)은 다음에 켜졌을 때 여기서 채운다."""
     SURGE_REST["next"] = (dt.datetime.now() + dt.timedelta(seconds=300)).isoformat(timespec="minutes")
     time.sleep(300)
@@ -15179,15 +15187,63 @@ def _surge_restore_loop():
         _sleep_until(nxt)
 
 
+def _surge_rest_retry(n=None):
+    """마지막 복원이 실패했으면 다시 띄울 때(끝난 때 + SURGE_REST_WAIT, 고리 · 단추 어느 쪽이든) — 이미 지났거나 실패가 없으면 None."""
+    n = n or dt.datetime.now()
+    try:
+        t = dt.datetime.fromisoformat(str(SURGE_REST.get("fail_at") or "")).replace(tzinfo=None) + dt.timedelta(seconds=SURGE_REST_WAIT)
+    except ValueError:
+        return None
+    return t if n.replace(tzinfo=None) < t else None
+
+
+def _surge_night(date, raw_at):
+    """그날 시세를 다음 날 SURGE_FIN 전에 받은 기록인가 — 수집기 night_at · 화면 sgNight 와 같은 규칙(외국계 창구 · 신용 · 외인비가 임시)."""
+    at = str(raw_at or "")
+    if not (re.fullmatch(r"\d{8}", str(date or "")) and re.match(r"\d{4}-\d\d-\d\dT\d\d:\d\d", at)):
+        return False
+    nd = dt.datetime.strptime(date, "%Y%m%d") + dt.timedelta(days=1)
+    return at[:16] < "%sT%02d:%02d" % (nd.strftime("%Y-%m-%d"), *SURGE_FIN)
+
+
+def _surge_fin_due(n=None):
+    """확정 수급을 아직 못 채운 그날 밤 기록 — 다음 날 SURGE_FIN 이 지났고 SURGE_FIN_DAYS 안. 아침에 after 를 띄울 날 목록
+    (검토 2026-12-10: after 는 20:20 기록 · 복원 때만 돌아 확정값이 반나절 · 주말엔 사흘 늦었다)."""
+    n = n or dt.datetime.now()
+    lo = (n - dt.timedelta(days=SURGE_FIN_DAYS)).strftime("%Y%m%d")
+    out = []
+    for d in _surge_days_in(lo, (n - dt.timedelta(days=1)).strftime("%Y%m%d")):
+        ready = dt.datetime.strptime(d, "%Y%m%d") + dt.timedelta(days=1, hours=SURGE_FIN[0], minutes=SURGE_FIN[1])
+        if n < ready:
+            continue
+        try:
+            with open(_surge_rec(d), "r", encoding="utf-8") as fh:
+                r = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if _surge_night(d, r.get("raw_at")) and any(not it.get("fin") for it in r.get("items") or []):
+            out.append(d)
+    return out
+
+
 def _surge_restore_tick(n=None):
-    """복원 한 번 — 실행기가 비었고 · 다른 수집기도 안 돌고 · 그날 기록 때가 아니고 · 빠진 날이나 뉴스 못 받은 날이 있으면 수집기 restore.
-    다음까지 기다릴 초 — 실패면 SURGE_REST_WAIT(잠금에 막힌 것은 실패가 아니다)."""
-    if (SURGE["running"] or SURGE.get("pending") or _surge_restore_hold(n) or not (_surge_missing(n) or _surge_news_retry(n))
-            or _surge_busy() is not None):
+    """복원 한 번 — 실행기가 비었고 · 다른 수집기도 안 돌고 · 그날 기록 때가 아니고 · 빠진 날이나 뉴스 못 받은 날이 있으면 수집기 restore
+    (마지막 복원이 실패했으면 SURGE_REST_WAIT 가 지난 뒤). 복원할 것이 없으면 아침(SURGE_FIN 뒤) 하루 한 번, 그날 밤 기록의 확정 수급을
+    채우는 after. 다음까지 기다릴 초."""
+    n = n or dt.datetime.now()
+    if SURGE["running"] or SURGE.get("pending") or _surge_restore_hold(n) or _surge_busy() is not None:
         return SURGE_REST_EVERY
-    if _surge_run("restore") and SURGE.get("rc") != SURGE_LOCKED and (SURGE.get("rc") != 0 or SURGE.get("error")):
-        return SURGE_REST_WAIT
-    return SURGE_REST_EVERY
+    if (_surge_missing(n) or _surge_news_retry(n)) and _surge_rest_retry(n) is None:
+        _surge_run("restore")                                # 그 안에서 after 도 돈다(확정 수급도 채운다)
+        return SURGE_REST_EVERY
+    today = n.strftime("%Y%m%d")                             # 복원할 것이 없거나 실패 뒤 쉬는 동안 — 아침 확정 수급만 따로
+    if SURGE_REST.get("fin_day") != today and (n.hour, n.minute) >= SURGE_FIN:
+        if not _surge_fin_due(n):                            # 채울 것이 없다 — 오늘은 기록 파일을 다시 읽지 않는다(새로 생기는 것은 내일 08:00 부터:
+            SURGE_REST["fin_day"] = today                    # 오늘 08:00 뒤 받은 시세는 그날 밤 값이 아니고, 오늘 밤 기록은 내일 아침 몫)
+        elif _surge_run("after") and SURGE.get("rc") == 0 and not SURGE.get("error"):
+            SURGE_REST["fin_day"] = today                    # 못 채운 종목(그 뒤 거래 없음)이 남아도 오늘은 다시 띄우지 않는다
+    r = _surge_rest_retry(n)
+    return max(60, min(SURGE_REST_EVERY, int((r - n).total_seconds()) + 60)) if r else SURGE_REST_EVERY
 
 
 def _surge_log_tail(k=8):
@@ -15206,7 +15262,7 @@ def surge_view(date="", lite=False):
     그날 종목들의 다른 날 기록(past) · 실행 상태 · 그날 기록이 확정인가 · 오늘 자동 기록이 남았나. lite = 실행 상태만(화면 폴링)."""
     run = dict(SURGE)
     if run.get("pending") and not run.get("running"):
-        run["running"] = run["pending"]                      # 단추를 누른 직후 — 스레드가 running 을 달기 전
+        run["running"], run["started"] = run["pending"], None      # 단추를 누른 직후 — 스레드가 running 을 달기 전(started 는 지난 실행 것)
     failed = bool(run.get("at")) and ((run.get("rc") not in (None, 0, SURGE_LOCKED)) or bool(run.get("error")))
     run["failed"] = failed
     busy = None if run.get("running") else _surge_busy()     # 이 뷰어 말고 다른 수집기(손 복원 · 다른 뷰어)가 쓰는 중
@@ -15224,13 +15280,15 @@ def surge_view(date="", lite=False):
             past.setdefault(r["code"], []).append(r)
     now_ = dt.datetime.now()
     today = now_.strftime("%Y%m%d")
+    retry = _surge_rest_retry(now_)                          # 마지막 복원이 실패해 쉬는 중이면 다시 띄울 때(고리가 도는 뷰어만 — rest_next 와 같이 본다)
     return {"index": {k: v for k, v in (idx or {}).items() if k != "items"} if idx else None, "date": date, "day": rec, "past": past,
             "final": _surge_final(date) if date else None, "run": run, "py_ok": os.path.exists(_surge_py()), "readonly": READONLY,
             "due": _surge_due(now_), "today_rec": os.path.exists(_surge_rec(today)), "auto_left": _surge_auto_left(now_),
             "closed": _surge_closed(today), "ready": "%02d:%02d" % SURGE_READY, "at": ["%02d:%02d" % x for x in SURGE_AT],
             "last": "%02d:%02d" % SURGE_LAST, "today": today, "log": _surge_log_tail() if failed else [],
             "missing": _surge_missing(now_), "back": SURGE_BACK, "rest_every": SURGE_REST_EVERY // 60,
-            "rest_wait": SURGE_REST_WAIT // 3600, "rest_next": SURGE_REST.get("next"), "busy": busy}
+            "rest_wait": SURGE_REST_WAIT // 3600, "rest_next": SURGE_REST.get("next"),
+            "rest_retry": retry.isoformat(timespec="minutes") if retry else None, "busy": busy}
 
 
 # ---------------------------------------------------------------- 실적발표추적 — 잠정실적 × 발표 전 컨센서스 판정 · 다음 거래일 주가 반응 · 발표 예정 · 관심종목 전날 알림 (2026-11-04, EXHIBIT 13)

@@ -3,6 +3,8 @@
 import datetime as dt
 import json
 import os
+import shutil
+import subprocess
 import sys
 import importlib.util as ilu
 
@@ -36,6 +38,7 @@ def _own_lock_dir(monkeypatch, tmp_path):
     monkeypatch.setenv("LOCALAPPDATA", lk)
     monkeypatch.setattr(TOOL, "LOCK_DIR", os.path.join(lk, "기업추적"))
     monkeypatch.setattr(SRV, "_INDF", {})
+    monkeypatch.setattr(SRV, "SURGE_REST", {"next": None, "fail_at": None, "fin_day": None})     # 실패 쉼 · 아침 채움 표시가 시험끼리 새지 않게
 CAL = ["20261209", "20261208", "20261207", "20261204", "20261203", "20261202", "20261130", "20261127"]   # 12-01(화) = 휴장으로 둔다
 
 
@@ -55,6 +58,32 @@ def _rec_file(out, date, raw_at, **kw):
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "w", encoding="utf-8") as fh:
         json.dump(dict({"date": date, "raw_at": raw_at, "items": [], "made": "keep"}, **kw), fh, ensure_ascii=False)
+
+
+NIGHT = [("20261209", "2026-12-09T20:20:00+09:00", True), ("20261209", "2026-12-10T07:59:59+09:00", True),
+         ("20261209", "2026-12-10T08:00:00+09:00", False), ("20261209", "2026-12-11T00:10:00+09:00", False),
+         ("20261231", "2027-01-01T07:00:00+09:00", True), ("20261130", "2026-12-01T07:59:00", True),
+         ("20261209", None, False), ("", "2026-12-09T20:20:00+09:00", False), ("20261209", "어제 밤", False)]
+
+
+def test_night_rule_same_in_tool_server_and_screen():
+    """'그날 밤 값'(외국계 창구 · 신용 · 외인비가 임시) = 다음 날 08:00 전에 받은 시세 — 수집기 · 서버 · 화면이 같은 규칙."""
+    for date, at, want in NIGHT:
+        assert TOOL.night_at(date, at) is want and SRV._surge_night(date, at) is want, (date, at)
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node 없음 — 화면 sgNight 는 건너뜀")
+    s = open(os.path.join(BASE, "웹", "index.html"), encoding="utf-8").read()
+    i = s.index("function sgNight(")
+    j, depth = s.index("{", i), 0
+    for k in range(j, len(s)):
+        depth += {"{": 1, "}": -1}.get(s[k], 0)
+        if depth == 0:
+            break
+    js = s[i:k + 1] + "\nconsole.log(JSON.stringify(%s.map(c=>sgNight({date:c[0], raw_at:c[1]}))));" % json.dumps([list(c[:2]) for c in NIGHT])
+    r = subprocess.run([node, "-e", js], capture_output=True, text=True, encoding="utf-8", timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == [c[2] for c in NIGHT]
 
 
 def test_final_rule_same_in_tool_and_server(monkeypatch, tmp_path):
@@ -110,27 +139,120 @@ def test_hold_during_tonight_record(monkeypatch, tmp_path):
     assert not SRV._surge_restore_hold(thu.replace(hour=21))                                         # 오늘 것이 됐으면 미룰 것 없다
 
 
-def test_restore_tick_runs_only_when_needed(monkeypatch, tmp_path):
-    out = str(tmp_path)
-    monkeypatch.setattr(SRV, "SURGE_DIR", out)
-    monkeypatch.setattr(SRV, "SURGE", {"running": None, "mode": None, "at": None, "rc": None, "py": None, "secs": None, "error": None, "pending": None})
+def _fake_tool(monkeypatch, tmp_path, clock, res):
+    """서버 _surge_run 은 그대로 두고 자식 실행(_tool_run)만 — 끝난 때 = clock[0] · 코드 = res['rc']. 띄운 단계 목록을 돌려준다."""
+    py = tmp_path / "py.exe"
+    py.write_text("", encoding="utf-8")
+    monkeypatch.setattr(SRV, "_surge_py", lambda: str(py))
     ran = []
 
-    def fake_run(mode, rc=0):
-        ran.append(mode)
-        SRV.SURGE.update(rc=rc, error=None)
+    def fake(state, lock, script, log, args, pys=None, timeout=None):
+        ran.append(args[1])
+        state.update(running=None, at=clock[0].isoformat(timespec="seconds"), rc=res["rc"], error=None)
         return True
-    monkeypatch.setattr(SRV, "_surge_run", fake_run)
+    monkeypatch.setattr(SRV, "_tool_run", fake)
+    return ran
+
+
+def test_restore_tick_runs_only_when_needed(monkeypatch, tmp_path):
+    out = str(tmp_path / "j")
+    monkeypatch.setattr(SRV, "SURGE_DIR", out)
+    monkeypatch.setattr(SRV, "SURGE", {"running": None, "mode": None, "at": None, "rc": None, "py": None, "secs": None, "error": None, "pending": None})
     n = NOW.replace(tzinfo=None)
+    clock, res = [n], {"rc": 0}
+    ran = _fake_tool(monkeypatch, tmp_path, clock, res)
     assert SRV._surge_restore_tick(n) == SRV.SURGE_REST_EVERY and ran == []                           # 일지 없음 — 할 것 없다
     _rec_file(out, "20261208", "2026-12-08T20:20:00+09:00")
     assert SRV._surge_restore_tick(n) == SRV.SURGE_REST_EVERY and ran == ["restore"]                  # 12-09 빠짐
-    monkeypatch.setattr(SRV, "_surge_run", lambda mode: fake_run(mode, rc=1))
-    assert SRV._surge_restore_tick(n) == SRV.SURGE_REST_WAIT                                          # 실패 — 세 시간 뒤
+    assert SRV.SURGE_REST["fail_at"] is None and SRV._surge_rest_retry(n) is None
+    res["rc"] = 1
+    assert SRV._surge_restore_tick(n) == SRV.SURGE_REST_EVERY and ran == ["restore"] * 2              # 실패 — 끝난 때를 적는다
+    assert SRV.SURGE_REST["fail_at"] == n.isoformat(timespec="seconds")
+    assert SRV._surge_restore_tick(n + dt.timedelta(hours=1)) == SRV.SURGE_REST_EVERY and len(ran) == 2   # 세 시간 동안은 다시 훑지 않는다
+    assert SRV._surge_restore_tick(n + dt.timedelta(hours=2, minutes=30)) == 30 * 60 + 60 and len(ran) == 2   # 쉼이 끝나는 때에 맞춰 깬다
     SRV.SURGE["running"] = "all"
-    assert SRV._surge_restore_tick(n) == SRV.SURGE_REST_EVERY and ran == ["restore", "restore"]       # 실행기가 바쁘면 다음에
+    assert SRV._surge_restore_tick(n + dt.timedelta(hours=3)) == SRV.SURGE_REST_EVERY and len(ran) == 2   # 실행기가 바쁘면 다음에
     SRV.SURGE["running"] = None
     assert SRV._surge_restore_tick(dt.datetime(2026, 12, 10, 19, 30)) == SRV.SURGE_REST_EVERY and len(ran) == 2   # 그날 기록 때
+    clock[0] = n + dt.timedelta(hours=3)
+    assert SRV._surge_restore_tick(n + dt.timedelta(hours=3)) == SRV.SURGE_REST_EVERY and ran == ["restore"] * 3   # 세 시간 뒤 다시
+
+
+def test_button_restore_failure_also_backs_off(monkeypatch, tmp_path):
+    out = str(tmp_path / "j")
+    monkeypatch.setattr(SRV, "SURGE_DIR", out)
+    monkeypatch.setattr(SRV, "SURGE", {"running": None, "mode": None, "at": None, "rc": None, "py": None, "secs": None, "error": None, "pending": None})
+    n = NOW.replace(tzinfo=None)
+    clock, res = [n], {"rc": 1}
+    ran = _fake_tool(monkeypatch, tmp_path, clock, res)
+    _rec_file(out, "20261208", "2026-12-08T20:20:00+09:00")
+    assert SRV._surge_run("restore") and SRV.SURGE["started"] and SRV.SURGE_REST["fail_at"]          # 단추로 띄운 복원이 실패했다
+    assert SRV._surge_restore_tick(n + dt.timedelta(minutes=5)) == SRV.SURGE_REST_EVERY and ran == ["restore"]   # 고리가 곧바로 다시 훑지 않는다
+    res["rc"] = 0
+    assert SRV._surge_run("after") and SRV.SURGE_REST["fail_at"]                                       # 다른 단계는 쉼을 건드리지 않는다
+    res["rc"] = SRV.SURGE_LOCKED
+    assert SRV._surge_run("restore") and SRV.SURGE_REST["fail_at"]                                     # 잠금에 막힌 것은 실패도 성공도 아니다
+    res["rc"] = 0
+    assert SRV._surge_run("restore") and SRV.SURGE_REST["fail_at"] is None                             # 성공하면 쉼이 풀린다
+    SRV.SURGE_REST["fail_at"] = dt.datetime.now().isoformat(timespec="seconds")
+    v = SRV.surge_view()
+    assert v["rest_retry"] and v["rest_wait"] == 3                                                       # 화면 = 실패한 때 + 세 시간
+    SRV.SURGE_REST["fail_at"] = (dt.datetime.now() - dt.timedelta(hours=4)).isoformat(timespec="seconds")
+    assert SRV.surge_view()["rest_retry"] is None
+    SRV.SURGE_REST["fail_at"] = "2026-12-10T07:00:00+09:00"                                              # 시간대가 붙어 와도 견딘다
+    assert SRV._surge_rest_retry(dt.datetime(2026, 12, 10, 8, 0)) == dt.datetime(2026, 12, 10, 10, 0)
+
+
+def test_morning_after_fills_night_flows_once_a_day(monkeypatch, tmp_path):
+    out = str(tmp_path / "j")
+    monkeypatch.setattr(SRV, "SURGE_DIR", out)
+    monkeypatch.setattr(SRV, "SURGE", {"running": None, "mode": None, "at": None, "rc": None, "py": None, "secs": None, "error": None, "pending": None})
+    clock, res = [NOW.replace(tzinfo=None)], {"rc": 0}
+    ran = _fake_tool(monkeypatch, tmp_path, clock, res)
+    _rec_file(out, "20261207", "2026-12-08T09:00:00+09:00", items=[{"code": "000030"}])                # 다음 날 08:00 뒤 받은 복원 — 확정
+    _rec_file(out, "20261208", "2026-12-08T20:20:00+09:00", items=[{"code": "000020", "fin": "20261209"}])   # 이미 채움
+    _rec_file(out, "20261209", "2026-12-09T20:20:00+09:00", items=[{"code": "000010"}, {"code": "000011", "fin": "20261210"}])
+    assert SRV._surge_missing(dt.datetime(2026, 12, 10, 8, 0)) == [] and not SRV._surge_news_retry(dt.datetime(2026, 12, 10, 8, 0))
+    assert SRV._surge_fin_due(dt.datetime(2026, 12, 10, 7, 59)) == []                                   # 08:00 전엔 신용잔고율이 아직일 수 있다
+    assert SRV._surge_fin_due(dt.datetime(2026, 12, 10, 8, 0)) == ["20261209"]
+    assert SRV._surge_restore_tick(dt.datetime(2026, 12, 10, 7, 59)) == SRV.SURGE_REST_EVERY and ran == []
+    assert SRV._surge_restore_tick(dt.datetime(2026, 12, 10, 8, 5)) == SRV.SURGE_REST_EVERY and ran == ["after"]
+    assert SRV.SURGE_REST["fin_day"] == "20261210"
+    assert SRV._surge_restore_tick(dt.datetime(2026, 12, 10, 9, 5)) == SRV.SURGE_REST_EVERY and ran == ["after"]   # 하루 한 번
+    _rec_file(out, "20261210", "2026-12-10T20:20:00+09:00", items=[{"code": "000012"}])
+    res["rc"] = 1
+    assert SRV._surge_restore_tick(dt.datetime(2026, 12, 11, 8, 5)) and ran == ["after"] * 2              # 다음 날 아침(못 채운 종목이 남았다)
+    assert SRV._surge_fin_due(dt.datetime(2026, 12, 11, 8, 5)) == ["20261209", "20261210"]
+    assert SRV.SURGE_REST["fin_day"] == "20261210"                                                        # 실패 — 오늘 다시 해 본다
+    res["rc"] = 0
+    assert SRV._surge_restore_tick(dt.datetime(2026, 12, 11, 9, 5)) and ran == ["after"] * 3 and SRV.SURGE_REST["fin_day"] == "20261211"
+    _rec_file(out, "20261211", "2026-12-11T20:20:00+09:00", items=[{"code": "000013"}])                 # 금요일 밤
+    assert SRV._surge_restore_tick(dt.datetime(2026, 12, 12, 8, 5)) and ran == ["after"] * 4              # 토요일 아침에도(월요일 20:20 까지 미루지 않는다)
+    assert SRV._surge_fin_due(dt.datetime(2027, 1, 30, 8, 5)) == []                                       # SURGE_FIN_DAYS 지난 기록은 안 본다
+    os.remove(SRV._surge_rec("20261210"))                                                                 # 빠진 날이 있으면 복원이 먼저(그 안에서 after 도 돈다)
+    SRV.SURGE_REST["fin_day"] = None
+    assert SRV._surge_restore_tick(dt.datetime(2026, 12, 13, 8, 5)) and ran[-1] == "restore"
+    res["rc"], clock[0] = 1, dt.datetime(2026, 12, 13, 8, 10)
+    assert SRV._surge_restore_tick(dt.datetime(2026, 12, 13, 8, 10)) and ran[-1] == "restore"           # 복원 실패
+    assert SRV._surge_restore_tick(dt.datetime(2026, 12, 13, 9, 10)) and ran[-1] == "after"             # 쉬는 동안에도 아침 확정 수급은 한다
+    assert SRV._surge_restore_tick(dt.datetime(2026, 12, 13, 10, 10)) and ran[-2:] == ["after", "after"]    # after 도 실패라 오늘 다시 · 복원은 아직 쉼
+    assert SRV._surge_restore_tick(dt.datetime(2026, 12, 13, 11, 10)) and ran[-1] == "restore" and len(ran) == 9   # 세 시간 뒤 복원
+
+
+def test_morning_check_rests_for_the_day_when_nothing_is_due(monkeypatch, tmp_path):
+    out = str(tmp_path / "j")
+    monkeypatch.setattr(SRV, "SURGE_DIR", out)
+    monkeypatch.setattr(SRV, "SURGE", {"running": None, "mode": None, "at": None, "rc": None, "py": None, "secs": None, "error": None, "pending": None})
+    ran = _fake_tool(monkeypatch, tmp_path, [NOW.replace(tzinfo=None)], {"rc": 0})
+    _rec_file(out, "20261209", "2026-12-09T20:20:00+09:00", items=[{"code": "000010", "fin": "20261210"}])
+    seen, real = [], SRV._surge_fin_due
+    monkeypatch.setattr(SRV, "_surge_fin_due", lambda n=None: seen.append(n) or real(n))
+    assert SRV._surge_restore_tick(dt.datetime(2026, 12, 10, 7, 30)) and seen == []                      # 08:00 전엔 읽지도 않는다
+    assert SRV._surge_restore_tick(dt.datetime(2026, 12, 10, 8, 5)) and ran == [] and SRV.SURGE_REST["fin_day"] == "20261210"
+    assert SRV._surge_restore_tick(dt.datetime(2026, 12, 10, 9, 5)) and len(seen) == 1                  # 오늘은 다시 읽지 않는다
+    _rec_file(out, "20261210", "2026-12-10T20:20:00+09:00", items=[{"code": "000011", "fin": "20261211"}])
+    assert SRV._surge_restore_tick(dt.datetime(2026, 12, 11, 8, 5)) and len(seen) == 2 and ran == []      # 다음 날 아침에 다시
+    assert SRV.SURGE_REST["fin_day"] == "20261211"
 
 
 def test_view_lists_missing_and_kick_restore(monkeypatch, tmp_path):
@@ -428,10 +550,13 @@ def test_restored_limit_counts_skip_ipo_and_no_limit_days(monkeypatch, tmp_path)
     extra = {"000070": ({"20261209": (1300, 1300, 100)}, {}),                                          # +30% — 상한으로 센다
              "000080": ({"20261209": (1300, 1300, 100)}, {"regDay": "20261209"}),                       # 상장 첫날(가격제한 없음)
              "000090": ({"from": "20261209", "20261209": (1300, 1300, 100)}, {}),                       # 앞선 시세 없음(재상장 · 긴 정지 뒤)
-             "000100": ({"20261209": (600, 1000, 100)}, {"state": "정리매매"})}                          # −40% 정리매매
+             "000100": ({"20261209": (600, 1000, 100)}, {"state": "정리매매"}),                         # −40% 정리매매
+             "000110": ({"20261209": (1296, 1296, 100)}, {}),                                           # +29.6% 지만 상한가(1,300) 아래
+             "000120": ({"20261208": (173, None, 100), "20261209": (224, 224, 100)}, {})}               # 173 → 224 = 상한가(+29.48%)
     TOOL.stage_restore(_KW(extra=extra), out, no_news=True, no_dart=True, at=NOW)
-    m = TOOL.read_json(TOOL.raw_path("20261209", out))["market"]["코스닥"]
-    assert m["upl"] == 1 and m["lst"] == 0 and m["rising"] == 4                                        # 오름(000060 · 70 · 80 · 90)은 그대로 센다
+    raw = TOOL.read_json(TOOL.raw_path("20261209", out))
+    m = raw["market"]["코스닥"]
+    assert m["upl"] == 2 and m["lst"] == 0 and m["rising"] == 6 and raw["restored"]["rule"] == 2      # 오름(000060 · 70 · 80 · 90 · 110 · 120)은 그대로 센다
 
 
 def test_long_gap_reads_two_pages_and_crosses_the_year(monkeypatch, tmp_path):
@@ -504,13 +629,91 @@ def test_night_flows_wait_for_the_final_values(monkeypatch, tmp_path):
     it = TOOL.read_json(TOOL.rec_path("20261209", out))["items"][0]
     assert it["fin"] == "20261210" and it["credit"] == 1.45 and it["for_hold"] == 6.59 and it["flows"]["외국계"] == 20322e6
     assert it["flows"]["개인"] == -10000e6 and it["why"]["main"]                                        # 확정과 같던 칸은 그대로
+    rec = TOOL.read_json(TOOL.rec_path("20261209", out))
+    rec["items"][0]["flow_tv"] = 123e8                                                                  # 네이버 길이었다면 붙는 통합 거래대금
+    TOOL.write_json(TOOL.rec_path("20261209", out), rec)
     it2 = TOOL.stage_build("20261209", out, no_news=True, no_dart=True)["items"][0]                    # 다시 build 해도 확정 수급을 지킨다
-    assert it2["credit"] == 1.45 and it2["fin"] == "20261210" and it2["flows"]["외국계"] == 20322e6
+    assert it2["credit"] == 1.45 and it2["fin"] == "20261210" and it2["flows"]["외국계"] == 20322e6 and it2["flow_tv"] == 123e8
     assert not TOOL.fin_ready("20261209", "20261210", NOW) and TOOL.fin_ready("20261208", "20261210", NOW)
     assert not TOOL.fin_ready("20261210", "20261210", NOW.replace(hour=23))
-    TOOL.write_json(TOOL.raw_path("20261209", out), _flow_raw(at="2026-12-10T07:30:00+09:00"))   # 나중에 받은 raw — 비우지 않는다
+    TOOL.write_json(TOOL.raw_path("20261209", out), _flow_raw(at="2026-12-10T07:30:00+09:00"))   # 다음 날 08:00 전에 받은 raw — 아직 임시
     it3 = TOOL.stage_build("20261209", out, no_news=True, no_dart=True)["items"][0]
-    assert it3["credit"] == 0.0 and it3["flows"]["외국계"] == -3305e6
+    assert it3["credit"] == 1.45 and it3["flows"]["외국계"] == 20322e6 and it3["fin"] == "20261210"   # 비우고, 채운 확정값을 지킨다
+    TOOL.write_json(TOOL.raw_path("20261209", out), _flow_raw(at="2026-12-10T08:30:00+09:00"))   # 08:00 뒤 받은 raw — 그 값이 확정
+    it4 = TOOL.stage_build("20261209", out, no_news=True, no_dart=True)["items"][0]
+    assert it4["credit"] == 0.0 and it4["flows"]["외국계"] == -3305e6 and not it4.get("fin")
+
+
+def test_restore_stamps_scan_start_so_a_scan_past_0800_still_waits(monkeypatch, tmp_path):
+    """07:50 에 시작해 08:10 에 끝난 훑기 — 받은 때는 07:50(그날 밤 값이 섞였을 수 있다). 끝난 때로 적으면 임시 수급이 확정으로 굳었다."""
+    out = _setup_out(tmp_path)
+    clock = [NOW.replace(hour=7, minute=50)]
+    monkeypatch.setattr(TOOL, "now", lambda: clock[0])
+    real = TOOL._scan
+
+    def scan(*a, **k):
+        r = real(*a, **k)
+        clock[0] = NOW.replace(hour=8, minute=10)
+        return r
+    monkeypatch.setattr(TOOL, "_scan", scan)
+    TOOL.stage_restore(_KW(), out, no_news=True, no_dart=True, at=clock[0])
+    raw = TOOL.read_json(TOOL.raw_path("20261209", out))
+    assert raw["at"].startswith("2026-12-10T07:50") and raw["restored"]["rule"] == TOOL.RESTORE_RULE == 2
+    rec = TOOL.read_json(TOOL.rec_path("20261209", out))
+    assert TOOL.night_raw(rec) and rec["items"]
+    assert all(it["credit"] is None and it["flows"]["외국계"] is None and not it.get("fin") for it in rec["items"])
+    assert not TOOL.night_raw(TOOL.read_json(TOOL.rec_path("20261207", out)))                         # 12-07 은 사흘 뒤 받았다 — 확정
+    TOOL.stage_after(_KW(), "20261210", out, no_dart=True, at=clock[0])                                 # 08:10 — 확정값으로 채운다
+    rec = TOOL.read_json(TOOL.rec_path("20261209", out))
+    assert all(it.get("fin") == "20261210" and it["credit"] == 1.0 and it["flows"]["외국계"] == 5e6 for it in rec["items"])
+
+
+def test_scan_failure_still_builds_kept_days(monkeypatch, tmp_path):
+    out = _setup_out(tmp_path)
+    monkeypatch.setattr(TOOL, "now", lambda: NOW)
+    TOOL.write_json(TOOL.raw_path("20261209", out), _night_raw())                       # 12-09 는 그날 밤 raw 가 있다(build 만 하면 된다)
+    for err in (SystemExit("일별주가가 연달아 실패"), RuntimeError("HTTP 500")):
+        def boom(*a, **k):
+            raise err
+        monkeypatch.setattr(TOOL, "_scan", boom)
+        try:
+            TOOL.stage_restore(_KW(), out, no_news=True, no_dart=True, at=NOW)
+        except SystemExit as e:
+            assert "훑기(20261203, 20261207)" in str(e) and str(err) in str(e)
+        else:
+            raise AssertionError("훑기가 실패했는데 성공으로 끝났다")
+        assert TOOL.rec_final("20261209", out) and not os.path.exists(TOOL.rec_path("20261207", out))   # 남은 raw 로 만든 날은 굳힌다
+
+
+def test_why_tells_skipped_from_missing():
+    """--no-news · --no-dart 로 만든 기록(None)은 '근거 없음'도 '못 받음'도 아니다 — 보지 않은 것."""
+    assert "뉴스 를 받지 않고 만든 기록" in G.why({"news_got": None, "dart_got": True})["line"]
+    assert "공시 · 뉴스 를 받지 않고" in G.why({"news_got": None, "dart_got": None})["line"]
+    assert "받지 못했다" in G.why({"news_got": False, "dart_got": None})["line"]                       # 못 받은 것이 먼저
+    assert "받지" not in G.why({"news_got": True, "dart_got": True})["line"] and "받지" not in G.why({})["line"]   # 옛 기록(칸 없음)
+
+
+def test_limit_prices_follow_krx_ticks():
+    assert TOOL.limit_prices(173) == (224, 122)                    # 200원 밑 — 상한가가 +29.48%
+    assert TOOL.limit_prices(10000) == (13000, 7000)
+    assert TOOL.limit_prices(1601) == (2080, 1121)                 # 상한가가 윗 가격대(호가 5원)로 넘어가면 그 단위로 내린다
+    assert TOOL.limit_prices(2105) == (2735, 1475)
+    assert TOOL.limit_prices(20003) == (26000, 14010)              # 기준가가 격자 밖 — 하한가는 올린다
+    assert TOOL.limit_prices(None) == (None, None) == TOOL.limit_prices(0) == TOOL.limit_prices("x")
+    assert TOOL.at_limit({"base": 173, "close": 224, "chg": 29.48}) == 1              # 등락률 ±29.5% 로는 놓쳤다
+    assert TOOL.at_limit({"base": 10000, "close": 12960, "chg": 29.6}) == 0           # 등락률로는 상한으로 셌다
+    assert TOOL.at_limit({"base": 2105, "close": 1475, "chg": -29.93}) == -1
+    assert TOOL.at_limit({"base": None, "close": 1300, "chg": 30.0}) == 1 and TOOL.at_limit({"close": None, "chg": None}) == 0
+
+
+def test_naver_record_flows_measured_against_kiwoom_trading_value():
+    rows = [_row("20261209", 1300, 1000, amt=20000), _row("20261208", 1000, 1000)]                    # 통합 거래대금 200억
+    rows[0]["ind"] = "-1500"                                                                            # 개인 순매도 15억
+    blank = {"code": "000010", "chg": 30.0, "tv": 100e8, "flows": {"개인": None, "기관": None, "외국계": None, "프로그램": None}}
+    a, b = json.loads(json.dumps(blank)), json.loads(json.dumps(blank))
+    assert TOOL.fin_fill(a, rows, "20261209", "20261210") and TOOL.fin_fill(b, rows, "20261209", "20261210", "naver")
+    assert "flow_tv" not in a and b["flow_tv"] == 200e8 and b["flows"]["개인"] == -15e8 and b["tv"] == 100e8
+    assert "수급" in a["why"]["tags"] and "수급" not in b["why"]["tags"]           # KRX 몫 100억에 통합 수급 15억을 대면 15% 로 부푼다(실제 7.5%)
 
 
 def test_one_collector_at_a_time(monkeypatch, tmp_path):

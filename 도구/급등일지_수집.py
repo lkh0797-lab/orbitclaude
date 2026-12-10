@@ -770,7 +770,7 @@ def stage_build(date, out=OUT, tech_py=None, no_news=False, no_dart=False, news_
     old_fin = {it.get("code"): it for it in old.get("items") or [] if it.get("fin")}       # after 가 채운 확정 수급(다시 build 해도 지킨다)
     # 그날 밤 단면의 아직 확정 전 칸(FIN_HM 위 설명) — 신용잔고율(0.00 자리값) · 외국계 순매수는 비우고, 외인비는 전날과 같으면 비운다
     # (바뀌었으면 그날 것). 다음 날 after 가 확정값으로 채운다(검토 2026-12-10)
-    same_night = str(raw.get("at") or "")[:10].replace("-", "") == date
+    same_night = night_at(date, raw.get("at"))                 # 다음 날 FIN_HM 전에 받은 시세(그날 밤 · 자정 넘은 복원 훑기)
     items = []
     for c in hits:
         info = info_of(c)
@@ -812,6 +812,8 @@ def stage_build(date, out=OUT, tech_py=None, no_news=False, no_dart=False, news_
         f0 = old_fin.get(c)
         if f0 and same_night:
             item.update(credit=f0.get("credit"), for_hold=f0.get("for_hold"), flows=f0.get("flows") or item.get("flows"), fin=f0["fin"])
+            if f0.get("flow_tv"):
+                item["flow_tv"] = f0["flow_tv"]
         item["why"], item["group"] = G.why(item), G.group_of(item)            # 근거는 그 시간 제목 전부로 고른다
         keep = rows[:NEWS_KEEP]
         pick = next((r for r in rows[NEWS_KEEP:] if str(r.get("title") or "").strip() == item["why"]["line"]), None)
@@ -856,15 +858,28 @@ def _shift(date, days):
     return (dt.datetime.strptime(date, "%Y%m%d") + dt.timedelta(days=days)).strftime("%Y%m%d")
 
 
-# 그날 밤(20:20~21:30) 키움 일별주가의 아직 확정 전 칸 — 2026-12-10 대조(12-08 20:20 · 12-04 21:16 기록 8종목씩, 지금 다시 받은 같은 날 값과):
+# 그날 밤 키움 일별주가의 아직 확정 전 칸 — 2026-12-10 대조(12-08 20:20 · 12-04 21:16 기록 8종목씩, 지금 다시 받은 같은 날 값과):
 # 외국계 순매수 16/16 다름(부호도 뒤집힘) · 신용잔고율 0.00 자리값 · 외인비 20:20 엔 전날 값(21:16 엔 맞음). 종가 · 거래대금 · 개인 · 기관 ·
-# 프로그램은 16/16 같다. 그날 밤 build 는 셋을 비우고(외인비는 전날과 같을 때만), 다음 날 08:00 뒤 after 가 확정값으로 한 번 채운다(fin).
+# 프로그램은 16/16 같다. 다음 날 07:49 에 받은 값은 신용이 거의 다 채워져 있었다(142곳 중 138). 그래서 다음 날 FIN_HM 전에 받은 시세
+# (night_at — 그날 밤 기록 · 자정 넘은 복원)는 build 가 셋을 비우고(외인비는 전날과 같을 때만), 다음 날 FIN_HM 뒤 after 가 확정값으로
+# 한 번 채운다(fin). 서버는 그 아침 after 를 하루 한 번 띄운다(_surge_fin_due).
 FIN_HM = (8, 0)
 
 
+def night_at(date, at):
+    """그날 시세를 다음 날 FIN_HM 전에 받았나(at = ISO, KST) — 그날 밤 기록(20:20 · 21:40 · 23:30 까지 다시)이든, 자정을 넘긴 복원 훑기 ·
+    새벽에 켠 PC 의 복원이든 외국계 창구 · 신용잔고율 · 외국인 보유가 아직 확정 전일 수 있다(검토 2026-12-10: 날짜가 같은지만 보면
+    00:00~08:00 에 받은 임시 값이 확정으로 굳었다). 서버 _surge_night · 화면 sgNight 와 같은 규칙."""
+    at, date = str(at or ""), str(date or "")
+    if not (re.fullmatch(r"\d{8}", date) and re.match(r"\d{4}-\d\d-\d\dT\d\d:\d\d", at)):
+        return False
+    n = _shift(date, 1)
+    return at[:16] < "%s-%s-%sT%02d:%02d" % (n[:4], n[4:6], n[6:8], *FIN_HM)
+
+
 def night_raw(rec):
-    """그날 밤(그날 날짜)에 받은 시세로 만든 기록인가 — 복원이라도 그날 밤에 돌았으면 같다."""
-    return str(rec.get("raw_at") or "")[:10].replace("-", "") == rec.get("date")
+    """그날 밤 값(다음 날 FIN_HM 전에 받은 시세)으로 만든 기록인가 — 복원이라도 그 전에 훑었으면 같다."""
+    return night_at(rec.get("date"), rec.get("raw_at"))
 
 
 def fin_ready(date, today, at):
@@ -872,8 +887,9 @@ def fin_ready(date, today, at):
     return date < today and (_shift(date, 1) < today or (at.hour, at.minute) >= FIN_HM)
 
 
-def fin_fill(it, rows, date, stamp):
-    """다시 받은 그날 일별 행으로 그날 밤 칸을 채운다 — 신용 · 외인비 · 외국계는 덮고, 빈 수급(네이버 길)은 채운다. 근거 · 갈래도 다시."""
+def fin_fill(it, rows, date, stamp, src=None):
+    """다시 받은 그날 일별 행으로 그날 밤 칸을 채운다 — 신용 · 외인비 · 외국계는 덮고, 빈 수급(네이버 길)은 채운다. 근거 · 갈래도 다시.
+    네이버 길 기록은 거래대금이 KRX 몫뿐이라 통합 수급과 맞댈 밑(flow_tv)을 키움 통합 거래대금으로 따로 둔다(검토 2026-12-10)."""
     d = G.day_row(rows, date)
     if not d:
         return False
@@ -882,6 +898,8 @@ def fin_fill(it, rows, date, stamp):
         if k == "외국계" or fl.get(k) is None:
             fl[k] = v
     it.update(credit=d["credit"], for_hold=d["for_hold"], flows=fl, fin=stamp)
+    if src == "naver" and d.get("tv"):
+        it["flow_tv"] = d["tv"]
     it["why"], it["group"] = G.why(it), G.group_of(it)
     return True
 
@@ -925,7 +943,7 @@ def stage_after(kw, today, out=OUT, no_dart=False, at=None):
         except Exception as e:
             errs.append("확정 수급 %s %s: %s" % (r["date"], it.get("code"), _clean("%s %s" % (type(e).__name__, e))))
             continue
-        if fin_fill(it, rows, r["date"], today):
+        if fin_fill(it, rows, r["date"], today, r.get("source")):
             r["headline"] = G.headline(r["date"], r.get("items") or [], r.get("excluded") or [])
             dirty.add(f)
             n_fin += 1
@@ -1006,11 +1024,44 @@ SCAN_FAIL = 0.01              # 훑기 실패가 이 몫(또는 5종목)을 넘�
 SCAN_MIN = 1000               # 회사 목록 · 그날 거래한 종목이 이보다 적으면 응답이 잘못된 것(코스피 + 코스닥 회사는 2,500곳 넘는다)
 DAY_KEYS = ("date", "open_pric", "high_pric", "low_pric", "close_pric", "flu_rt", "pred_rt", "amt_mn", "ind", "orgn", "frgn", "prm",
             "crd_remn_rt", "for_rt")
-LIMIT = 29.5                  # 상한 · 하한으로 셀 등락률(%) — 가격제한 ±30% 를 호가 단위로 내린 값은 늘 이보다 크다(업종 지수 칸 대신 훑은 종목으로 센다)
+LIMIT = 29.5                  # 기준가를 못 셀 때만 쓰는 상한 · 하한 등락률(%) — 200원 밑은 상한가가 이보다 작을 수 있어 limit_prices 를 먼저 쓴다
+TICKS = ((2000, 1), (5000, 5), (20000, 10), (50000, 50), (200000, 100), (500000, 500))   # 호가 단위(2023-01-25 뒤 코스피 · 코스닥 같음) — 그 위 1,000
 NEWS_BACK_PAGES = 40          # 지난날 뉴스 — 종목마다 쪽 수 한도(한 쪽 40행)
 RESTORE_SOFT = 90 * 60        # 복원을 시작하고 이만큼(초) 지나면 새 날 build 를 더 시작하지 않는다 — 남은 날은 raw 가 있어 다음 차례에
 #                               훑기 없이 build 만 한다(서버 실행 한도 3시간 안에 after · index 까지 끝내게)
+RESTORE_RULE = 2              # 복원 raw 규칙판(restored.rule) — 2 = 시총 · PER · PBR 을 오늘 기준 수정주가로, 상한 · 하한 = 종가가 가격제한 끝
+#                               (상장 첫날 · 정리매매 · 앞선 시세 없음 뺌). 없으면 1 = 360daf9(실제 종가로 · 등락률 ±29.5%) — 화면이 문구를 가른다
 CLOSE_HM = (16, 0)            # 오늘이 휴장인지는 이 시각 뒤에만 가른다(그 전엔 오늘 일별 행이 아직 없을 수 있다 — stage_raw 와 같게)
+
+
+def tick_of(p):
+    """그 가격의 호가 단위(TICKS)."""
+    return next((t for top, t in TICKS if p < top), 1000)
+
+
+def limit_prices(base):
+    """기준가 → (상한가, 하한가) | (None, None). 가격제한폭 = 기준가 × 30% 에서 기준가 호가 단위 미만을 버린 값 — 상한가가 윗 가격대로
+    넘어가면 그 가격대 호가 단위로 내린다(검토 2026-12-10: 등락률 ±29.5% 로 세면 200원 밑 상한가를 놓치고, +29.5% 와 상한가 사이
+    종가를 상한으로 셌다)."""
+    try:
+        b = int(round(float(base)))
+    except (TypeError, ValueError):
+        return None, None
+    if b <= 0:
+        return None, None
+    t = tick_of(b)
+    w = b * 3 // 10 // t * t
+    up, lo = b + w, b - w
+    return up - up % tick_of(up), -(-lo // tick_of(lo)) * tick_of(lo)     # 하한가가 호가 단위에 안 맞으면(기준가가 격자 밖) 올린다
+
+
+def at_limit(x):
+    """그날 종가가 가격제한 끝인가(day_row 한 줄) — 1 상한 · −1 하한 · 0 아님. 기준가를 못 세면 등락률 ±LIMIT 으로."""
+    up, lo = limit_prices(x.get("base"))
+    c, chg = x.get("close"), x.get("chg")
+    if up is None or not c:
+        return 0 if chg is None else 1 if chg >= LIMIT else -1 if chg <= -LIMIT else 0
+    return 1 if c >= up else -1 if c <= lo else 0
 
 
 def final_at(date, at):
@@ -1189,10 +1240,10 @@ def _restore_raw(kw, date, prev, master, codes, rows, fails, memo, at, out=OUT):
                                                                 "inds_dt_pole_qry", max_pages=1) if r.get("dt")}) or {}
         sel = [(c, x) for c, x in day.items() if G.market_of(master.get(c)) == nm and x.get("chg") is not None]
         v = [x["chg"] for _, x in sel]
-        lim = [x["chg"] for c, x in sel if not no_limit(c, x)]
+        lim = [at_limit(x) for c, x in sel if not no_limit(c, x)]
         market[nm] = {"cur_prc": ix.get(date), "flu_rt": round((ix[date] / ix[prev] - 1) * 100, 2) if ix.get(date) and ix.get(prev) else None,
                       "rising": sum(1 for x in v if x > 0), "fall": sum(1 for x in v if x < 0), "stdns": sum(1 for x in v if x == 0),
-                      "upl": sum(1 for x in lim if x >= LIMIT), "lst": sum(1 for x in lim if x <= -LIMIT)}
+                      "upl": sum(1 for x in lim if x > 0), "lst": sum(1 for x in lim if x < 0)}
     if fails:
         errs.insert(0, "복원 훑기 — 일별주가 %d종목 실패(%d곳 중): 그 종목은 빠졌을 수 있다(%s)" % (len(fails), len(codes), ", ".join(f.split()[0] for f in fails[:5])))
     stamp = at.isoformat(timespec="seconds")
@@ -1200,7 +1251,7 @@ def _restore_raw(kw, date, prev, master, codes, rows, fails, memo, at, out=OUT):
            "cands": cands, "daily": daily, "hits": hits, "excluded": excluded,
            "info": {c: info_of(c) for c in daily}, "names": memo["names"],
            "themes": themes, "members": members, "basic": basic, "market": market, "errors": errs,
-           "restored": {"at": stamp, "scanned": len(codes), "failed": len(fails), "traded": len(day)}}
+           "restored": {"at": stamp, "scanned": len(codes), "failed": len(fails), "traded": len(day), "rule": RESTORE_RULE}}
     write_json(raw_path(date, out), raw)
     log("restore raw %s — 거래대금 300억↑ %d곳 · 선정 %d · 부실 제외 %d · 훑은 %d종목(그날 거래 %d)" %
         (date, len(cands), len(hits), len(excluded), len(codes), len(day)))
@@ -1260,12 +1311,19 @@ def stage_restore(kw, out=OUT, dates=None, tech_py=None, no_news=False, no_dart=
         top, prevs = max(scan), {x: next((c for c in cal if c < x), None) for x in scan}
         low = prevs[min(scan)] or min(scan)
         npg = max(1, -(-sum(1 for c in cal if low <= c <= top) // 20))     # 한 쪽 20거래일 — 그날들과 맨 앞날의 전날까지
-        master, codes, rows, sfails = _scan(kw, top, low, npg)
+        # raw 의 '받은 때' = 훑기를 시작한 때(끝난 때가 아니다 — 23:50 에 시작해 자정을 넘긴 훑기는 그날 밤 값이다: night_at, 검토 2026-12-10)
+        scan_at, master = now(), None
+        try:
+            master, codes, rows, sfails = _scan(kw, top, low, npg)
+        except SystemExit as e:                              # 훑기가 실패해도 이미 raw 가 있는 날 · 뉴스 다시 받기는 만든다(그날들은 다음 차례)
+            fails.append("훑기(%s): %s" % (", ".join(scan), e))
+        except Exception as e:
+            fails.append("훑기(%s): %s" % (", ".join(scan), _clean("%s %s" % (type(e).__name__, e))))
         memo = {"themes": {}, "members": {}, "basic": {}, "index": {}, "adj": {}, "top": top, "today": today,
-                "names": sorted({str(v.get("name") or "") for v in master.values() if v.get("name")})}
-        for x in sorted(scan, reverse=True):
+                "names": sorted({str(v.get("name") or "") for v in (master or {}).values() if v.get("name")})}
+        for x in sorted(scan, reverse=True) if master is not None else []:
             try:
-                _restore_raw(kw, x, prevs[x] or x, master, codes, rows, sfails, memo, now(), out)
+                _restore_raw(kw, x, prevs[x] or x, master, codes, rows, sfails, memo, scan_at, out)
                 made.append(x)
             except SystemExit as e:
                 fails.append("%s: %s" % (x, e))

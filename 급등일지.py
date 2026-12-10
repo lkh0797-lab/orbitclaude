@@ -313,7 +313,7 @@ def why(item):
     news = [n for n in item.get("news") or [] if n.get("ok")]
     th = item.get("theme") or None
     fl = item.get("flows") or {}
-    tv = item.get("tv") or 0
+    tv = item.get("flow_tv") or item.get("tv") or 0                # flow_tv = 네이버 길 기록에 키움 통합 수급을 채웠을 때의 통합 거래대금
     sold = -fl["개인"] if fl.get("개인") is not None else None       # 개인이 판 몫 = 기관 · 외국인 · 기타법인이 산 몫
     if item.get("new_listing"):
         tags.append("상장")
@@ -355,8 +355,11 @@ def why(item):
         if dart:
             line = "올린 종류가 아닌 공시만 — " + dart[0].get("title", "")
         miss = [k for k, f in (("공시", "dart_got"), ("뉴스", "news_got")) if item.get(f) is False]
+        skip = [k for k, f in (("공시", "dart_got"), ("뉴스", "news_got")) if f in item and item[f] is None]   # --no-dart · --no-news 로 만든 기록
         if miss:                                   # 못 받은 자료가 있으면 '없다'고 쓰지 않는다
             line = "%s 를 받지 못했다 — 근거가 없었던 것이 아니라 다 보지 못한 것일 수 있다" % " · ".join(miss)
+        elif skip:
+            line = "%s 를 받지 않고 만든 기록 — 근거가 없었던 것이 아니라 보지 않은 것이다" % " · ".join(skip)
     return {"main": main, "tags": tags, "line": line.strip()}
 
 
