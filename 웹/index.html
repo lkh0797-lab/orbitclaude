@@ -8509,7 +8509,9 @@ function sgPoll(p, plate, pr, k, mode){
     let d=null;
     try{ d=await (await fetch('/api/surge?lite=1')).json(); }catch(e){}
     if(!plate.isConnected||S.tab!=='surge') return;
-    const r=(d&&d.run)||{}, bz=d&&d.busy;
+    if(!d||d.error){ const b=pr.querySelector('b'); if(b) b.textContent='뷰어와 연결이 끊겼다 — 다시 잇는 중';   // 뷰어 재시작 · 잠깐 끊김: 끝난 줄 알고 다시 그리면 '불러오지 못했다'로 멈췄다(검토 2026-12-10)
+      sgPoll(p, plate, pr, k+1, mode); return; }
+    const r=d.run||{}, bz=d.busy;
     if((mode==='busy'&&r.running)||(mode==='run'&&!r.running&&bz)){ viewSurge(p,false); return; }   // 다른 수집 ↔ 이 뷰어 실행이 바뀌면 띠 · 단추를 다시 그린다
     // 도는 동안은 끝없이 본다(복원은 훑기만 17~35분 — 20분 한도에서 화면을 다시 그려 고른 날 · 펼친 줄이 사라졌다, 검토 2026-12-10)
     if(r.running||bz){ const b=pr.querySelector('b'), t0=Date.parse(r.running?(r.started||''):(bz.at||'')), mn=isNaN(t0)?null:Math.max(0,Math.round((Date.now()-t0)/60000));
@@ -8521,6 +8523,10 @@ function sgPoll(p, plate, pr, k, mode){
 // 그날 시세를 다음 날 08:00 전에 받은 기록인가 — 외국계 창구 · 신용잔고율 · 외국인 보유가 아직 확정 전(수집기 night_at · 서버 _surge_night 와 같다)
 function sgNight(R){ const a=String((R&&R.raw_at)||''), d=String((R&&R.date)||''); if(!/^\d{8}$/.test(d)||!/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(a)) return false;
   const nd=new Date(Date.UTC(+d.slice(0,4), +d.slice(4,6)-1, +d.slice(6,8)+1)).toISOString().slice(0,10); return a.slice(0,16)<nd+'T08:00'; }
+
+// 복원 고리가 다음에 언제 보나 — 빠진 날 줄 · 오늘 기록 줄이 같은 때를 말하게(검토 2026-12-10: 실패 뒤 쉬는 중에 한쪽은 '한 시간 안'이라 했다)
+function sgRestWhen(d){ return d.rest_retry&&d.rest_next?'마지막 복원이 실패해 '+String(d.rest_retry).slice(5,16).replace('T',' ')+' 뒤 다시'
+  :d.rest_next?'다음에 볼 때 '+String(d.rest_next).slice(5,16).replace('T',' '):'뷰어가 켜져 있으면 '+(d.rest_every||60)+'분 안'; }
 
 function sgPlate(plate, d, p){
   const I=d.index||{}, D=d.day, run=d.run||{}, days=I.days||[];
@@ -8537,7 +8543,7 @@ function sgPlate(plate, d, p){
   const b2=el('button','spFull drkAll','그 뒤 수익률 채우기'); b2.title='지난 45일 기록의 그 뒤 1 · 5 · 20 거래일 수익률 · 시장 대비 · 그 뒤 공시(키움 일봉 · DART, 1~2분)'; b2.onclick=()=>viewSurge(p,'after');
   const miss=d.missing||[];
   const b3=miss.length?el('button','spFull drkAll','빠진 날 채우기 ('+miss.length+'일)'):null;
-  if(b3){ b3.title='빠진 날 '+miss.map(frDot).join(' · ')+' — 키움 일별 시세(통합 · 그날 확정값)로 회사 주식 전부를 한 번씩 훑어 같은 규칙으로 다시 만든다(훑기 ≈ 17분, 가장 이른 날이 20거래일 넘게 지났으면 ≈ 35분 · 날마다 1~5분 더 — 90분이 넘으면 남은 날은 다음 차례에). 두어도 뷰어가 켜져 있으면 저절로 한다.'; b3.onclick=()=>viewSurge(p,'restore'); }
+  if(b3){ b3.title='빠진 날 '+miss.map(frDot).join(' · ')+' — 키움 일별 시세(통합)로 회사 주식 전부를 한 번씩 훑어 같은 규칙으로 다시 만든다(훑기 ≈ 17분, 가장 이른 날이 20거래일 넘게 지났으면 ≈ 35분 · 날마다 1~5분 더 — 90분이 넘으면 남은 날은 다음 차례에). 그 다음 날 08:00 전에 훑은 날의 외국계 창구 · 신용잔고율 · 외국인 보유는 아직 확정 전이라, 뷰어가 아침(08:00 뒤)이나 20:20 에 그 뒤 수익률을 채울 때 확정값으로 바꾼다. 두어도 뷰어가 켜져 있으면 저절로 한다.'; b3.onclick=()=>viewSurge(p,'restore'); }
   if(d.readonly){ b1.disabled=b2.disabled=true; if(b3) b3.disabled=true; b1.title=b2.title='조회 전용 — 기록은 메인 PC 에서'; if(b3) b3.title=b1.title; }
   else if(d.busy&&!run.running){ b1.disabled=b2.disabled=true; if(b3) b3.disabled=true; b1.title=b2.title='다른 급등 일지 수집이 도는 중 — 끝나면 누를 수 있다'; if(b3) b3.title=b1.title; }
   const fs=el('button','spFull','⛶ 발표 모드'); fs.title='전시판만 전체 화면으로 (Esc 로 나가기)';
@@ -8564,12 +8570,12 @@ function sgPlate(plate, d, p){
   if(d.due&&!run.running&&!d.readonly){
     const what=d.today_rec?'확정 기록(20:10 뒤 시세)이 아직이다 — 지금 보이는 오늘 것은 임시':'기록이 아직 없다';
     plate.appendChild(el('div','frRun'+(d.auto_left?'':' bad'),'오늘('+frDot(d.today)+') '+what+' — '+(d.auto_left?'저절로 다시 해 본다('+(d.last||'23:30')+' 까지 15분마다). 바로 만들려면 "오늘 기록 만들기".'
-      :days.length?'오늘 자동 기록 시간이 지났다. 오늘 것은 일별 시세로 저절로 다시 만든다(복원 — 뷰어가 켜져 있으면 한 시간 안, 꺼져 있었으면 다음에 켜질 때). 바로 하려면 "오늘 기록 만들기".'
+      :days.length?'오늘 자동 기록 시간이 지났다. 오늘 것은 일별 시세로 저절로 다시 만든다(복원 — '+sgRestWhen(d)+' · 뷰어가 꺼지면 다음에 켜진 뒤). 바로 하려면 "오늘 기록 만들기".'
       :'오늘 자동 기록 시간이 지났다 — 첫 기록 전이라 복원할 기준도 없다. 바로 하려면 "오늘 기록 만들기".'))); }
   else if(d.closed&&!run.running) plate.appendChild(el('div','frRun','오늘('+frDot(d.today)+')은 장이 열리지 않았다(휴장) — 기록 없음.'));
   if(miss.length&&!run.running&&!d.busy&&!d.readonly)
     plate.appendChild(el('div','frRun','빠진 날 '+miss.length+'일('+miss.slice(0,6).map(frDot).join(' · ')+(miss.length>6?' …':'')+') — 그날 밤 기록을 못 한 날(PC 꺼짐 · 잠 · 실패)이다. 키움 일별 시세로 저절로 다시 만든다('+
-      (d.rest_retry&&d.rest_next?'마지막 복원이 실패해 '+String(d.rest_retry).slice(5,16).replace('T',' ')+' 뒤 다시':d.rest_next?'다음에 볼 때 '+String(d.rest_next).slice(5,16).replace('T',' '):'뷰어가 켜져 있으면 '+(d.rest_every||60)+'분 안')+' · 평일 19:00~'+(d.last||'23:30')+' 은 그날 기록이 먼저, 지난 '+(d.back||40)+'일 안만). 바로 하려면 "빠진 날 채우기".'));
+      sgRestWhen(d)+' · 평일 19:00~'+(d.last||'23:30')+' 은 그날 기록이 먼저, 지난 '+(d.back||40)+'일 안만). 바로 하려면 "빠진 날 채우기".'));
   if(!D){
     plate.appendChild(el('div','orbWait','아직 기록 전 — 평일 '+((d.at||[])[0]||'20:20')+' 에 그날 것을 저절로 남긴다. 첫 기록 뒤로 놓친 날은 일별 시세로 다시 만든다(첫 기록 전 날은 복원하지 않는다).'));
     plate.appendChild(sgSources()); return; }
@@ -8772,7 +8778,7 @@ function sgSources(){
    '키움 테마는 140여 개 · 테마마다 4~14종목이라 많은 회사가 테마 없음으로 나온다.',
    '공시는 그 회사 것만 — 같은 업종 소식 · 정책 발표 · 해외 뉴스는 뉴스 제목에 회사 이름이 있을 때만 잡힌다.',
    '표본이 쌓이기 전 ③ 의 숫자는 흔들린다 — 묶음 20건 아래는 흐리게만 보인다.',
-   '복원한 날의 부실 상태 · 테마 구성은 복원한 날 것이고(시장경보 꼬리표는 그날 것을 몰라 안 붙임), 시총 · PER · PBR 은 지금 값을 그날 종가로 고쳐 셌다. 그 뒤 상장폐지된 종목은 지금 목록에 없어 빠진다.',
+   '복원한 날의 부실 상태 · 테마 구성은 복원한 날 것이고(시장경보 꼬리표는 그날 것을 몰라 안 붙임), 시총 · PER · PBR 은 지금 값을 그날 가격으로 고쳐 셌다(오늘 기준 수정주가 — 첫 복원 방식으로 만든 날은 실제 종가라 그 사이 분할 · 무상증자 배수만큼 틀릴 수 있다, 어느 쪽인지 그날 머리에 적는다). 그 뒤 상장폐지된 종목은 지금 목록에 없어 빠진다.',
    '뉴스 제목은 언론사 저작물이라 이 PC 의 개인/ 폴더에만 두고 공개 저장소에 넣지 않는다.'
   ].forEach(x=>ul2.appendChild(el('li',null,x)));
   det.appendChild(el('div','frGh','한계')); det.appendChild(ul2);

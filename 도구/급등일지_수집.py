@@ -1010,11 +1010,13 @@ def stage_index(out=OUT, after_errs=None):
 # 사용자: "여기 급등일지는 내가 개입안하면 매번 업데이트가 안되는데 자동 업데이트가 되도록 도와줘봐" — PC 가 꺼져 있었거나(전원 끄기)
 # 자던 날은 20:20 기록이 빠졌다. 거래대금 순위(ka10032)는 오늘 단면만 주지만 일별주가(ka10086, 통합 _AL)는 지난날도 준다(한 번에
 # 20거래일). 전 종목(회사 주식 약 2,700)을 한 번씩 훑어 그날 장중 +20% · 거래대금 300억↑ 종목을 다시 고르고, 그날 밤 raw 와 같은 꼴로
-# 써서 build(공시 · 뉴스) · after · index 를 그대로 쓴다. 시세 · 거래대금 · 수급은 그날 확정값(20:10 뒤 값과 같다).
+# 써서 build(공시 · 뉴스) · after · index 를 그대로 쓴다. 시세 · 거래대금 · 개인 · 기관 · 프로그램 수급은 그날 확정값(20:10 뒤 값과 같다).
+# 외국계 창구 · 신용잔고율 · 외국인 보유는 다음 날 FIN_HM 뒤에 받아야 확정 — 훑기를 그 전에 시작했으면(자정 넘은 훑기 · 새벽에 켠 PC)
+# 그날 밤 기록처럼 비우고 그 뒤 after 가 채운다(night_at · raw 의 at = 훑기를 시작한 때).
 # 그날 값이 아닌 것(기록의 restored 칸과 화면에 적는다): 부실 상태(복원한 날 키움 목록 — G.restore_info) · 테마 구성(지금 구성, 등락률은
 # 그날 일별 시세로 다시 셈) · 시총 · PER · PBR(지금 값 × 그날 가격 ÷ 지금 가격, 그날 가격은 오늘 기준 수정주가) · 회사 이름 · 시장
 # 구분(지금 목록 — 뉴스는 그 시간 기사의 옛 이름도 본다) · 그 뒤 상장폐지된 종목(지금 목록에 없어 빠진다). 상한 · 하한 수는 거래소 칸 대신
-# 훑은 회사의 등락률 ±LIMIT 로 센다(상장 첫날 · 정리매매는 뺀다).
+# 훑은 회사 가운데 종가가 가격제한 끝에 닿은 곳(limit_prices — 기준가를 못 세면 등락률 ±LIMIT, 상장 첫날 · 정리매매 · 앞 시세 없음은 뺀다).
 # 그날 밤 확정 raw 가 남아 있으면(기록만 못 썼다 — 전원이 build 중에 꺼짐) 다시 훑지 않고 그 raw 로 build 만 한다(그날 단면은 다시 못 받는다).
 READY = (20, 10)              # 서버 SURGE_READY — 그날 이 시각 뒤 시세로 만든 기록이 확정
 RESTORE_BACK = 40             # 오늘에서 이만큼(달력 일) 안쪽만 복원 — 서버 SURGE_BACK 과 같게(그 뒤 수익률 AFTER_DAYS 안 · 상태 · 테마가 덜 바뀐 때)
@@ -1306,7 +1308,7 @@ def stage_restore(kw, out=OUT, dates=None, tech_py=None, no_news=False, no_dart=
     scan = [x for x in todo if x not in keep]
     log("restore — 빠진 날 %s%s%s" % (", ".join(todo) or "없음", (" (그날 확정 raw 로 build 만: " + ", ".join(keep) + ")") if keep else "",
                                     (" · 뉴스 다시 받을 날 " + ", ".join(retry)) if retry else ""))
-    fails, made = [], list(keep)
+    fails, made, bad = [], list(keep), set()                 # bad = 못 만든 날(실패 글 수가 아니다 — 훑기 하나가 여러 날을 막는다)
     if scan:
         top, prevs = max(scan), {x: next((c for c in cal if c < x), None) for x in scan}
         low = prevs[min(scan)] or min(scan)
@@ -1317,8 +1319,10 @@ def stage_restore(kw, out=OUT, dates=None, tech_py=None, no_news=False, no_dart=
             master, codes, rows, sfails = _scan(kw, top, low, npg)
         except SystemExit as e:                              # 훑기가 실패해도 이미 raw 가 있는 날 · 뉴스 다시 받기는 만든다(그날들은 다음 차례)
             fails.append("훑기(%s): %s" % (", ".join(scan), e))
+            bad.update(scan)
         except Exception as e:
             fails.append("훑기(%s): %s" % (", ".join(scan), _clean("%s %s" % (type(e).__name__, e))))
+            bad.update(scan)
         memo = {"themes": {}, "members": {}, "basic": {}, "index": {}, "adj": {}, "top": top, "today": today,
                 "names": sorted({str(v.get("name") or "") for v in (master or {}).values() if v.get("name")})}
         for x in sorted(scan, reverse=True) if master is not None else []:
@@ -1327,8 +1331,10 @@ def stage_restore(kw, out=OUT, dates=None, tech_py=None, no_news=False, no_dart=
                 made.append(x)
             except SystemExit as e:
                 fails.append("%s: %s" % (x, e))
+                bad.add(x)
             except Exception as e:
                 fails.append("%s: %s" % (x, _clean("%s %s" % (type(e).__name__, e))))
+                bad.add(x)
     built, left = [], []
     for x in sorted(made, reverse=True) + retry:
         if time.monotonic() - t0 > soft:                     # 남은 날은 raw 가 있어 다음 차례에 build 만(뉴스 다시 받기는 다음에 다시)
@@ -1344,13 +1350,15 @@ def stage_restore(kw, out=OUT, dates=None, tech_py=None, no_news=False, no_dart=
             built.append(x)
         except SystemExit as e:
             fails.append("%s build: %s" % (x, e))
+            bad.add(x)
         except Exception as e:
             fails.append("%s build: %s" % (x, _clean("%s %s" % (type(e).__name__, e))))
+            bad.add(x)
     if left:
         log("restore — %d분이 지나 다음 차례로 미룸: %s" % (soft // 60, ", ".join(left)))
     log("restore — 다시 만든 날 %s%s · 키움 %d번" % (", ".join(built) or "없음", (" · 실패 " + "; ".join(fails)[:300]) if fails else "", kw.calls))
     if fails:
-        raise SystemExit("복원 %d일 실패 — %s" % (len(fails), "; ".join(fails)[:300]))
+        raise SystemExit("복원 %d일 실패 — %s" % (len(bad), "; ".join(fails)[:300]))
     return built
 
 

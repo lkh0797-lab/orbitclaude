@@ -552,11 +552,14 @@ def test_restored_limit_counts_skip_ipo_and_no_limit_days(monkeypatch, tmp_path)
              "000090": ({"from": "20261209", "20261209": (1300, 1300, 100)}, {}),                       # 앞선 시세 없음(재상장 · 긴 정지 뒤)
              "000100": ({"20261209": (600, 1000, 100)}, {"state": "정리매매"}),                         # −40% 정리매매
              "000110": ({"20261209": (1296, 1296, 100)}, {}),                                           # +29.6% 지만 상한가(1,300) 아래
-             "000120": ({"20261208": (173, None, 100), "20261209": (224, 224, 100)}, {})}               # 173 → 224 = 상한가(+29.48%)
+             "000120": ({"20261208": (173, None, 100), "20261209": (224, 224, 100)}, {}),               # 173 → 224 = 상한가(+29.48%)
+             "000130": ({"20261208": (163, None, 100), "20261209": (211, 211, 100)}, {}),               # 163 → 211 = 상한가(+29.45%)
+             "000140": ({"20261208": (173, None, 100), "20261209": (122, None, 100)}, {})}              # 173 → 122 = 하한가(−29.48%)
     TOOL.stage_restore(_KW(extra=extra), out, no_news=True, no_dart=True, at=NOW)
     raw = TOOL.read_json(TOOL.raw_path("20261209", out))
     m = raw["market"]["코스닥"]
-    assert m["upl"] == 2 and m["lst"] == 0 and m["rising"] == 6 and raw["restored"]["rule"] == 2      # 오름(000060 · 70 · 80 · 90 · 110 · 120)은 그대로 센다
+    # 가격제한 끝 = 000070 · 120 · 130 상한, 000140 하한. 등락률 ±29.5% 로 세면 상한 2(70 · 110) · 하한 0 — 두 규칙이 갈리게 골랐다(검토 2026-12-10)
+    assert m["upl"] == 3 and m["lst"] == 1 and m["rising"] == 7 and raw["restored"]["rule"] == 2      # 오름(000060 · 70 · 80 · 90 · 110 · 120 · 130)은 그대로 센다
 
 
 def test_long_gap_reads_two_pages_and_crosses_the_year(monkeypatch, tmp_path):
@@ -680,6 +683,7 @@ def test_scan_failure_still_builds_kept_days(monkeypatch, tmp_path):
             TOOL.stage_restore(_KW(), out, no_news=True, no_dart=True, at=NOW)
         except SystemExit as e:
             assert "훑기(20261203, 20261207)" in str(e) and str(err) in str(e)
+            assert str(e).startswith("복원 2일 실패")                                       # 실패 글 수(1)가 아니라 못 만든 날 수
         else:
             raise AssertionError("훑기가 실패했는데 성공으로 끝났다")
         assert TOOL.rec_final("20261209", out) and not os.path.exists(TOOL.rec_path("20261207", out))   # 남은 raw 로 만든 날은 굳힌다
@@ -714,6 +718,141 @@ def test_naver_record_flows_measured_against_kiwoom_trading_value():
     assert TOOL.fin_fill(a, rows, "20261209", "20261210") and TOOL.fin_fill(b, rows, "20261209", "20261210", "naver")
     assert "flow_tv" not in a and b["flow_tv"] == 200e8 and b["flows"]["개인"] == -15e8 and b["tv"] == 100e8
     assert "수급" in a["why"]["tags"] and "수급" not in b["why"]["tags"]           # KRX 몫 100억에 통합 수급 15억을 대면 15% 로 부푼다(실제 7.5%)
+
+
+def test_after_fills_naver_record_against_kiwoom_trading_value(monkeypatch, tmp_path):
+    """네이버 길(그날 밤 키움 실패) 기록은 거래대금이 KRX 몫뿐이고 수급이 비었다 — 다음 날 after 가 키움 통합 수급과 그 밑(flow_tv)을 같이 채운다.
+    stage_after 가 기록의 source 를 fin_fill 에 넘기지 않으면 flow_tv 가 안 붙어 KRX 몫에 통합 수급을 대게 된다(검토 2026-12-10)."""
+    out = str(tmp_path)
+    monkeypatch.setattr(TOOL, "now", lambda: NOW)
+    raw = dict(_flow_raw(at="2026-12-09T21:38:00+09:00"), source="naver")
+    raw["daily"]["000010"][0].update(amt_mn="35000", ind=None, orgn=None, frgn=None, prm=None, crd_remn_rt=None, for_rt=None)   # KRX 몫 350억 · 수급 없음
+    TOOL.write_json(TOOL.raw_path("20261209", out), raw)
+    it = TOOL.stage_build("20261209", out, no_news=True, no_dart=True)["items"][0]
+    assert it["tv"] == 350e8 and it["flows"]["개인"] is None and "flow_tv" not in it
+
+    class _Fin(_KW):
+        def pages(self, api_id, path, body, key, max_pages=10, stop=None):
+            if api_id == "ka10086" and body["stk_cd"] == "000010_AL":
+                rows = _rows_for("000010", body["qry_dt"])
+                rows[0] = dict(rows[0], ind="-4000")                                         # 통합 거래대금 500억 · 개인 순매도 40억
+                return rows[:self.PAGE * max_pages]
+            return super().pages(api_id, path, body, key, max_pages, stop)
+    TOOL.stage_after(_Fin(), "20261210", out, no_dart=True, at=NOW.replace(hour=8, minute=5))
+    rec = TOOL.read_json(TOOL.rec_path("20261209", out))
+    it = rec["items"][0]
+    assert rec["source"] == "naver" and it["fin"] == "20261210" and it["flows"]["개인"] == -40e8
+    assert it["flow_tv"] == 500e8 and it["tv"] == 350e8                                     # 기록의 거래대금(KRX 몫)은 그대로
+    assert "수급" not in it["why"]["tags"]                         # 40억 ÷ 500억 = 8% — KRX 몫 350억에 대면 11% 로 부풀어 '수급'이 붙는다
+
+
+# ---------------------------------------------------------------- 화면(node) — 띠 문구 · 상태 보기
+_SG_JS = r"""
+const fs = require('fs');
+const [, , htmlPath, mode, viewPath] = process.argv;
+const src = fs.readFileSync(htmlPath, 'utf8');
+function grab(name, kw) {
+  const i = src.indexOf((kw || 'function ') + name + '(');
+  if (i < 0) throw new Error('no ' + name);
+  let depth = 0;
+  for (let k = src.indexOf('{', i); k < src.length; k++) {
+    if (src[k] === '{') depth++;
+    else if (src[k] === '}' && --depth === 0) return src.slice(i, k + 1);
+  }
+  throw new Error('unbalanced ' + name);
+}
+class N {
+  constructor(tag) { this.tag = tag; this.children = []; this.className = ''; this._t = ''; this.title = ''; this.parent = null; this.root = false; this.classList = { toggle() {}, add() {} }; }
+  get isConnected() { let n = this; while (n) { if (n.root) return true; n = n.parent; } return false; }
+  set textContent(v) { this._t = String(v); this.children.forEach(c => c.parent = null); this.children = []; }
+  get textContent() { return this._t + this.children.map(c => c.textContent).join(''); }
+  appendChild(c) { c.parent = this; this.children.push(c); return c; }
+  append(...cs) { cs.forEach(c => this.appendChild(c)); }
+  set innerHTML(v) { this._t = ''; this.children.forEach(c => c.parent = null); this.children = []; }
+  querySelector(s) { const f = n => { for (const c of n.children) { if (c.tag === s) return c; const r = f(c); if (r) return r; } return null; }; return f(this) || this.appendChild(new N(s)); }
+}
+global.document = { createElement: t => new N(t), fullscreenElement: null };
+const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x !== undefined) n.textContent = x; return n; };
+const dDate = s => s ? String(s).slice(0, 4) + '-' + String(s).slice(4, 6) + '-' + String(s).slice(6, 8) : '';
+function frDot(t) { return t ? dDate(t).slice(2).replace(/-/g, '.') : '—'; }
+const S = { tab: 'surge', sgDate: '' };
+const stub = () => el('div', 'stub');
+const sgSub = () => '', sgDays = stub, sgErrors = stub, sgDay = stub, sgSources = stub;
+const walk = (n, f) => { f(n); n.children.forEach(c => walk(c, f)); };
+const flush = async k => { for (let i = 0; i < k; i++) await new Promise(r => setImmediate(r)); };
+if (mode === 'plate') {
+  const sgPoll = () => {};
+  eval(['sgRunName', 'sgNight', 'sgRestWhen', 'sgPlate'].map(n => grab(n)).join('\n') + '\nglobal.__sgPlate=sgPlate;');
+  const plate = el('section', 'plate'); plate.root = true;
+  __sgPlate(plate, JSON.parse(fs.readFileSync(viewPath, 'utf8')), el('div'));
+  const banners = [], b3 = [];
+  walk(plate, n => { if (/\bfrRun\b/.test(n.className)) banners.push(n.textContent); if (n.tag === 'button' && n._t.startsWith('빠진 날 채우기')) b3.push(n.title); });
+  console.log(JSON.stringify({ banners, b3: b3[0] || null }));
+} else {
+  const timers = []; global.setTimeout = fn => { timers.push(fn); return timers.length; };
+  let server = 'up-running';
+  const started = new Date(Date.now() - 12 * 60000).toISOString();
+  const full = () => ({ index: { days: [{ date: '20261208' }] }, day: null, run: { running: server === 'up-running' ? 'restore' : null, started, mode: 'restore' },
+    missing: ['20261209'], due: false, readonly: false, busy: server === 'up-busy' ? { stage: 'restore', at: started } : null,
+    at: ['20:20', '21:40'], ready: '20:10', last: '23:30', today: '20261210', py_ok: true, rest_next: '2026-12-10T12:00' });
+  global.fetch = async url => {
+    if (server === 'down') throw new TypeError('Failed to fetch');
+    const body = /lite=1/.test(url) ? { lite: true, run: full().run, busy: full().busy } : full();
+    return { ok: true, status: 200, json: async () => body };
+  };
+  eval(['sgRunName', 'sgNight', 'sgRestWhen', 'sgPlate', 'sgPoll'].map(n => grab(n)).join('\n') + '\n' + grab('viewSurge', 'async function ') + '\nglobal.__viewSurge=viewSurge;');
+  const root = new N('panes'); root.root = true;
+  const steps = [], snap = () => steps.push({ text: root.textContent.replace(/\s+/g, ' '), timers: timers.length });
+  (async () => {
+    await __viewSurge(root, false); await flush(10); snap();                     // 복원 도는 중
+    for (const st of ['up-running', 'down', 'up-busy', 'up-idle']) {           // 한 번 더 봄 → 뷰어 재시작(끊김) → 손으로 띄운 수집이 잠금을 쥠 → 끝
+      server = st; const t = timers.shift(); if (t) t(); await flush(12); snap();
+    }
+    console.log(JSON.stringify(steps));
+  })();
+}
+"""
+
+
+def _sg_node(tmp_path, mode, view=None):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node 없음 — 화면 시험은 건너뜀")
+    js = tmp_path / "sg_screen.js"
+    js.write_text(_SG_JS, encoding="utf-8")
+    args = [node, str(js), os.path.join(BASE, "웹", "index.html"), mode]
+    if view is not None:
+        vp = tmp_path / "sg_view.json"
+        vp.write_text(json.dumps(view, ensure_ascii=False), encoding="utf-8")
+        args.append(str(vp))
+    r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def test_screen_banners_tell_one_restore_time(tmp_path):
+    """23:30 뒤 오늘 기록이 없고 마지막 복원이 실패해 쉬는 중 — 실패 띠 · 오늘 줄 · 빠진 날 줄이 같은 때를 말한다(오늘 줄만 '한 시간 안'이라 했다)."""
+    base = {"index": {"days": [{"date": "20261208"}]}, "day": None, "missing": ["20261209", "20261210"], "due": True, "today_rec": False,
+            "auto_left": False, "readonly": False, "busy": None, "at": ["20:20", "21:40"], "ready": "20:10", "last": "23:30", "today": "20261210",
+            "py_ok": True, "rest_next": "2026-12-11T00:35", "rest_wait": 3, "back": 40, "rest_every": 60, "log": [],
+            "run": {"mode": "restore", "at": "2026-12-10T22:40:00", "rc": 1, "failed": True}}
+    r = _sg_node(tmp_path, "plate", dict(base, rest_retry="2026-12-11T01:40"))
+    due = [b for b in r["banners"] if "자동 기록 시간이 지났다" in b]
+    assert due and "12-11 01:40 뒤 다시" in due[0] and not any("한 시간 안" in b for b in r["banners"])
+    assert sum("01:40" in b for b in r["banners"]) == 3
+    assert "그날 확정값" not in r["b3"] and "08:00 전" in r["b3"]                       # 08:00 전 훑기는 외국계 · 신용 · 외인비가 아직 임시
+    r = _sg_node(tmp_path, "plate", dict(base, rest_retry=None, run={}))
+    assert sum("다음에 볼 때 12-11 00:35" in b for b in r["banners"]) == 2 and not any("복원이 실패" in b or "실행이 실패" in b for b in r["banners"])
+
+
+def test_screen_keeps_watching_through_a_viewer_restart(tmp_path):
+    """복원(17~35분)이 도는 사이 뷰어를 다시 켜면 상태 보기 한 번이 실패한다 — 끝난 줄 알고 다시 그리면 '불러오지 못했다'로 멈췄다(검토 2026-12-10)."""
+    steps = _sg_node(tmp_path, "poll")
+    assert [s["timers"] for s in steps] == [1, 1, 1, 1, 0]
+    assert "빠진 날 채우는 중" in steps[0]["text"] and "12분째" in steps[1]["text"]
+    assert "연결이 끊겼다" in steps[2]["text"] and "불러오지 못했다" not in steps[2]["text"]
+    assert "다른 수집(빠진 날 채우는) 중" in steps[3]["text"]
+    assert "채우는 중" not in steps[4]["text"] and "다른 수집" not in steps[4]["text"] and "빠진 날 1일" in steps[4]["text"]
 
 
 def test_one_collector_at_a_time(monkeypatch, tmp_path):
