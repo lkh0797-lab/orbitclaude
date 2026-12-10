@@ -14688,9 +14688,9 @@ def _qualdip_path(name):
     return os.path.join(QUALDIP_DIR, name)
 
 
-def _tool_run(state, lock, script, log, args, pys=None):
+def _tool_run(state, lock, script, log, args, pys=None, timeout=2 * 3600):
     """도구를 자식 프로세스로(BT_PY, 곧바로 실패하면 서버 파이썬 — pys 를 주면 그 실행기들을 차례로). state 에 running · rc · py · secs · error.
-    이미 돌면 False."""
+    timeout = 자식을 끊는 초(급등 일지 복원은 더 길게). 이미 돌면 False."""
     with lock:
         if state["running"]:
             return False
@@ -14709,7 +14709,7 @@ def _tool_run(state, lock, script, log, args, pys=None):
                     fh.flush()
                     t1 = time.time()
                     pr = subprocess.run(cmd + ["-X", "utf8", script] + list(args[2:]), cwd=BASE, stdout=fh, stderr=subprocess.STDOUT, env=env,
-                                        timeout=2 * 3600, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                                        timeout=timeout, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                     res = {"py": " ".join(cmd), "rc": pr.returncode}
                     if pr.returncode != 0 and time.time() - t1 < BT_QUICK_FAIL and i + 1 < len(cmds):
                         fh.write("%s 가 곧바로 코드 %s 로 끝남 — 서버 파이썬으로 다시\n" % (" ".join(cmd), pr.returncode))
@@ -14937,13 +14937,60 @@ SURGE_READY = (20, 10)         # 이 시각 전 기록은 '임시'(통합 고가
 SURGE_RETRY = 15 * 60          # 오늘 기록이 아직이면 이만큼 뒤 다시(실행기가 바빴거나 실패했을 때 — 빠진 날은 다시 못 만든다)
 SURGE_LAST = (23, 30)          # 오늘 자동 기록을 그만 두는 때
 SURGE_BACK = 40                # 빠진 날 복원은 오늘에서 이만큼(달력 일) 안쪽만 — 수집기 RESTORE_BACK 과 같게
-SURGE_HOLD = (19, 0)           # 평일 이 시각부터 SURGE_LAST 까지(오늘 기록이 아직이면) 복원을 미룬다 — 훑기가 15~25분 실행기를 잡는다
+SURGE_HOLD = (19, 0)           # 평일 이 시각부터 SURGE_LAST 까지(오늘 기록이 아직이면) 복원을 미룬다 — 훑기만 한 쪽 ≈ 17분 · 두 쪽 ≈ 35분 실행기를 잡는다
 SURGE_REST_EVERY = 3600        # 복원 거리를 다시 보는 간격(초)
 SURGE_REST_WAIT = 3 * 3600     # 복원이 실패하면 이만큼 뒤 다시
+SURGE_REST_TIMEOUT = 3 * 3600  # 복원 실행 한도(초) — 수집기는 90분 뒤 새 build 를 그만두고 after · index 로 간다(남은 날은 다음 차례)
+SURGE_REST = {"next": None}    # 복원 고리가 다음에 볼 때(ISO) — 고리가 안 도는 뷰어(조회 전용 · --no-auto)는 None
 
 
 def _surge_py():
     return os.environ.get("KIWOOM_PY") or os.path.join(os.environ.get("APPDATA") or "", "uv", "tools", "kwcli", "Scripts", "python.exe")
+
+
+SURGE_LOCKED = 3               # 수집기 LOCKED — 다른 수집기가 이 일지 폴더 잠금을 쥐어 아무것도 안 하고 끝남(실패로 치지 않는다)
+
+
+def _surge_lock_paths():
+    """수집기 lock_paths 와 같은 규칙 — 이 PC 의 일지 폴더 잠금 (파일, 누가 쥐었나 JSON)."""
+    import tempfile
+    key = hashlib.sha1(os.path.normcase(os.path.abspath(SURGE_DIR)).encode("utf-8")).hexdigest()[:12]
+    p = os.path.join(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir(), "기업추적", "surge_" + key)
+    return p + ".lock", p + ".json"
+
+
+def _surge_busy():
+    """다른 수집기(손으로 띄운 복원 · 다른 뷰어)가 이 일지 폴더 잠금을 쥐었나 — 쥐었으면 누가 · 언제(dict, 모르면 {}), 아니면 None.
+    잠깐 잠가 보고 곧 푼다(수집기는 잠금을 10초까지 기다린다). 검토 2026-12-10: 손 복원이 도는 중에 뷰어 복원이 겹쳐 떴다."""
+    lp, ip = _surge_lock_paths()
+    if not os.path.exists(lp):
+        return None
+    try:
+        fh = open(lp, "a+b")
+    except OSError:
+        return None
+    try:
+        if os.name == "nt":
+            import msvcrt
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        return None
+    except OSError:
+        pass
+    finally:
+        fh.close()
+    try:
+        with open(ip, "r", encoding="utf-8") as f2:
+            h = json.load(f2)
+        return h if isinstance(h, dict) else {}
+    except (OSError, ValueError):
+        return {}
 
 
 def _surge_rec(date):
@@ -15066,17 +15113,18 @@ def _surge_auto_left(n=None):
 
 def _surge_run(mode="all"):
     """mode 'all' = 오늘 raw(키움) → build(공시 · 뉴스) → after(그 뒤 수익률) → index(1~6분) · 'after' = 그 뒤만 · 'index' = 요약만 ·
-    'restore' = 빠진 날을 일별 시세로 다시 만들고 뉴스 못 받은 날은 뉴스만 다시 → after → index(빠진 날 있으면 15~25분 + 날마다 1~5분).
-    실행기가 이미 돌면 False."""
+    'restore' = 빠진 날을 일별 시세로 다시 만들고 뉴스 못 받은 날은 뉴스만 다시 → after → index(훑기 한 쪽 ≈ 17분 · 두 쪽 ≈ 35분 + 날마다
+    1~5분, 90분 뒤엔 새 날을 미룬다). 실행기가 이미 돌거나 다른 수집기가 일지 잠금을 쥐었으면 False(자동 고리가 다음에 다시 본다)."""
     py = _surge_py()
     if not os.path.exists(py):
         SURGE.update(error="키움 파이썬 없음 — %s (kwcli 설치 · 환경변수 KIWOOM_PY)" % py, at=dt.datetime.now().isoformat(timespec="seconds"), rc=None)
         return False
-    if SURGE["running"]:
+    if SURGE["running"] or _surge_busy() is not None:
         return False
     SURGE["mode"] = mode
     return _tool_run(SURGE, SURGE_LOCK, os.path.join(BASE, "도구", "급등일지_수집.py"), os.path.join(SURGE_DIR, "run.log"),
-                     ["surge", mode, "--stage", mode, "--source", "auto", "--out", SURGE_DIR, "--tech-py", TECH_PY], pys=[[py]])     # 키움이 실패하면 네이버로
+                     ["surge", mode, "--stage", mode, "--source", "auto", "--out", SURGE_DIR, "--tech-py", TECH_PY], pys=[[py]],   # 키움이 실패하면 네이버로
+                     timeout=SURGE_REST_TIMEOUT if mode == "restore" else 2 * 3600)
 
 
 def _surge_kicked(mode):
@@ -15088,7 +15136,7 @@ def _surge_kicked(mode):
 
 def surge_kick(mode="all"):
     """화면 단추 — 실행기를 띄우고 곧바로 '도는 중'으로 보이게 pending 을 단다(스레드가 running 을 달기 전에 화면이 읽어도)."""
-    if READONLY:
+    if READONLY or _surge_busy() is not None:                # 다른 수집기가 쓰는 중 — 화면은 view 의 busy 로 알린다
         return False
     with SURGE_LOCK:
         if SURGE["running"] or SURGE.get("pending"):
@@ -15118,6 +15166,7 @@ def _surge_restore_loop():
     """빠진 날 복원(2026-12-10 사용자: "여기 급등일지는 내가 개입안하면 매번 업데이트가 안되는데 자동 업데이트가 되도록") — 뷰어를 켜고
     5분 뒤, 그 뒤 SURGE_REST_EVERY 마다: 빠진 날이나 뉴스를 못 받은 날이 있으면 수집기 restore. 실패하면 SURGE_REST_WAIT 뒤 다시.
     깨우기 작업(GiupChujeok_SurgeWake 20:15)은 자는 PC 만 깨운다 — 전원 끄기로 꺼져 있던 날(12-03 · 12-07 · 12-09)은 다음에 켜졌을 때 여기서 채운다."""
+    SURGE_REST["next"] = (dt.datetime.now() + dt.timedelta(seconds=300)).isoformat(timespec="minutes")
     time.sleep(300)
     while True:
         wait = SURGE_REST_EVERY
@@ -15125,14 +15174,18 @@ def _surge_restore_loop():
             wait = _surge_restore_tick()
         except Exception as e:
             print("급등 일지 복원: %s" % e, flush=True)
-        _sleep_until(dt.datetime.now() + dt.timedelta(seconds=wait))
+        nxt = dt.datetime.now() + dt.timedelta(seconds=wait)
+        SURGE_REST["next"] = nxt.isoformat(timespec="minutes")
+        _sleep_until(nxt)
 
 
 def _surge_restore_tick(n=None):
-    """복원 한 번 — 실행기가 비었고 · 그날 기록 때가 아니고 · 빠진 날이나 뉴스 못 받은 날이 있으면 수집기 restore. 다음까지 기다릴 초."""
-    if SURGE["running"] or SURGE.get("pending") or _surge_restore_hold(n) or not (_surge_missing(n) or _surge_news_retry(n)):
+    """복원 한 번 — 실행기가 비었고 · 다른 수집기도 안 돌고 · 그날 기록 때가 아니고 · 빠진 날이나 뉴스 못 받은 날이 있으면 수집기 restore.
+    다음까지 기다릴 초 — 실패면 SURGE_REST_WAIT(잠금에 막힌 것은 실패가 아니다)."""
+    if (SURGE["running"] or SURGE.get("pending") or _surge_restore_hold(n) or not (_surge_missing(n) or _surge_news_retry(n))
+            or _surge_busy() is not None):
         return SURGE_REST_EVERY
-    if _surge_run("restore") and (SURGE.get("rc") != 0 or SURGE.get("error")):
+    if _surge_run("restore") and SURGE.get("rc") != SURGE_LOCKED and (SURGE.get("rc") != 0 or SURGE.get("error")):
         return SURGE_REST_WAIT
     return SURGE_REST_EVERY
 
@@ -15154,9 +15207,11 @@ def surge_view(date="", lite=False):
     run = dict(SURGE)
     if run.get("pending") and not run.get("running"):
         run["running"] = run["pending"]                      # 단추를 누른 직후 — 스레드가 running 을 달기 전
-    failed = bool(run.get("at")) and ((run.get("rc") not in (None, 0)) or bool(run.get("error")))
+    failed = bool(run.get("at")) and ((run.get("rc") not in (None, 0, SURGE_LOCKED)) or bool(run.get("error")))
+    run["failed"] = failed
+    busy = None if run.get("running") else _surge_busy()     # 이 뷰어 말고 다른 수집기(손 복원 · 다른 뷰어)가 쓰는 중
     if lite:
-        return {"lite": True, "run": run}
+        return {"lite": True, "run": run, "busy": busy}
     idx = _ind_file("surge_index", os.path.join(SURGE_DIR, "index.json"))
     days = [d.get("date") for d in (idx or {}).get("days") or []]
     if not (isinstance(date, str) and re.fullmatch(r"\d{8}", date) and date in days):
@@ -15174,7 +15229,8 @@ def surge_view(date="", lite=False):
             "due": _surge_due(now_), "today_rec": os.path.exists(_surge_rec(today)), "auto_left": _surge_auto_left(now_),
             "closed": _surge_closed(today), "ready": "%02d:%02d" % SURGE_READY, "at": ["%02d:%02d" % x for x in SURGE_AT],
             "last": "%02d:%02d" % SURGE_LAST, "today": today, "log": _surge_log_tail() if failed else [],
-            "missing": _surge_missing(now_), "back": SURGE_BACK, "rest_every": SURGE_REST_EVERY // 60}
+            "missing": _surge_missing(now_), "back": SURGE_BACK, "rest_every": SURGE_REST_EVERY // 60,
+            "rest_wait": SURGE_REST_WAIT // 3600, "rest_next": SURGE_REST.get("next"), "busy": busy}
 
 
 # ---------------------------------------------------------------- 실적발표추적 — 잠정실적 × 발표 전 컨센서스 판정 · 다음 거래일 주가 반응 · 발표 예정 · 관심종목 전날 알림 (2026-11-04, EXHIBIT 13)

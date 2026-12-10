@@ -238,9 +238,9 @@ def test_run_uses_kiwoom_python(monkeypatch, tmp_path):
     py.write_text("", encoding="utf-8")
     monkeypatch.setenv("KIWOOM_PY", str(py))
     got = {}
-    monkeypatch.setattr(SRV, "_tool_run", lambda state, lock, script, log, args, pys=None: got.update(script=script, args=args, pys=pys) or True)
+    monkeypatch.setattr(SRV, "_tool_run", lambda state, lock, script, log, args, pys=None, timeout=None: got.update(script=script, args=args, pys=pys, timeout=timeout) or True)
     assert SRV._surge_run("all")
-    assert got["script"].endswith(os.path.join("도구", "급등일지_수집.py")) and got["pys"] == [[str(py)]]
+    assert got["script"].endswith(os.path.join("도구", "급등일지_수집.py")) and got["pys"] == [[str(py)]] and got["timeout"] == 2 * 3600
     assert got["args"][:8] == ["surge", "all", "--stage", "all", "--source", "auto", "--out", str(tmp_path)] and got["args"][8] == "--tech-py"
     monkeypatch.setenv("KIWOOM_PY", str(tmp_path / "없음.exe"))
     assert SRV._surge_run("all") is False and "키움 파이썬 없음" in SRV.SURGE["error"]
@@ -408,7 +408,7 @@ def test_closed_day_is_not_due_and_view_is_trimmed(monkeypatch, tmp_path):
     p.write_text(json.dumps({"date": "20261104", "items": [{"code": "A"}]}), encoding="utf-8")
     v = SRV.surge_view()
     assert "items" not in v["index"] and v["past"] == {"A": [{"code": "A", "date": "20261030"}]}
-    assert set(SRV.surge_view(lite=True)) == {"lite", "run"}
+    assert set(SRV.surge_view(lite=True)) == {"lite", "run", "busy"}                       # busy = 다른 수집기가 일지 잠금을 쥐었나(2026-12-10)
 
 
 # ---------------------------------------------------------------- 검증 워크플로 뒤 고친 것(2026-11-04 저녁)

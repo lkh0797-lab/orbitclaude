@@ -1,6 +1,6 @@
 """급등 일지 수집 — 키움 REST(통합 시세) · DART 공시 · 한투 뉴스 제목 → 개인/급등일지/YYYY/YYYYMMDD.json (조회 전용, EXHIBIT 12).
 
-    <kwcli 파이썬> 도구/급등일지_수집.py [--date YYYYMMDD] [--stage all|raw|build|after|index] [--tech-py PATH] [--no-news] [--no-dart]
+    <kwcli 파이썬> 도구/급등일지_수집.py [--date YYYYMMDD] [--stage all|raw|build|after|index|restore] [--tech-py PATH] [--no-news] [--no-dart]
 
 - raw   : 키움 종목 목록(상태) · 거래대금 순위(300억 원까지) · 그 종목들의 일별주가(고가 · 수급) · 선정 종목의 테마 · 기본정보 · 지수
           → raw/YYYYMMDD.json. 순위 API 는 '오늘' 단면만 준다 — 오늘(KST) 날짜만 된다. NXT 애프터마켓(20:00)이 끝나야 통합 고가 ·
@@ -10,6 +10,8 @@
 - after : 최근 기록(45일)의 그 뒤 1 · 5 · 20 거래일 수익률(키움 일봉 수정주가)과 시장 대비(업종 일봉 001 · 101 — 15:45 전엔 오늘 봉 뺌),
           그 뒤 닷새 공시(닷새가 다 지난 뒤 한 번).
 - index : 모든 날 요약 + 쌓인 통계 → index.json.
+- restore : 놓친 날(확정 기록 없는 거래일)을 키움 일별주가 전 종목 훑기로 다시 만들고 뉴스 못 받은 날은 뉴스만 다시 → after → index.
+한 PC 에서 같은 일지 폴더에 쓰는 수집기는 한 번에 하나(RunLock — 쥐었으면 코드 LOCKED 로 곧 끝난다).
 규칙 · 문턱 · 분류는 급등일지.py(순수). 실행 파이썬은 kwcli 도구 venv(키움 라이브러리 kiwoom — 서버가 고른다).
 키움 키 · 토큰은 kiwoom 라이브러리(kiwoomcli setup 계좌), DART 키는 설정.py(.env) — 출력 · 로그 · 파일에 남기지 않는다.
 뉴스 제목은 언론사 저작물이라 개인/ 아래(깃 제외)에만 둔다.
@@ -19,6 +21,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import glob
+import hashlib
 import importlib.util
 import json
 import os
@@ -88,6 +91,81 @@ def raw_path(date, out=OUT):
 def closed_path(date, out=OUT):
     """거래일이 아닌 평일(휴장) 표시 — 서버가 그날 저녁 다시 띄우지 않게."""
     return os.path.join(out, "closed", date + ".json")
+
+
+LOCK_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir(), "기업추적")
+
+
+def lock_paths(out=OUT):
+    """이 PC 의 수집기 잠금(일지 폴더마다 하나) — (잠금 파일, 누가 쥐었나 JSON). 서버 _surge_busy 가 같은 길을 본다."""
+    key = hashlib.sha1(os.path.normcase(os.path.abspath(out)).encode("utf-8")).hexdigest()[:12]
+    p = os.path.join(LOCK_DIR, "surge_" + key)
+    return p + ".lock", p + ".json"
+
+
+class RunLock:
+    """같은 일지 폴더에 쓰는 수집기는 이 PC 에서 한 번에 하나 — 서버(뷰어가 여럿이어도) · 손으로 띄운 수집기가 겹쳐 같은 raw · 기록 ·
+    index 를 덮고 키움 호출을 두 배로 쓰지 않게(검토 2026-12-10: 07:16 손 복원이 도는 중에 뷰어를 다시 켜면 5분 뒤 두 번째 복원이
+    떴다). OS 파일 잠금이라 프로세스가 죽으면 저절로 풀린다(남은 잠금 파일은 해가 없다)."""
+
+    def __init__(self, out=OUT):
+        self.path, self.info = lock_paths(out)
+        self.fh = None
+
+    def _try(self):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        fh = open(self.path, "a+b")
+        try:
+            if os.name == "nt":
+                import msvcrt
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            fh.close()
+            return False
+        self.fh = fh
+        return True
+
+    def acquire(self, wait=10.0, **info):
+        """쥐면 True(누가 · 언제를 JSON 에) — 남이 쥐었으면 wait 초까지 다시 보고 False(서버가 잠깐 들여다보는 동안이면 곧 풀린다)."""
+        end = time.monotonic() + wait
+        while not self._try():
+            if time.monotonic() >= end:
+                return False
+            time.sleep(0.5)
+        try:
+            with open(self.info, "w", encoding="utf-8") as fh:
+                json.dump(dict(info, pid=os.getpid(), at=now().isoformat(timespec="seconds")), fh, ensure_ascii=False)
+        except OSError:
+            pass
+        return True
+
+    def holder(self):
+        return read_json(self.info) or {}
+
+    def release(self):
+        if self.fh is None:
+            return
+        try:
+            if os.name == "nt":
+                import msvcrt
+                self.fh.seek(0)
+                msvcrt.locking(self.fh.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self.fh.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+        self.fh.close()
+        self.fh = None
+
+
+def rec_files(out=OUT):
+    """기록 파일(YYYY/YYYYMMDD.json)만, 날짜 순 — 드라이브 충돌 사본('20261208 (1).json') 같은 것은 뺀다(같은 날이 두 번 세지 않게)."""
+    return sorted(f for f in glob.glob(os.path.join(out, "2*", "*.json")) if re.fullmatch(r"\d{8}\.json", os.path.basename(f)))
 
 
 class KW:
@@ -286,13 +364,14 @@ def _nv_num(x):
 
 
 def last_kiwoom_info(out=OUT, upto=None):
-    """가장 최근 키움 단면(raw, source 가 naver 가 아닌 것)의 종목 상태 — 네이버에 없는 관리 · 환기 · 경고 칸을 빌린다. (날짜, {code: info})."""
+    """가장 최근 키움 단면(raw, source 가 naver 가 아닌 것)의 종목 상태 — 네이버에 없는 관리 · 환기 · 경고 칸을 빌린다. (날짜, {code: info}).
+    복원 raw(restored)는 건너뛴다 — 상태를 G.restore_info 로 줄여(시장경보 지움) 그날 밤 키움 단면이 아니다."""
     for f in sorted(glob.glob(os.path.join(out, "raw", "2*.json")), reverse=True):
         d = os.path.basename(f)[:8]
-        if upto and d > upto:
+        if not re.fullmatch(r"\d{8}\.json", os.path.basename(f)) or (upto and d > upto):
             continue
         r = read_json(f) or {}
-        if r.get("source", "kiwoom") != "naver" and r.get("info"):
+        if r.get("source", "kiwoom") != "naver" and not r.get("restored") and r.get("info"):
             return d, r["info"]
     return None, {}
 
@@ -428,14 +507,20 @@ def _norm_title(t):
     return re.sub(r"[\W_]+", "", t)
 
 
+NV_NEWS_PAGE = 20             # 네이버 뉴스 한 쪽 기사 수(pageSize) — 이보다 적게 오면 목록 끝
+NV_BACK_PAGES = 20            # 지난날 기록(복원 · 다시 받기)은 그날 앞까지 닿게 더 깊이(오래된 기사가 나오면 곧 멈춘다)
+
+
 def naver_news(codes, prev, errs, nv=None, pages=3):
-    """네이버 종목 뉴스(m.stock.naver.com/api/news/stock) — ({code: [{d, t, src, title, url, pc:'NV'}]}, {code: 받았나}).
-    전날(직전 거래일)보다 오래된 기사가 나오면 그만 받는다. 원문 주소(mobileNewsUrl)를 준다 — 화면의 기사 링크."""
+    """네이버 종목 뉴스(m.stock.naver.com/api/news/stock) — ({code: [{d, t, src, title, url, pc:'NV'}]}, {code: 그 시간을 다 덮었나}).
+    전날(직전 거래일)보다 오래된 기사가 나오면 그만 받는다. 원문 주소(mobileNewsUrl)를 준다 — 화면의 기사 링크.
+    '덮었나'는 전날보다 오래된 기사까지 닿았거나 목록이 끝났을 때만 참 — 쪽 한도에 걸려 그 앞을 못 봤으면 거짓(받기는 됐어도
+    그 시간 기사가 없었다고 말할 수 없다. 검토 2026-12-10: 몇 주 전 날을 복원하면 최근 3쪽이 그날에 닿지 않는다)."""
     import html
     nv = nv or NV()
     out, got = {}, {}
     for c in codes:
-        rows, ok = [], True
+        rows, ok, reach = [], True, False
         for pg in range(1, pages + 1):
             try:
                 js = nv.json(NV_NEWS % (c, pg))
@@ -443,9 +528,14 @@ def naver_news(codes, prev, errs, nv=None, pages=3):
                 errs.append("네이버 뉴스 %s: %s" % (c, type(e).__name__))
                 ok = False
                 break
-            old = False
-            for grp in js if isinstance(js, list) else []:
+            if not isinstance(js, list):                     # 목록이 아닌 응답(오류 꼴) — 받지 못한 것으로
+                errs.append("네이버 뉴스 %s: 응답 꼴 %s" % (c, type(js).__name__))
+                ok = False
+                break
+            old, n_it = False, 0
+            for grp in js:
                 for it in (grp or {}).get("items") or []:
+                    n_it += 1
                     dtm = str(it.get("datetime") or "")
                     if len(dtm) < 12:
                         continue
@@ -456,9 +546,10 @@ def naver_news(codes, prev, errs, nv=None, pages=3):
                     rows.append({"d": dtm[:8], "t": dtm[8:12] + "00", "src": it.get("officeName"), "pc": "NV",
                                  "title": html.unescape(str(it.get("title") or "")).strip(),
                                  "url": url if url.startswith("https://n.news.naver.com/") else None})
-            if old or not js:
+            if old or n_it < NV_NEWS_PAGE:                   # 전날 앞까지 닿았거나 목록 끝
+                reach = True
                 break
-        out[c], got[c] = rows, ok
+        out[c], got[c] = rows, ok and reach
     return out, got
 
 
@@ -537,10 +628,32 @@ def _clean(s):
     return re.sub(r"[A-Za-z0-9+/=_\-]{24,}", "…", str(s or "")).strip()[:160]
 
 
-def tech_news(codes, tech_py, errs, days=5, pages=3, budget=240):
+def _kis_reach(d, lo14, hi14):
+    """한투 뉴스 캐시(Tech kis_news)가 [lo14, hi14](YYYYMMDDHHMMSS) 를 빈틈없이 덮나 — 마지막 받기(at)가 hi14 뒤이고, 꼬리가
+    lo14 앞까지 닿았거나(oldest) 끝까지 받았고(complete · 하한이 그 앞), 머리가 끊겨 남은 빈 구간(gaps)이 그 사이에 없을 때.
+    Tech 는 쪽 · 시간 한도로 꼬리가 끊겨도 at 을 새로 적는다(capped) — 'at 이 새것'만으로는 그날까지 받았는지 모른다."""
+    if not isinstance(d, dict):
+        return False
+    at = re.sub(r"\D", "", str(d.get("at") or ""))[:14]
+    if len(at) < 14 or at < hi14:
+        return False
+    ids = [str(r.get("id") or "") for r in d.get("rows") or [] if isinstance(r, dict) and r.get("id")]
+    oldest = str(d.get("oldest") or (min(ids) if ids else ""))
+    floor = str(d.get("floor") or "")
+    if not ((len(oldest) >= 14 and oldest[:14] <= lo14) or (d.get("complete") is True and (not floor or floor <= lo14[:8]))):
+        return False
+    for g in d.get("gaps") or []:
+        if isinstance(g, (list, tuple)) and len(g) == 2 and str(g[1])[:14] < hi14 and str(g[0])[:14] > lo14:
+            return False
+    return True
+
+
+def tech_news(codes, tech_py, errs, days=5, pages=3, budget=240, win=None):
     """한투 뉴스 제목 — Tech `news` 를 하위 프로세스로(조회 전용) → Tech/cache/kis/news/<code>.json 을 읽는다.
-    ({code: rows | None}, {code: 이번에 새로 받았나}). Tech 는 일부 종목만 실패해도 코드 0 으로 끝나서, 종목마다 캐시의 at 이
-    이번 실행 뒤인지로 가른다. 캐시가 없으면 None(받지 못함), 이번에 못 받았어도 받아 둔 캐시는 쓴다.
+    ({code: rows | None}, {code: 받았나}). 캐시가 없으면 None(받지 못함), 이번에 못 받았어도 받아 둔 캐시는 쓴다.
+    win = (전날, 그날) 이면 '받았나' = 캐시가 그 시간(전날 15:30 ~ 그날 끝 · 오늘이면 지금까지)을 빈틈없이 덮었나(_kis_reach) —
+    쪽 · 시간 한도로 그날 앞까지 못 닿은 종목은 '뉴스:' 오류로 남겨 다음에 다시 받게 한다. win 이 없으면 예전처럼 이번 실행 뒤에
+    받았나(at)로만 가른다(Tech 는 일부 종목만 실패해도 코드 0 으로 끝난다).
     pages = 종목마다 쪽 수 한도, budget = 전체 초 한도(하위 프로세스는 그 + 90초에 끊는다) — 지난날 복원은 더 앞까지 받아야 해서 늘린다."""
     if not codes or not tech_py or not os.path.exists(tech_py):
         if codes:
@@ -559,13 +672,19 @@ def tech_news(codes, tech_py, errs, days=5, pages=3, budget=240):
         errs.append("뉴스: Tech news 시간 초과(%d초)" % (int(budget) + 90))
     except Exception as e:
         errs.append("뉴스: %s" % type(e).__name__)
+    lo14 = hi14 = None
+    if win:
+        lo14 = "%s153000" % win[0]
+        hi14 = min("%s235959" % win[1], re.sub(r"\D", "", start)[:14])
     out, got = {}, {}
     for c in codes:
         d = read_json(os.path.join(TECH_DIR, "cache", "kis", "news", c + ".json"))
         out[c] = (d.get("rows") or []) if isinstance(d, dict) else None
-        got[c] = isinstance(d, dict) and str(d.get("at") or "") >= start
+        fresh = isinstance(d, dict) and str(d.get("at") or "") >= start
+        got[c] = _kis_reach(d, lo14, hi14) if win else fresh
         if not got[c]:
-            errs.append("뉴스: %s 이번에 못 받음%s" % (c, "(받아 둔 제목만)" if out[c] else ""))
+            errs.append("뉴스: %s %s" % (c, "그날까지 못 닿음(쪽 · 시간 한도 — 다음에 이어 받는다)" if fresh else
+                                          "이번에 못 받음" + ("(받아 둔 제목만)" if out[c] else "")))
     return out, got
 
 
@@ -580,16 +699,25 @@ def theme_rows(raw, code):
     return sorted(out, key=lambda t: -(t["flu_rt"] if t["flu_rt"] is not None else -999))
 
 
+def in_window(n, date, prev):
+    """그 시간 뉴스인가 — 그날 · 전날(직전 거래일) 15:30 뒤 · 그 사이 주말 · 휴일."""
+    dd, tt = str(n.get("d") or ""), str(n.get("t") or "")
+    return dd == date or prev < dd < date or (dd == prev and tt >= "153000")
+
+
 def news_rows(rows, date, prev, name, longer=(), pref=False):
     """그 시간 뉴스 — 그날 · 전날(직전 거래일) 15:30 뒤 · 그 사이 주말 · 휴일(월요일 기록이면 토 · 일 기사도). 최신 먼저.
-    거래소 · 코스닥 공시 · 파생 시장조치(제공사 F · G · I)는 근거로 안 센다(disc — 급등 뒤 알림)."""
+    거래소 · 코스닥 공시 · 파생 시장조치(제공사 F · G · I)는 근거로 안 센다(disc — 급등 뒤 알림).
+    name = 이름 하나 또는 [(이름, longer), ...] — 그 뒤 이름을 바꾼 회사는 그 시간 기사의 옛 이름도 본다(복원 — 이름은 지금 목록)."""
+    names = [(name, longer)] if isinstance(name, str) or name is None else list(name)
     out = []
     for n in rows or []:
-        dd, tt = str(n.get("d") or ""), str(n.get("t") or "")
-        if dd == date or prev < dd < date or (dd == prev and tt >= "153000"):
+        if in_window(n, date, prev):
+            dd, tt = str(n.get("d") or ""), str(n.get("t") or "")
             disc = G.is_disc(n)
             out.append({"d": dd, "t": tt, "src": n.get("src"), "pc": n.get("pc"), "title": n.get("title"), "disc": disc, "url": n.get("url"),
-                        "ok": (not disc) and G.news_ok(n.get("title"), name, longer, pref), "tags": [] if disc else G.news_tags(n.get("title"))})
+                        "ok": (not disc) and any(G.news_ok(n.get("title"), nm, lg, pref) for nm, lg in names),
+                        "tags": [] if disc else G.news_tags(n.get("title"))})
     out.sort(key=lambda r: (r["d"], r["t"]), reverse=True)
     return out
 
@@ -633,22 +761,38 @@ def stage_build(date, out=OUT, tech_py=None, no_news=False, no_dart=False, news_
             time.sleep(0.15)
     back = (now().date() - dt.datetime.strptime(min(prev, date), "%Y%m%d").date()).days       # Tech --days 는 오늘부터 센다 — 지난날 기록이면 그만큼 더
     news, news_got = ({}, {}) if no_news else tech_news(hits, tech_py, errs, days=max(1, back) + 3,      # 긴 연휴 뒤에도 전날 15:30 까지 닿게
-                                                        pages=news_pages, budget=news_budget)
-    nvn, nv_got = ({}, {}) if no_news else naver_news(hits, prev, errs)                       # 원문 주소 · 한투에 없는 기사
+                                                        pages=news_pages, budget=news_budget, win=(prev, date))
+    nv_pages = 3 if date >= now().strftime("%Y%m%d") else NV_BACK_PAGES                       # 지난날이면 그날 앞까지 닿게 더 깊이
+    nvn, nv_got = ({}, {}) if no_news else naver_news(hits, prev, errs, pages=nv_pages)       # 원문 주소 · 한투에 없는 기사
     names = raw.get("names") or [str(v.get("name") or "") for v in (raw.get("info") or {}).values()]
     old = read_json(rec_path(date, out)) or {}
     old_after = {it.get("code"): (it.get("after"), it.get("dart_after")) for it in old.get("items") or []}
+    old_fin = {it.get("code"): it for it in old.get("items") or [] if it.get("fin")}       # after 가 채운 확정 수급(다시 build 해도 지킨다)
+    # 그날 밤 단면의 아직 확정 전 칸(FIN_HM 위 설명) — 신용잔고율(0.00 자리값) · 외국계 순매수는 비우고, 외인비는 전날과 같으면 비운다
+    # (바뀌었으면 그날 것). 다음 날 after 가 확정값으로 채운다(검토 2026-12-10)
+    same_night = str(raw.get("at") or "")[:10].replace("-", "") == date
     items = []
     for c in hits:
         info = info_of(c)
         d = G.day_row((raw.get("daily") or {}).get(c), date)
+        if d and same_night:
+            d["credit"] = None
+            d["flows"]["외국계"] = None
+            p = next((G.num(r.get("for_rt")) for r in (raw.get("daily") or {}).get(c) or [] if str(r.get("date")) < date), None)
+            if p is not None and d.get("for_hold") == p:
+                d["for_hold"] = None
         b = (raw.get("basic") or {}).get(c) or {}
         th = theme_rows(raw, c)
         pref = c[-1:] != "0"
         nm = G.base_name(info.get("name"), pref)
         longer = [n for n in names if nm and nm in n and n != nm and n != info.get("name")]      # SK ⊂ SK하이닉스
+        # 그 시간 한투 기사의 대표 종목 이름(c1 = 이 종목) — 그 뒤 이름을 바꾼 회사면 옛 이름도 본다(복원은 이름이 지금 목록 것)
+        alias = sorted({str(r.get("n1") or "").strip() for r in news.get(c) or []
+                        if str(r.get("c1") or "") == c and in_window(r, date, prev)} - {"", str(info.get("name") or "")})
+        nms = [(info.get("name"), longer)] + [(a, [n for n in names if G.base_name(a, pref) and G.base_name(a, pref) in n and n != G.base_name(a, pref)
+                                                   and n != a]) for a in alias]
         rows = news_rows(merge_news(news.get(c), nvn.get(c)) if (news.get(c) is not None or nvn.get(c)) else None, date, prev,
-                         info.get("name"), longer, pref)
+                         nms, pref=pref)
         listed = str(info.get("regDay") or "") == date
         fresh = listed and (d or {}).get("prev") is None          # 앞선 시세가 있으면 이전 · 재상장(기준가가 공모가가 아니다)
         item = {"code": c, "name": info.get("name"), "market": G.market_of(info), "sector": info.get("upName"), "size": info.get("upSizeName"),
@@ -663,6 +807,11 @@ def stage_build(date, out=OUT, tech_py=None, no_news=False, no_dart=False, news_
                 "theme": G.theme_strength(th, c), "dart": dart.get(c) or [],
                 "dart_got": None if no_dart else dart_got.get(c, False),
                 "news": rows, "news_got": None if no_news else bool(news_got.get(c) or nv_got.get(c))}
+        if alias:
+            item["alias"] = alias                                            # 그 시간 기사의 다른(옛) 이름
+        f0 = old_fin.get(c)
+        if f0 and same_night:
+            item.update(credit=f0.get("credit"), for_hold=f0.get("for_hold"), flows=f0.get("flows") or item.get("flows"), fin=f0["fin"])
         item["why"], item["group"] = G.why(item), G.group_of(item)            # 근거는 그 시간 제목 전부로 고른다
         keep = rows[:NEWS_KEEP]
         pick = next((r for r in rows[NEWS_KEEP:] if str(r.get("title") or "").strip() == item["why"]["line"]), None)
@@ -707,12 +856,42 @@ def _shift(date, days):
     return (dt.datetime.strptime(date, "%Y%m%d") + dt.timedelta(days=days)).strftime("%Y%m%d")
 
 
+# 그날 밤(20:20~21:30) 키움 일별주가의 아직 확정 전 칸 — 2026-12-10 대조(12-08 20:20 · 12-04 21:16 기록 8종목씩, 지금 다시 받은 같은 날 값과):
+# 외국계 순매수 16/16 다름(부호도 뒤집힘) · 신용잔고율 0.00 자리값 · 외인비 20:20 엔 전날 값(21:16 엔 맞음). 종가 · 거래대금 · 개인 · 기관 ·
+# 프로그램은 16/16 같다. 그날 밤 build 는 셋을 비우고(외인비는 전날과 같을 때만), 다음 날 08:00 뒤 after 가 확정값으로 한 번 채운다(fin).
+FIN_HM = (8, 0)
+
+
+def night_raw(rec):
+    """그날 밤(그날 날짜)에 받은 시세로 만든 기록인가 — 복원이라도 그날 밤에 돌았으면 같다."""
+    return str(rec.get("raw_at") or "")[:10].replace("-", "") == rec.get("date")
+
+
+def fin_ready(date, today, at):
+    """그날 확정 수급을 받을 때인가 — 다음 날 08:00 뒤(신용잔고율은 다음 날 채워진다)."""
+    return date < today and (_shift(date, 1) < today or (at.hour, at.minute) >= FIN_HM)
+
+
+def fin_fill(it, rows, date, stamp):
+    """다시 받은 그날 일별 행으로 그날 밤 칸을 채운다 — 신용 · 외인비 · 외국계는 덮고, 빈 수급(네이버 길)은 채운다. 근거 · 갈래도 다시."""
+    d = G.day_row(rows, date)
+    if not d:
+        return False
+    fl = dict(it.get("flows") or {})
+    for k, v in d["flows"].items():
+        if k == "외국계" or fl.get(k) is None:
+            fl[k] = v
+    it.update(credit=d["credit"], for_hold=d["for_hold"], flows=fl, fin=stamp)
+    it["why"], it["group"] = G.why(it), G.group_of(it)
+    return True
+
+
 def stage_after(kw, today, out=OUT, no_dart=False, at=None):
-    """최근 기록(AFTER_DAYS)의 그 뒤 수익률 · 시장 대비 · 그 뒤 닷새 공시를 채운다(끝난 것은 건너뜀).
-    종목 하나 · 지수 하나가 실패해도 나머지는 채운다 — (갱신 건수, 오류 목록). at = 지금(KST, 시험용)."""
+    """최근 기록(AFTER_DAYS)의 그 뒤 수익률 · 시장 대비 · 그 뒤 닷새 공시를 채운다(끝난 것은 건너뜀). 그날 밤 기록의 확정 전 수급 칸도
+    다음 날 한 번 채운다(fin_fill). 종목 하나 · 지수 하나가 실패해도 나머지는 채운다 — (갱신 건수, 오류 목록). at = 지금(KST, 시험용)."""
     at = at or now()
     lim = _shift(today, -AFTER_DAYS)
-    files = sorted(f for f in glob.glob(os.path.join(out, "2*", "*.json")) if lim <= os.path.basename(f)[:8] < today)
+    files = sorted(f for f in rec_files(out) if lim <= os.path.basename(f)[:8] < today)
     recs = [(f, read_json(f)) for f in files]
     errs, n = [], 0
     live = at.strftime("%Y%m%d") == today and (at.hour, at.minute) < AFTER_CUTOFF
@@ -736,10 +915,24 @@ def stage_after(kw, today, out=OUT, no_dart=False, at=None):
     if not no_dart:
         import 설정
         key, cm = 설정.dart_api_key(), corp_map()
+    dirty, n_fin = set(), 0
+    fill = [(f, r, it) for f, r in recs if r and night_raw(r) and fin_ready(r["date"], today, at) for it in r.get("items") or [] if not it.get("fin")]
+    if fill and kw is None:
+        errs.append("키움 연결 실패 — 그날 밤 수급 칸을 확정값으로 채우지 못했다")
+    for f, r, it in fill if kw is not None else []:
+        try:
+            rows = kw.pages("ka10086", "/api/dostk/mrkcond", {"stk_cd": it["code"] + "_AL", "qry_dt": r["date"], "indc_tp": "1"}, "daly_stkpc", max_pages=1)
+        except Exception as e:
+            errs.append("확정 수급 %s %s: %s" % (r["date"], it.get("code"), _clean("%s %s" % (type(e).__name__, e))))
+            continue
+        if fin_fill(it, rows, r["date"], today):
+            r["headline"] = G.headline(r["date"], r.get("items") or [], r.get("excluded") or [])
+            dirty.add(f)
+            n_fin += 1
     for f, r in recs:
         if not r:
             continue
-        ch = False
+        ch = f in dirty
         for it in r.get("items") or []:
             c = it.get("code")
             if not G.done(it) and c in bars and it.get("market") in idx:     # 지수를 못 받은 날은 건너뛴다(시장 대비 칸을 잃지 않게)
@@ -756,11 +949,12 @@ def stage_after(kw, today, out=OUT, no_dart=False, at=None):
                     ch = True
         if ch:
             write_json(f, r)
+    fin_note = (" · 그날 밤 수급 칸 확정 %d/%d종목" % (n_fin, len(fill))) if fill else ""
     if not need:
-        log("after — 채울 그 뒤 수익률 없음%s" % (" · 오류 %d" % len(errs) if errs else ""))
+        log("after — 채울 그 뒤 수익률 없음%s%s" % (fin_note, " · 오류 %d" % len(errs) if errs else ""))
     else:
-        log("after — %d종목 · %d건 갱신%s · 키움 %d번%s" % (len(bars), n, " · 오늘 봉 뺌(장중)" if live else "", kw.calls if kw else 0,
-                                                    (" · 오류 %d" % len(errs)) if errs else ""))
+        log("after — %d종목 · %d건 갱신%s%s · 키움 %d번%s" % (len(bars), n, fin_note, " · 오늘 봉 뺌(장중)" if live else "", kw.calls if kw else 0,
+                                                      (" · 오류 %d" % len(errs)) if errs else ""))
     for e in errs[:8]:
         log("  오류: " + e)
     return n, errs
@@ -772,7 +966,7 @@ ITEM_KEYS = ("code", "name", "market", "sector", "group", "chg", "hi_chg", "fade
 def stage_index(out=OUT, after_errs=None):
     """모든 날 요약 + 쌓인 통계 → index.json. after_errs 가 None 이면(이번에 그 뒤를 안 셌으면) 지난 오류를 그대로 둔다."""
     days, items = [], []
-    for f in sorted(glob.glob(os.path.join(out, "2*", "*.json"))):
+    for f in rec_files(out):
         r = read_json(f)
         if not r or not r.get("date"):
             continue
@@ -800,7 +994,10 @@ def stage_index(out=OUT, after_errs=None):
 # 20거래일). 전 종목(회사 주식 약 2,700)을 한 번씩 훑어 그날 장중 +20% · 거래대금 300억↑ 종목을 다시 고르고, 그날 밤 raw 와 같은 꼴로
 # 써서 build(공시 · 뉴스) · after · index 를 그대로 쓴다. 시세 · 거래대금 · 수급은 그날 확정값(20:10 뒤 값과 같다).
 # 그날 값이 아닌 것(기록의 restored 칸과 화면에 적는다): 부실 상태(복원한 날 키움 목록 — G.restore_info) · 테마 구성(지금 구성, 등락률은
-# 그날 일별 시세로 다시 셈) · 시총 · PER · PBR(지금 값 × 그날 종가 ÷ 지금 가격) · 그 뒤 상장폐지된 종목(지금 목록에 없어 빠진다).
+# 그날 일별 시세로 다시 셈) · 시총 · PER · PBR(지금 값 × 그날 가격 ÷ 지금 가격, 그날 가격은 오늘 기준 수정주가) · 회사 이름 · 시장
+# 구분(지금 목록 — 뉴스는 그 시간 기사의 옛 이름도 본다) · 그 뒤 상장폐지된 종목(지금 목록에 없어 빠진다). 상한 · 하한 수는 거래소 칸 대신
+# 훑은 회사의 등락률 ±LIMIT 로 센다(상장 첫날 · 정리매매는 뺀다).
+# 그날 밤 확정 raw 가 남아 있으면(기록만 못 썼다 — 전원이 build 중에 꺼짐) 다시 훑지 않고 그 raw 로 build 만 한다(그날 단면은 다시 못 받는다).
 READY = (20, 10)              # 서버 SURGE_READY — 그날 이 시각 뒤 시세로 만든 기록이 확정
 RESTORE_BACK = 40             # 오늘에서 이만큼(달력 일) 안쪽만 복원 — 서버 SURGE_BACK 과 같게(그 뒤 수익률 AFTER_DAYS 안 · 상태 · 테마가 덜 바뀐 때)
 RESTORE_TODAY = (23, 30)      # 이 시각 뒤면 오늘도 복원(서버 SURGE_LAST — 그 전까지는 그날 자동 기록이 맡는다)
@@ -811,17 +1008,25 @@ DAY_KEYS = ("date", "open_pric", "high_pric", "low_pric", "close_pric", "flu_rt"
             "crd_remn_rt", "for_rt")
 LIMIT = 29.5                  # 상한 · 하한으로 셀 등락률(%) — 가격제한 ±30% 를 호가 단위로 내린 값은 늘 이보다 크다(업종 지수 칸 대신 훑은 종목으로 센다)
 NEWS_BACK_PAGES = 40          # 지난날 뉴스 — 종목마다 쪽 수 한도(한 쪽 40행)
+RESTORE_SOFT = 90 * 60        # 복원을 시작하고 이만큼(초) 지나면 새 날 build 를 더 시작하지 않는다 — 남은 날은 raw 가 있어 다음 차례에
+#                               훑기 없이 build 만 한다(서버 실행 한도 3시간 안에 after · index 까지 끝내게)
+CLOSE_HM = (16, 0)            # 오늘이 휴장인지는 이 시각 뒤에만 가른다(그 전엔 오늘 일별 행이 아직 없을 수 있다 — stage_raw 와 같게)
+
+
+def final_at(date, at):
+    """그 시각(ISO)이 그날 READY 뒤인가 — 그날 밤이든 그 뒤 날짜든(복원). 서버 _surge_final 과 같은 규칙."""
+    at = str(at or "")
+    return bool(re.match(r"\d{4}-\d\d-\d\dT\d\d:\d\d", at)) and at[:16] >= "%s-%s-%sT%02d:%02d" % (date[:4], date[4:6], date[6:8], *READY)
 
 
 def rec_final(date, out=OUT):
     """그날 확정 기록이 있나 — 그날 READY 뒤 시세(raw_at)로 만든 것(그날 밤 자동 기록이든 나중 복원이든). 서버 _surge_final 과 같은 규칙."""
-    at = str((read_json(rec_path(date, out)) or {}).get("raw_at") or "")
-    return bool(re.match(r"\d{4}-\d\d-\d\dT\d\d:\d\d", at)) and at[:16] >= "%s-%s-%sT%02d:%02d" % (date[:4], date[4:6], date[6:8], *READY)
+    return final_at(date, (read_json(rec_path(date, out)) or {}).get("raw_at"))
 
 
 def first_day(out=OUT):
     """일지 첫날(가장 이른 기록) — 없으면 None(아직 시작 전 — 복원할 것 없음)."""
-    fs = sorted(f for f in glob.glob(os.path.join(out, "2*", "*.json")) if re.fullmatch(r"\d{8}\.json", os.path.basename(f)))
+    fs = rec_files(out)
     return os.path.basename(fs[0])[:8] if fs else None
 
 
@@ -840,9 +1045,9 @@ def restore_span(at=None, out=OUT):
 def news_retry_days(lo, hi, out=OUT):
     """뉴스를 못 받은 기록(오류 칸 '뉴스:' — Tech 시간 초과 · 일부 종목 못 받음) 가운데 아직 다시 받지 않은 날(news_retry 없음)."""
     days = []
-    for f in sorted(glob.glob(os.path.join(out, "2*", "*.json"))):
+    for f in rec_files(out):                                 # 충돌 사본은 빼고 본다(서버 _surge_days_in 과 같게)
         d = os.path.basename(f)[:8]
-        if re.fullmatch(r"\d{8}", d) and lo <= d <= hi:
+        if lo <= d <= hi and d not in days:
             r = read_json(f) or {}
             if not r.get("news_retry") and any(str(e).startswith("뉴스:") for e in r.get("errors") or []):
                 days.append(d)
@@ -888,7 +1093,10 @@ def _scan(kw, top, low, npg):
 
 
 def _restore_raw(kw, date, prev, master, codes, rows, fails, memo, at, out=OUT):
-    """훑은 일별주가로 그날 raw 를 만든다(stage_raw 와 같은 꼴 + restored)."""
+    """훑은 일별주가로 그날 raw 를 만든다(stage_raw 와 같은 꼴 + restored). 그날 밤 키움 확정 단면은 덮지 않는다(raw_keep 이 먼저 거른다)."""
+    old = read_json(raw_path(date, out)) or {}
+    if final_at(date, old.get("at")) and old.get("source", "kiwoom") != "naver" and not old.get("restored"):
+        raise SystemExit("그날 밤 키움 확정 단면이 있다(%s) — 복원으로 덮지 않는다" % old.get("at"))
     errs, run = [], [0]
 
     def safe(what, fn):
@@ -923,21 +1131,29 @@ def _restore_raw(kw, date, prev, master, codes, rows, fails, memo, at, out=OUT):
         elif bad:
             excluded.append({"code": c, "name": x["name"], "why": bad, "hi_chg": d["hi_chg"], "chg": d["chg"], "tv": d["tv"]})
     chg = lambda c: (day.get(c) or {}).get("chg")                                              # noqa: E731
+
+    def once(box, key, what, fn):
+        """조회를 여러 날이 나눠 쓴다 — 받은 것만 기억한다(실패는 그날 오류 칸에 남기고 다음 날 다시 묻는다. 검토 2026-12-10:
+        실패를 빈 값으로 기억하면 뒤 날들이 오류 줄 없이 테마 · 시총 · 지수를 잃고 확정이 됐다)."""
+        if key not in memo[box]:
+            v = safe(what, fn)
+            if v is None:
+                return None
+            memo[box][key] = v
+        return memo[box][key]
+
     themes, members, basic = {}, {}, {}
     for c in hits:
-        if c not in memo["themes"]:
-            memo["themes"][c] = safe("테마 " + c, lambda: kw.pages("ka90001", "/api/dostk/thme", {"qry_tp": "2", "stk_cd": c, "date_tp": "1",
-                                                                                              "flu_pl_amt_tp": "3", "stex_tp": "3"}, "thema_grp", max_pages=2)) or []
         th, mem_of = [], {}
-        for t in memo["themes"][c]:
+        for t in once("themes", c, "테마 " + c, lambda: kw.pages("ka90001", "/api/dostk/thme", {"qry_tp": "2", "stk_cd": c, "date_tp": "1",
+                                                                                           "flu_pl_amt_tp": "3", "stex_tp": "3"}, "thema_grp", max_pages=2)) or []:
             cd = t.get("thema_grp_cd")
             if not cd:
                 continue
-            if cd not in memo["members"]:
-                memo["members"][cd] = safe("테마 종목 " + cd, lambda: kw.pages("ka90002", "/api/dostk/thme", {"date_tp": "1", "thema_grp_cd": cd,
-                                                                                                         "stex_tp": "3"}, "thema_comp_stk", max_pages=3)) or []
+            got = once("members", cd, "테마 종목 " + cd, lambda: kw.pages("ka90002", "/api/dostk/thme", {"date_tp": "1", "thema_grp_cd": cd,
+                                                                                                    "stex_tp": "3"}, "thema_comp_stk", max_pages=3))
             ms = [{"stk_cd": m.get("stk_cd"), "stk_nm": m.get("stk_nm"), "flu_rt": chg(str(m.get("stk_cd") or "").split("_")[0])}
-                  for m in memo["members"][cd]]
+                  for m in got or []]                        # 구성을 못 받은 테마는 동반으로 셀 수 없다(오류 칸에 — 그날 밤 길과 같게)
             v = [m["flu_rt"] for m in ms if m["flu_rt"] is not None]
             mem_of[cd] = ms
             th.append({"thema_grp_cd": cd, "thema_nm": t.get("thema_nm"), "stk_num": len(ms), "flu_rt": round(sum(v) / len(v), 2) if v else None,
@@ -945,28 +1161,38 @@ def _restore_raw(kw, date, prev, master, codes, rows, fails, memo, at, out=OUT):
         themes[c] = th
         for t in top_themes(th):
             members[t["thema_grp_cd"]] = mem_of[t["thema_grp_cd"]]
-        if c not in memo["basic"]:
-            memo["basic"][c] = safe("기본정보 " + c, lambda: kw.page("ka10001", "/api/dostk/stkinfo", {"stk_cd": c}).body) or {}
-        b, close = memo["basic"][c], day[c].get("close")
-        cur = G.price(b.get("cur_prc"))
-        k = close / cur if cur and close else None
+        b = once("basic", c, "기본정보 " + c, lambda: kw.page("ka10001", "/api/dostk/stkinfo", {"stk_cd": c}).body) or {}
+        close, cur = day[c].get("close"), G.price(b.get("cur_prc"))
+        # 시총 · PER · PBR = 지금 값 × (그날 가격 ÷ 지금 가격) — 두 가격이 같은 주식 수 기준이어야 해서 그날 가격은 오늘 기준 수정주가
+        # (ka10081 base_dt = 오늘 — 키움: 권리발생일 뒤 날짜로 물어야 수정된다). 그날 뒤 무상증자 · 분할 권리락이 있으면 실제 종가로
+        # 나눈 값은 그 배수만큼 틀린다(검토 2026-12-10). 못 받으면 실제 종가(그 사이 권리락이 없으면 같다 — 오류 칸에 남는다)
+        adj = once("adj", c, "일봉(오늘 기준) " + c, lambda: _bars(kw, c, memo["today"]))
+        px = next((x[1] for x in adj or [] if x[0] == date and x[1]), None) or close
+        k = px / cur if cur and px else None
         sc = lambda key: (round(G.num(b.get(key)) * k, 2) if k is not None and G.num(b.get(key)) is not None else None)   # noqa: E731
-        bars = safe("일봉 " + c, lambda: _bars(kw, c, date)) or []
+        bars = safe("일봉 " + c, lambda: _bars(kw, c, date)) or []       # 그날 기준 — 그날 뒤 권리락을 되돌리지 않아 그날 가격 그대로
         win = sorted((x for x in bars if x[0] <= date), reverse=True)[:250]
         hs, ls = [x[2] for x in win if x[2]], [x[3] for x in win if x[3]]
         basic[c] = dict({key: b.get(key) for key in BASIC_KEYS}, mac=sc("mac"), per=sc("per"), pbr=sc("pbr"),
                         **{"250hgst": max(hs) if hs else None, "250lwst": min(ls) if ls else None})
+
+    def no_limit(c, x):
+        """가격제한(±30%)이 없는 날 — 상장 첫날(공모가 60~400%) · 앞선 거래가 없는 날(재상장 · 긴 정지 뒤) · 정리매매. 상한 · 하한으로 세지 않는다."""
+        inf = info_of(c)
+        return (x.get("prev") is None or str(inf.get("regDay") or "") == date or str(inf.get("orderWarning") or "") == "2"
+                or "정리매매" in str(inf.get("state") or "") + str(inf.get("auditInfo") or ""))
+
     market = {}
     for nm, cd in (("코스피", "001"), ("코스닥", "101")):
-        if cd not in memo["index"]:
-            got = safe("업종 일봉 " + cd, lambda: kw.pages("ka20006", "/api/dostk/chart", {"inds_cd": cd, "base_dt": memo["top"]},
-                                                      "inds_dt_pole_qry", max_pages=1))
-            memo["index"][cd] = {str(r.get("dt")): G.price(r.get("cur_prc")) for r in got or [] if r.get("dt")}
-        ix = memo["index"][cd]
-        v = [x["chg"] for c, x in day.items() if G.market_of(master.get(c)) == nm and x.get("chg") is not None]
+        ix = once("index", cd, "업종 일봉 " + cd, lambda: {str(r.get("dt")): G.price(r.get("cur_prc")) for r in
+                                                       kw.pages("ka20006", "/api/dostk/chart", {"inds_cd": cd, "base_dt": memo["top"]},
+                                                                "inds_dt_pole_qry", max_pages=1) if r.get("dt")}) or {}
+        sel = [(c, x) for c, x in day.items() if G.market_of(master.get(c)) == nm and x.get("chg") is not None]
+        v = [x["chg"] for _, x in sel]
+        lim = [x["chg"] for c, x in sel if not no_limit(c, x)]
         market[nm] = {"cur_prc": ix.get(date), "flu_rt": round((ix[date] / ix[prev] - 1) * 100, 2) if ix.get(date) and ix.get(prev) else None,
                       "rising": sum(1 for x in v if x > 0), "fall": sum(1 for x in v if x < 0), "stdns": sum(1 for x in v if x == 0),
-                      "upl": sum(1 for x in v if x >= LIMIT), "lst": sum(1 for x in v if x <= -LIMIT)}
+                      "upl": sum(1 for x in lim if x >= LIMIT), "lst": sum(1 for x in lim if x <= -LIMIT)}
     if fails:
         errs.insert(0, "복원 훑기 — 일별주가 %d종목 실패(%d곳 중): 그 종목은 빠졌을 수 있다(%s)" % (len(fails), len(codes), ", ".join(f.split()[0] for f in fails[:5])))
     stamp = at.isoformat(timespec="seconds")
@@ -981,10 +1207,24 @@ def _restore_raw(kw, date, prev, master, codes, rows, fails, memo, at, out=OUT):
     return raw
 
 
-def stage_restore(kw, out=OUT, dates=None, tech_py=None, no_news=False, no_dart=False, at=None):
+def raw_keep(date, out=OUT, manual=False):
+    """그날 raw 를 다시 훑지 않고 그대로 build 할까 — 그날 READY 뒤 시세로 만든 확정 raw 가 있다(그날 밤 키움 · 네이버 단면이나
+    지난 복원 — 기록만 못 썼다: 전원이 build 중에 꺼졌거나 복원이 시간 한도로 build 를 미뤘다). 그날 밤 키움 단면은 순위 · 시장경보 ·
+    그날 상태가 든 유일한 것이라 덮지 않는다(검토 2026-12-10). 수동(--date)이면 그날 밤 키움 단면만 지키고 네이버 · 복원 raw 는
+    다시 훑어 고친다(네이버 길은 KRX 몫 거래대금이라 종목을 놓친다 — 11-12 코세스)."""
+    r = read_json(raw_path(date, out)) or {}
+    if not final_at(date, r.get("at")) or not isinstance(r.get("hits"), list):
+        return False
+    return not manual or (r.get("source", "kiwoom") != "naver" and not r.get("restored"))
+
+
+def stage_restore(kw, out=OUT, dates=None, tech_py=None, no_news=False, no_dart=False, at=None, soft=RESTORE_SOFT):
     """빠진 날(확정 기록 없는 거래일)을 일별 시세로 다시 만들고, 뉴스를 못 받은 날은 뉴스만 다시 받는다. dates = 그날들만(수동).
-    평일인데 거래일이 아닌 날은 closed/ 에 적는다(서버가 다시 묻지 않게). 만든 날 목록 — 하루라도 실패하면 끝에 SystemExit(나머지는 남긴다)."""
+    평일인데 거래일이 아닌 날은 closed/ 에 적는다(서버가 다시 묻지 않게 — 지난날이나 장 마감 뒤 오늘만). 그날 확정 raw 가 남은 날은
+    훑지 않고 build 만(raw_keep). soft 초가 지나면 새 build 를 시작하지 않는다(남은 날은 다음 차례). 만든 날 목록 — 하루라도 실패하면
+    끝에 SystemExit(나머지는 남긴다)."""
     at = at or now()
+    t0 = time.monotonic()
     today = at.strftime("%Y%m%d")
     span = (min(dates), max(dates)) if dates else restore_span(at, out)
     if not span:
@@ -994,30 +1234,36 @@ def stage_restore(kw, out=OUT, dates=None, tech_py=None, no_news=False, no_dart=
     cal = trading_days(kw, min(hi, today))
     if not cal:
         raise SystemExit("거래일 목록(삼성전자 일별주가)이 비었다 — 다음에 다시")
+    after_close = (at.hour, at.minute) >= CLOSE_HM
     d = dt.datetime.strptime(lo, "%Y%m%d")
-    while d.strftime("%Y%m%d") <= hi:                        # 평일 휴장 — 목록이 그날 앞까지 닿을 때만 적는다
-        s = d.strftime("%Y%m%d")
-        if d.weekday() < 5 and s not in cal and cal[-1] < s and not os.path.exists(closed_path(s, out)):
+    while d.strftime("%Y%m%d") <= hi:                        # 평일 휴장 — 목록이 그날 앞까지 닿고 그날이 지난날(오늘이면 장 마감 뒤)일 때만
+        s = d.strftime("%Y%m%d")                             # (오늘 아침 · 앞날은 일별 행이 아직 없을 뿐 — 검토 2026-12-10: --date 오늘이 휴장으로 적혀 20:20 기록을 막았다)
+        if (d.weekday() < 5 and s not in cal and cal[-1] < s and (s < today or (s == today and after_close))
+                and not os.path.exists(closed_path(s, out))):
             write_json(closed_path(s, out), {"date": s, "at": at.isoformat(timespec="seconds"), "by": "restore", "last": next((c for c in cal if c < s), None)})
             log("restore — %s 휴장으로 적음" % s)
         d += dt.timedelta(days=1)
     todo = sorted(x for x in cal if lo <= x <= hi and (x in dates if dates else not rec_final(x, out)))
-    retry = [] if dates else [x for x in news_retry_days(lo, hi, out) if x not in todo and os.path.exists(raw_path(x, out))]
-    if dates and not todo:
-        log("restore — %s 는 거래일이 아니다" % ", ".join(dates))
+    # 뉴스만 다시 받기 — 뉴스 · 공시를 끄고 돌리면(--no-news · --no-dart) 다시 만든 기록이 있던 근거를 잃고 '다시 받음'만 찍힌다(검토 2026-12-10)
+    retry = [] if (dates or no_news or no_dart) else [x for x in news_retry_days(lo, hi, out) if x not in todo and os.path.exists(raw_path(x, out))]
+    for x in sorted(set(dates or []) - set(todo)):
+        log("restore — %s 는 %s" % (x, "아직 그날 일별 시세가 없다(오늘 장 마감 전 · 앞날)" if x >= today or x > cal[0] else "거래일이 아니다"))
     if not todo and not retry:
         log("restore — 빠진 날 없음(%s~%s)" % (lo, hi))
         return []
-    log("restore — 빠진 날 %s%s" % (", ".join(todo) or "없음", (" · 뉴스 다시 받을 날 " + ", ".join(retry)) if retry else ""))
-    fails, made = [], []
-    if todo:
-        top, prevs = max(todo), {x: next((c for c in cal if c < x), None) for x in todo}
-        low = prevs[min(todo)] or min(todo)
+    keep = [x for x in todo if raw_keep(x, out, manual=bool(dates))]
+    scan = [x for x in todo if x not in keep]
+    log("restore — 빠진 날 %s%s%s" % (", ".join(todo) or "없음", (" (그날 확정 raw 로 build 만: " + ", ".join(keep) + ")") if keep else "",
+                                    (" · 뉴스 다시 받을 날 " + ", ".join(retry)) if retry else ""))
+    fails, made = [], list(keep)
+    if scan:
+        top, prevs = max(scan), {x: next((c for c in cal if c < x), None) for x in scan}
+        low = prevs[min(scan)] or min(scan)
         npg = max(1, -(-sum(1 for c in cal if low <= c <= top) // 20))     # 한 쪽 20거래일 — 그날들과 맨 앞날의 전날까지
         master, codes, rows, sfails = _scan(kw, top, low, npg)
-        memo = {"themes": {}, "members": {}, "basic": {}, "index": {}, "top": top,
+        memo = {"themes": {}, "members": {}, "basic": {}, "index": {}, "adj": {}, "top": top, "today": today,
                 "names": sorted({str(v.get("name") or "") for v in master.values() if v.get("name")})}
-        for x in sorted(todo, reverse=True):
+        for x in sorted(scan, reverse=True):
             try:
                 _restore_raw(kw, x, prevs[x] or x, master, codes, rows, sfails, memo, now(), out)
                 made.append(x)
@@ -1025,8 +1271,11 @@ def stage_restore(kw, out=OUT, dates=None, tech_py=None, no_news=False, no_dart=
                 fails.append("%s: %s" % (x, e))
             except Exception as e:
                 fails.append("%s: %s" % (x, _clean("%s %s" % (type(e).__name__, e))))
-    built = []
-    for x in made + retry:
+    built, left = [], []
+    for x in sorted(made, reverse=True) + retry:
+        if time.monotonic() - t0 > soft:                     # 남은 날은 raw 가 있어 다음 차례에 build 만(뉴스 다시 받기는 다음에 다시)
+            left.append(x)
+            continue
         try:
             old = read_json(rec_path(x, out)) or {}
             n_hits = len((read_json(raw_path(x, out)) or {}).get("hits") or [])
@@ -1039,6 +1288,8 @@ def stage_restore(kw, out=OUT, dates=None, tech_py=None, no_news=False, no_dart=
             fails.append("%s build: %s" % (x, e))
         except Exception as e:
             fails.append("%s build: %s" % (x, _clean("%s %s" % (type(e).__name__, e))))
+    if left:
+        log("restore — %d분이 지나 다음 차례로 미룸: %s" % (soft // 60, ", ".join(left)))
     log("restore — 다시 만든 날 %s%s · 키움 %d번" % (", ".join(built) or "없음", (" · 실패 " + "; ".join(fails)[:300]) if fails else "", kw.calls))
     if fails:
         raise SystemExit("복원 %d일 실패 — %s" % (len(fails), "; ".join(fails)[:300]))
@@ -1059,6 +1310,23 @@ def main(argv=None):
                     help="그날 단면 — kiwoom(기본) · naver(키움 없이) · auto(키움이 실패하면 네이버)")
     ap.add_argument("--status-from", default="", help="네이버 길에서 부실 상태를 빌릴 키움 raw 파일(기본 = 가장 최근 키움 raw)")
     a = ap.parse_args(argv)
+    lock = RunLock(a.out)
+    if not lock.acquire(wait=LOCK_WAIT, stage=a.stage, date=a.date or now().strftime("%Y%m%d")):
+        h = lock.holder()
+        log("다른 급등 일지 수집이 돌고 있다(%s%s) — 이번엔 그만둔다(끝나면 다시)" %
+            (h.get("stage") or "?", (" · %s 부터 · pid %s" % (str(h.get("at") or "").replace("T", " ")[5:16], h.get("pid"))) if h else ""))
+        return LOCKED
+    try:
+        return _run(a)
+    finally:
+        lock.release()
+
+
+LOCKED = 3                    # 다른 수집기가 잠금을 쥐어 아무것도 안 하고 끝남(서버는 실패로 치지 않는다)
+LOCK_WAIT = 10.0              # 잠금을 기다리는 초(서버가 잠깐 들여다보는 동안이면 곧 풀린다)
+
+
+def _run(a):
     today = now().strftime("%Y%m%d")
     date = a.date or today
     t0, fails, state = time.time(), [], {"raw": None, "after_errs": None}
