@@ -10780,7 +10780,7 @@ function bdStat(rows){
 function bdEvidence(B, D){
   const det=el('details','tpEvd'); det.open=!!lsGet('bdEvdOpen',false); det.addEventListener('toggle',()=>lsSet('bdEvdOpen',det.open));
   const pp=B.primary||null;
-  det.appendChild(el('summary',null,'과거 검증 — '+(pp&&pp.label?bdLabel[pp.label]||pp.label:'표본 부족')+(pp?' (주 지표: 근거 신호 2개↑ − 1개 = '+tpPp(pp.diff,1)+' 90% 구간 '+tpCI(pp.ci)+')':'')));
+  det.appendChild(el('summary',null,(S.bdV===2&&(B.base_keys||[]).includes('val')?'v1 과거 검증(값이 근거이던 판) — ':'과거 검증 — ')+(pp&&pp.label?bdLabel[pp.label]||pp.label:'표본 부족')+(pp?' (주 지표: 근거 신호 2개↑ − 1개 = '+tpPp(pp.diff,1)+' 90% 구간 '+tpCI(pp.ci)+')':'')));
   det.appendChild(el('p',null,'사전 등록 주 지표(돌리기 전에 정함): '+(B.primary_def||'')+' 나머지 표는 보조다.'));
   det.appendChild(el('p',null,(B.dates||['',''])[0].slice(0,4)+'~'+(B.dates||['',''])[1].slice(0,4)+' '+B.grid+' 격자 '+B.n+'행 · '+B.firms+'곳 · 빨간불 없는 행 '+B.n_clear+'. 신호는 서버와 같은 함수로 그날 알 수 있던 재료에서 다시 모으고, 결과는 다음 거래일 진입 12개월 초과수익(전 종목 중앙 대비).'));
   det.appendChild(el('h5',null,'묶음 비교(12개월 초과수익 중앙 차이, %p)'));
