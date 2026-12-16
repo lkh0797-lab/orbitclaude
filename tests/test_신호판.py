@@ -354,6 +354,11 @@ def test_body_rules_and_magenta_is_not_body():
     m5 = KM.fin_summary(_ledger(8096, 10, ni=lambda i: 25.0 if i < 6 else 23.75), _kn(8105))   # 100 → 95
     assert (m5["ni"] / m5["ni4"] - 1) * 100 < -5.0 and KM.body_of(m5, [])["v"] == "yes"
     assert KM.body_of(None, [], "원장에 자료 분기 없음(결산월이 달라 못 쌓음 · 리츠 등)")["why"].startswith("원장에 자료 분기 없음")
+    # 매출 줄이 있는 회사 = 금융 아님 — 매출 합이 None(매출 0 · 빠진 분기)이어도 영업이익 조건을 본다(오름테라퓨틱 꼴, 2026-12-17)
+    nr = dict(fs, rev=None, op=-678.0)
+    assert KM.body_of(nr, [])["why"].startswith("영업이익 4분기 합 적자")
+    assert KM.body_of(dict(fs, rev=None, op=None), [])["v"] == "unk"
+    assert KM.body_of(dict(fs, rev=None, op=-5.0, fin=True), [])["v"] == "yes" and KM.body_of(dict(fs, rev=None, op=None, fin=True), [])["v"] == "yes"   # 금융은 영업이익 조건 안 봄
 
 
 def test_fs_none_why_splits_no_ledger_and_no_data_quarters():

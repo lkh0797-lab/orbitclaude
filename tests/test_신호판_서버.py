@@ -95,6 +95,14 @@ def test_gap_material_from_druck_points(monkeypatch):
     g2 = SRV._beads_gap("000001", up, None, D)
     assert abs(g2["dp"] - (7070.0 / 7260.0 - 1) * 100) < 1e-9 and SRV.KM.gap_of(g2["dm"], g2["dp"]) is None   # −2.6% — 문턱 −5% 안, 파랑 아님
     assert SRV._beads_r12(up, D) == g2["dp"] and SRV._beads_r12(up, None) is None
+    # qend=True — 이익률을 잰 그 마지막 점의 분기 말(궤도 v2). 분기 말을 못 만들면 dp 없음(가격 파일 마지막 날로 떨어지지 않는다)
+    px = {k: v for k, v in px.items() if k != "_ks"}                    # _beads_px_at 이 남긴 정렬 캐시를 버리고 분기 말 1년 전 봉을 더한다
+    px[(SRV.dt.datetime.strptime(qe, "%Y%m%d") - SRV.dt.timedelta(days=365)).strftime("%Y%m%d")] = 100.0
+    gq = SRV._beads_gap("000001", px, None, qend=True)
+    assert gq["pd"] == qe and abs(gq["dp"] - 50.0) < 1e-9 and gq["label"] == lab
+    bad = pts[:-1] + [dict(pts[-1], label="모름")]
+    gb = SRV._beads_gap("000001", px, {"points": bad}, qend=True)
+    assert gb["label"] == "모름" and gb["pd"] is None and gb["dp"] is None
     assert SRV._beads_gap("000001", {})["dp"] is None                   # 주가 없으면 dp 없음 → 자료 없는 신호
 
 
@@ -294,7 +302,8 @@ def test_run_beads_wiring_day_value_dip_export_materials(monkeypatch, tmp_path):
     assert seen["max"] and all(m <= D for m in seen["max"])                              # 값 = 원장 now_per, 가격은 기준일까지 자름
     assert rows["A00001"]["per"] == 10.0
     mats = {m["key"]: m for m in res["materials"]}
-    assert list(mats) == ["xs", "val", "gap", "value", "syn", "exlead", "swept", "ksic", "toppick", "risk", "kis", "chart", "rep", "text"]
+    assert list(mats) == ["xs", "val", "gap", "value", "syn", "exlead", "swept", "ksic", "toppick", "risk", "kis", "chart", "rep", "text", "err"]
+    assert mats["err"]["val"] == "0곳" and not mats["err"]["stale"]
     assert mats["val"]["val"] == "2026Q3" and mats["xs"]["val"] == D and mats["swept"]["val"] == D
     assert not mats["swept"]["stale"] and "bad" not in mats["swept"]                       # 표 기준일 = 판정일 · 규칙판 같음
     assert mats["ksic"]["val"] == "3곳" and mats["ksic"]["stale"] and "원장" in mats["ksic"]["bad"]   # 업종 코드는 있는데 원장 0곳 — 업황 · 경쟁력 모두 모름
@@ -351,11 +360,37 @@ def test_run_beads_one_company_error_does_not_drop_all(monkeypatch, tmp_path):
     def before():
         monkeypatch.setattr(KMm, "fin_summary", fin)
         monkeypatch.setattr(KMm, "explain", explain)
+        monkeypatch.setattr(SRV, "BEADS_ERR_MAX", 0.7)                 # 셋 중 둘 — 동작 문턱을 넓혀 가름만 본다
     res, D, _ = _bead_env(monkeypatch, tmp_path, {"rows": [], "at": 5.0, "basis": "202611"}, before=before)
     rows = {r["code"]: r for r in res["rows"]}
     assert set(rows) == {"A00001", "B00002"} and list(res["skipped"]) == ["C00003"] and list(res["fit_err"]) == ["B00002"]
     assert rows["B00002"]["fit"]["body"]["why"].startswith("세 겹 재료 계산 오류 — TypeError") and rows["B00002"]["tier"] == "D"
     assert res["fit_meta"]["n_skipped"] == 1 and res["fit_meta"]["n_fit_err"] == 1
+    e = {m["key"]: m for m in res["materials"]}["err"]
+    assert e["val"] == "2곳" and e["stale"] and "줄 빠짐 1 · 세 겹만 모름 1" in e["note"] and "회사B(B00002)" in e["note"]
+
+
+def test_run_beads_many_errors_keep_previous_result(monkeypatch, tmp_path):
+    """같은 까닭으로 다수가 실패하면(모듈 오타 · 재료 꼴 바뀜) 전부 모름인 결과로 앞 결과를 덮지 않는다 — 저장 없이 오류(2026-12-17)."""
+    KMm = SRV.KM
+
+    def before():
+        monkeypatch.setattr(KMm, "fin_summary", lambda *a, **k: (_ for _ in ()).throw(KeyError("꼴 바뀜")))
+    res, D, _ = _bead_env(monkeypatch, tmp_path, {"rows": [], "at": 5.0, "basis": "202611"}, before=before, ok=False)
+    assert res is None and "계산 오류 3곳 / 3" in SRV.BEADS["error"] and "첫 오류 회사A(A00001)" in SRV.BEADS["error"] and SRV.BEADS["running"] is False
+
+
+def test_run_beads_one_error_under_threshold_saves_and_marks(monkeypatch, tmp_path):
+    """문턱 아래 오류 한 곳 — 저장하고 재료 줄 '계산 오류' 칸이 빨강."""
+    KMm = SRV.KM
+    exp0 = KMm.explain
+
+    def before():
+        monkeypatch.setattr(KMm, "explain", lambda inp: (_ for _ in ()).throw(ValueError("x")) if inp["code"] == "C00003" else exp0(inp))
+        monkeypatch.setattr(SRV, "BEADS_ERR_MAX", 0.4)
+    res, D, _ = _bead_env(monkeypatch, tmp_path, {"rows": [], "at": 5.0, "basis": "202611"}, before=before)
+    e = {m["key"]: m for m in res["materials"]}["err"]
+    assert res["n"] == 2 and e["stale"] and e["bad"] == "계산 오류 1곳" and "줄 빠짐 1 · 세 겹만 모름 0" in e["note"]
 
 
 def test_run_beads_export_error_marks_rows_and_material(monkeypatch, tmp_path):

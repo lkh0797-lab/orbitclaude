@@ -15773,10 +15773,11 @@ def _beads_qend(label):
         return None
 
 
-def _beads_gap(code, px, d=None, D=None):
+def _beads_gap(code, px, d=None, D=None, qend=False):
     """가속도 캐시 마지막 분기 점 → 엇갈림 재료 {dm, dp, label, d, pd} — TTM 영업이익률 − 4분기 전 · 날 pd 종가의 1년 변화(가격 파일 원 종가, _beads_r12).
     pd = D — 신호판은 주가 단면 기준일(VERSION 2, G-5 — 전엔 분기 말 종가라 그 뒤 빠진 회사가 '주가만 올랐다'로 가려졌다, 진단 B5),
-    궤도 v2 는 마지막 분기 말(엇갈림 탭 검증과 같은 정의 — 문장의 '과거 +2.6%p' 가 그 숫자). 안 주면 가격 파일 마지막 날.
+    qend=True 면 pd = 이익률을 잰 그 마지막 점의 분기 말(궤도 v2 — 엇갈림 탭 검증과 같은 정의, 문장의 '과거 +2.6%p' 가 그 숫자) ·
+    분기 말을 못 만들면 dp 없음(가격 파일 마지막 날로 떨어지지 않는다). D · qend 둘 다 없으면 가격 파일 마지막 날.
     없으면 None. d = 이미 읽은 가속도 캐시(없으면 읽는다)."""
     d = d if d is not None else _druck_read(code)
     pts = sorted((p for p in (d or {}).get("points") or [] if p.get("n") is not None and p.get("label")), key=lambda p: p["n"])
@@ -15790,7 +15791,9 @@ def _beads_gap(code, px, d=None, D=None):
         return a / b * 100 if (a is not None and b) and b > 0 else None
     m0, p4 = m_of(p), by_n.get(p["n"] - 4)
     m4 = m_of(p4) if p4 else None
-    if D is None:
+    if qend:
+        D = _beads_qend(p["label"])
+    elif D is None:
         ks = sorted(k for k in (px or {}) if k[:1].isdigit())
         D = ks[-1] if ks else None
     dp = _beads_r12(px, D)
@@ -16030,6 +16033,9 @@ def _beads_src_newer(res):
     return out
 
 
+BEADS_ERR_MAX = 0.05     # 동작 문턱(판정 규칙 아님) — 계산 오류(줄 빠짐 + 세 겹만 모름)가 전 종목의 이 몫을 넘으면 저장하지 않고 앞 결과를 둔다(2026-12-17)
+
+
 def _run_beads():
     t0 = time.time()
     try:
@@ -16232,6 +16238,15 @@ def _run_beads():
         n_txt = sum(1 for r in rows if r["beads"]["text"]["known"])
         n_txt_old = sum(1 for r in rows if r["beads"]["text"].get("why"))
         xm = src["xs_meta"]
+        err_codes = set(skipped) | set(fit_err)
+        n_co = len(INDEX["companies"])
+        first_err = None
+        if err_codes:
+            fc = next(c_["code"] for c_ in INDEX["companies"] if c_["code"] in err_codes)
+            first_err = "%s(%s) %s" % ((company_by_code(fc) or {}).get("name") or fc, fc, skipped.get(fc) or fit_err.get(fc))
+        if n_co and (len(err_codes) > BEADS_ERR_MAX * n_co or not rows):   # 같은 까닭으로 다수가 실패 — 덮지 않고 앞 결과를 둔다
+            raise RuntimeError("계산 오류 %d곳 / %d(줄 빠짐 %d · 세 겹만 모름 %d) — 저장하지 않고 앞 결과를 둔다 · 첫 오류 %s"
+                               % (len(err_codes), n_co, len(skipped), len(fit_err), first_err))
         n_sec_co, n_fs = sum(1 for v in secs.values() if v), sum(1 for v in fsums.values() if v)
         sw_off = ("표 기준일 %s ≠ 판정일 %s — ③ 만 다른 날 창으로 판정" % (md(sw_win[1]), md(D))) if (sw_win[1] and D and sw_win[1] != D) else None
         sw_day = (" · " + sw_off) if sw_off else ""
@@ -16255,7 +16270,10 @@ def _run_beads():
                 M("chart", "스캔 일지", chart_last, "day", today, None),
                 M("rep", "리포트", "데워짐" if src.get("reports") else None, "info", today, None if src.get("reports") else "안 데워짐 — 리포트 신호 자료 없음"),
                 M("text", "궤도 요약", "%d곳 · 낡음 %d곳" % (n_txt, n_txt_old), "info", today,
-                  "글 신호를 잴 수 있는 곳 %d · 요약이 낡거나 없는 곳 %d(궤도 탭에서 그 회사를 열면 다시 만든다)" % (n_txt, n_txt_old))]
+                  "글 신호를 잴 수 있는 곳 %d · 요약이 낡거나 없는 곳 %d(궤도 탭에서 그 회사를 열면 다시 만든다)" % (n_txt, n_txt_old)),
+                M("err", "계산 오류", "%d곳" % len(err_codes), "info", today,
+                  "줄 빠짐 %d · 세 겹만 모름 %d" % (len(skipped), len(fit_err)) + (" — 첫 오류 %s" % first_err if first_err else ""),
+                  ("계산 오류 %d곳" % len(err_codes)) if err_codes else None)]
         fit_meta = {"win": list(sw_win), "n_fs": n_fs, "n_sec": len(tots), "n_rank": len(ranks), "day": tday,
                     "judge_day": D, "swept_asof": sw_win[1], "swept_rules": src.get("swept_rules"), "swept_bad": sw_bad,
                     "n_skipped": len(skipped), "n_fit_err": len(fit_err),
@@ -16631,7 +16649,7 @@ def orbit2_view(code):
     out["val"] = val
     out["val_now"] = {"per": dc.get("per"), "pct": dc.get("pct"), "date": dc.get("date"), "zone": dc.get("zone")} if dc.get("pct") is not None else None
     # 엇갈림 · 빨간불
-    gp = _beads_gap(code, px, d, _beads_qend(pts[-1]["label"])) if pts else None   # 분기 말 다리 — 문장의 과거 숫자와 같은 정의(2026-12-17: 2단계 기본값이 조용히 번졌던 것 되돌림)
+    gp = _beads_gap(code, px, d, qend=True) if pts else None   # 분기 말 다리 — 문장의 과거 숫자와 같은 정의(2026-12-17: 2단계 기본값이 조용히 번졌던 것 되돌림)
     gap = KM.gap_of(gp.get("dm"), gp.get("dp")) if (gp and KM is not None) else None
     out["gap"] = dict(gp or {}, color=gap)
     gates = (me or {}).get("gates") or []

@@ -72,7 +72,7 @@ def test_view_reads_cells_and_beads_row_and_industry_median(monkeypatch, tmp_pat
     pts = [{"n": 8100 + i, "label": "2024Q%d" % (i % 4 + 1), "year": 2024, "q": i % 4 + 1, "fs": "CFS", "기준일": "2024%02d14" % (i + 1), "매출액": 100.0, "매출_TTM": 400.0 + i, "영업이익_TTM": 40.0,
             "영업이익": 10.0, "영업이익_전": 9.0, "가속B": 5.0, "국면": "확장 가속", "주가": 1000.0, "PER_TTM": 20.0 - i, "품질": []} for i in range(10)]   # PER 이 내려와 마지막이 가장 싸다
     monkeypatch.setattr(SRV, "_druck_read", lambda code: {"points": pts, "basis": "매출"})
-    monkeypatch.setattr(SRV, "_beads_gap", lambda code, px, *a: {"dm": 1.0, "dp": -10.0, "label": "2024Q2", "d": "20241014"})
+    monkeypatch.setattr(SRV, "_beads_gap", lambda code, px, *a, **k: {"dm": 1.0, "dp": -10.0, "label": "2024Q2", "d": "20241014"})
     v = SRV.orbit2_view("000001")
     assert v["ind_per"] == {"name": "전기장비", "n": 3, "med": 20.0}            # PER 400 은 뺀다
     assert v["val"]["src"].startswith("가속도") and abs(v["val"]["pct"] - 10) < 1e-9 and v["val"]["label"] == "2024Q2"     # 공시일 PER 11 = 열 중 가장 싸다(칸 기준)
