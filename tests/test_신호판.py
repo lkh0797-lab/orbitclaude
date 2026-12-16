@@ -147,6 +147,10 @@ def test_xs_date_picks_day_most_have_not_newest():
     assert KM.xs_date(["20261216"] * 493 + ["20261215"] * 607 + ["20260901"] * 50) == "20261215"
     assert KM.xs_date(["20261216"] * 950 + ["20261215"] * 50) == "20261216"
     assert KM.xs_date([]) is None and KM.xs_date([None, ""]) is None
+    # 15일 넘게 꺼졌다 켜 몇 곳만 새로 받은 순간 — 새 날 창 안이 과반이 안 되면 다음 늦은 날로(2026-12-17 검토)
+    assert KM.xs_date(["20261216"] * 493 + ["20261130"] * 607) == "20261130"
+    assert KM.xs_date(["20261216"] + ["20261130"] * 1099) == "20261130"
+    assert KM.xs_date(["20261216"] * 999 + ["20240101"] * 101) == "20261216"       # 오래전 끊긴 파일은 모수에서 뺀다
 
 
 def test_xs_stats_anchors_on_the_day_not_last_bar():
@@ -157,6 +161,11 @@ def test_xs_stats_anchors_on_the_day_not_last_bar():
     assert st["r3"] == -33.3 and st["r6"] == -20.0 and st["r1"] == -33.3          # 91일 앞 = 09-15 종가 · 182일 앞 = 25-12-01 종가
     assert KM.xs_stats(s, "20251130") is None                                       # D 앞 봉 없음
     assert KM.xs_stats([("20240102", 50.0)], "20261215")["dd"] == 0.0               # 1년 넘게 끊김 — 그 봉 하나
+    # 마지막 봉이 기준일보다 앞(늦은 파일) — 수익률 닻은 그 봉이 아니라 D(검토 2026-12-17: 닻을 마지막 봉으로 되돌리면 깨져야 한다)
+    late = [("20251201", 100.0), ("20260912", 120.0), ("20260915", 110.0), ("20261111", 95.0), ("20261112", 90.0)]
+    st = KM.xs_stats(late, "20261215")
+    assert st["d"] == "20261112" and st["px"] == 90.0
+    assert st["r3"] == -18.2 and st["r1"] == 0.0     # D−91 = 09-15 종가 110 · D−30(11-15) 앞 마지막 = 11-12 (마지막 봉 닻이면 r3 −10.0 · r1 −18.2)
 
 
 def test_xs_build_ranks_late_but_not_halted():
@@ -187,6 +196,8 @@ def test_val_input_carries_reason_and_uses_validated_window():
     assert KM._line("val", KM.bead_val(loss), {})[1].startswith("적자(최근 4분기 EPS 합 ≤ 0)")
     assert KM.val_input(pts, {"per": 9.0, "pct": 1.0, "stale": True})["why"].startswith("원장을 쌓은 뒤 주가 자료가 다시 보정됨")
     assert KM.val_input([], None)["why"].startswith("가속도 원장 없음")
+    assert KM.val_input([{"n": 1, "PER_TTM": None}], None)["why"].startswith("원장에 자료 분기 없음")   # 원장은 있는데 자료 분기 0(결산월 다름 · 리츠)
+    assert KM.val_input([{"fs": True}], None)["why"].startswith("가속도 원장으로 지금 PER 을 못 셈")
     few = KM.val_input(pts[:5], {"per": 9.0, "pct": None, "eps_label": "2026Q3"})
     assert few["pct"] is None and few["per"] == 9.0 and "8분기 미만" in few["why"] and not KM.bead_val(few)["known"]
 
@@ -215,6 +226,8 @@ def test_unreadable_material_is_not_absent():
     e = KM.bead_exp({"err": "수출 선행 계산 실패 — x"})
     assert not e["known"] and KM._line("exp", e, {})[1].startswith("수출 추적 결과를 못 읽음 — 수출 선행 계산 실패")
     assert KM._line("exp", KM.bead_exp(None), {})[1].startswith("통관 통로 없음")
+    c = KM.bead_exp({"cut": "큰 통로의 통관 자료가 끊김"})                  # 읽었는데 끊김 — '못 읽음' 머리말이 아니다(2026-12-17)
+    assert not c["known"] and "err" not in c and KM._line("exp", c, {})[1].startswith("통관 자료 끊김 — 큰 통로")
     t = KM.bead_text({"why": "그 뒤 보고서 2건이 궤도 요약에 없음 — 궤도 탭에서 이 회사를 열면 다시 만든다"})
     assert not t["known"] and KM._line("text", t, {})[1].startswith("그 뒤 보고서 2건이 궤도 요약에 없음")
     assert KM._line("text", KM.bead_text(None), {})[1].startswith("견줄 직전 보고서가 없다")
@@ -225,8 +238,24 @@ def test_material_staleness():
     import datetime as dt
     today = dt.date(2026, 12, 16)
     assert KM.quarter_due(today) == "2026Q3" and KM.quarter_due(dt.date(2026, 11, 13)) == "2026Q2"
-    assert KM.quarter_due(dt.date(2026, 3, 30)) == "2025Q3" and KM.quarter_due(dt.date(2026, 3, 31)) == "2025Q4" and KM.quarter_due(dt.date(2026, 5, 15)) == "2026Q1"
-    assert not KM.material("xs", "주가 단면", "20261212", "day", today)["stale"]          # 4일 — 주말 + 하루
+    # 기한 다음 날(밤 원장 반영 뒤)부터 · 주말 기한은 다음 평일로(2026-12-17 검토)
+    assert KM.quarter_due(dt.date(2026, 3, 31)) == "2025Q3" and KM.quarter_due(dt.date(2026, 4, 1)) == "2025Q4"
+    assert KM.quarter_due(dt.date(2026, 5, 15)) == "2025Q4" and KM.quarter_due(dt.date(2026, 5, 16)) == "2026Q1"
+    assert KM.quarter_due(dt.date(2026, 8, 14)) == "2026Q1" and KM.quarter_due(dt.date(2026, 8, 15)) == "2026Q2"
+    for d_ in (dt.date(2026, 11, 14), dt.date(2026, 11, 15), dt.date(2026, 11, 16)):          # 11-14 토 → 기한 11-16 월
+        assert KM.quarter_due(d_) == "2026Q2" and not KM.material("val", "값", "2026Q2", "q", d_)["stale"]
+    assert KM.quarter_due(dt.date(2026, 11, 17)) == "2026Q3"
+    assert not KM.material("xs", "주가 단면", "20261212", "day", today)["stale"]          # 평일 2일
+    # 평일로 센다 — 연말 휴장 · 신정 뒤, 설 연휴 뒤는 가장 새 재료가 안 묵음
+    assert not KM.material("xs", "주가 단면", "20261230", "day", dt.date(2027, 1, 4))["stale"]
+    assert not KM.material("xs", "주가 단면", "20260213", "day", dt.date(2026, 2, 19))["stale"]
+    assert KM.material("xs", "주가 단면", "20261208", "day", today)["stale"]
+    # 통관 달 — 20일부터 지난달 치, 그 전엔 지지난달 치
+    assert KM.month_due(today) == "202610" and KM.month_due(dt.date(2026, 12, 20)) == "202611" and KM.month_due(dt.date(2027, 1, 5)) == "202611"
+    assert not KM.material("exlead", "수출 통관", "202610", "m", today)["stale"] and KM.material("exlead", "수출 통관", "202610", "m", dt.date(2026, 12, 21))["stale"]
+    # 저장된 칸을 오늘 기준으로 다시 판정
+    m = KM.material("xs", "주가 단면", "20261215", "day", today)
+    assert not m["stale"] and KM.rejudge([m], dt.date(2026, 12, 28))[0]["stale"] and not m["stale"]
     assert KM.material("syn", "수주", "20261123", "day", today)["stale"]
     assert KM.material("val", "값", "2026Q2", "q", today)["stale"] and not KM.material("val", "값", "2026Q3", "q", today)["stale"]
     assert KM.material("x", "없음", None, "day", today)["stale"] and not KM.material("rep", "리포트", "데워짐", "info", today)["stale"]

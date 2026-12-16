@@ -3045,6 +3045,10 @@ def _run_synergy():
                 if not BACKLOG["running"] and BACKLOG["rows"]:
                     bl = list(BACKLOG["rows"])
                     break
+                if not BACKLOG["running"]:      # 수주잔고가 0줄로 끝남(색인이 빈 채 · 수주 모듈 없음) — 예전엔 여기서 영영 기다려 running 이 안 풀렸다(2026-12-17)
+                    with SYNERGY_LOCK:
+                        SYNERGY["phase"] = "수주잔고가 0줄 — 이번엔 시너지를 건너뜀(지난 결과 그대로)"
+                    return
                 d, t = BACKLOG["done"], BACKLOG["total"]
             with SYNERGY_LOCK:
                 SYNERGY["phase"] = "수주잔고 읽는 중 %d/%d" % (d, t)
@@ -11369,14 +11373,15 @@ def _val_load_saved():
         pass
 
 
-def value_view(force=False):
+def value_view(force=False, keep_out=False):
+    """keep_out = 후보 밖 까닭(out)도 rows · at 과 같은 잠금에서 한 판으로 넘긴다(신호판 — 2026-12-17 검토: 따로 읽으면 그 사이 끝난 새 판의 새 후보가 양쪽에 다 없었다)."""
     with VAL_LOCK:
         _val_load_saved()
         stale = force or _age_stale(VAL["at"], 26 * 3600)     # 매일 06:30 _val_auto_loop 가 미리 센다
         if stale and not VAL["running"] and FIN is not None:
             VAL["running"] = True
             threading.Thread(target=_run_value, daemon=True).start()
-        out = {k: VAL.get(k) for k in ("running", "done", "total", "phase", "at", "rows", "n_fell", "n_univ")}
+        out = {k: VAL.get(k) for k in ("running", "done", "total", "phase", "at", "rows", "n_fell", "n_univ") + (("out",) if keep_out else ())}
     out["rows"] = _val_apply_risk(out.get("rows") or [])
     dr = _disc_risk() or {}
     out["risk_meta"] = {k: dr.get(k) for k in ("기준일", "evidence", "수", "규칙")} if dr else None
@@ -15980,6 +15985,8 @@ def _beads_after_value(limit=3 * 3600):
                 break
         time.sleep(15)
     try:
+        if not INDEX["companies"]:            # 색인이 아직 비었다 — 수주잔고가 0줄로 끝나 시너지가 헛돈다(2026-12-17)
+            raise RuntimeError("색인이 비어 시너지를 건너뜀")
         synergy_view(True)
         while time.time() < end:
             with SYNERGY_LOCK:
@@ -16010,10 +16017,9 @@ def _run_beads():
     t0 = time.time()
     try:
         src = {}
-        vv = value_view(False)
+        vv = value_view(False, keep_out=True)   # rows · out · at 을 한 판으로(2026-12-17)
         vrows = {r["code"]: r for r in (vv.get("rows") or []) if r.get("code")}
-        with VAL_LOCK:
-            vout = VAL.get("out")             # 후보 밖 까닭(_val_out_of) — 까닭을 남기기 전 결과면 None
+        vout = vv.get("out")                  # 후보 밖 까닭(_val_out_of) — 까닭을 남기기 전 결과면 None
         src["value"] = vv.get("at")
         syn, syn_src, syn_at = _beads_syn_rows()
         src["synergy"] = {"src": syn_src, "at": syn_at}
@@ -16024,6 +16030,7 @@ def _run_beads():
                 exl_err = "수출 선행 계산 실패 — %s" % ex["error"]
             exl = {r["code"]: r for r in (ex.get("rows") or []) if r.get("code")}
             src["exlead"] = ex.get("at")
+            src["exlead_basis"] = None if ex.get("error") else ex.get("basis")   # 통관 달(수출 추적 result.json month) — 재료 날짜 칸은 이것(2026-12-17)
         except Exception as e:
             exl, exl_err = {}, "수출 선행 계산 실패 — %s" % e
         src["exlead_err"] = exl_err
@@ -16107,8 +16114,8 @@ def _run_beads():
             if e:
                 exp = {"clue": bool((e.get("checks") or {}).get("clue")), "tier": e.get("tier"), "cur": e.get("cur"), "months_label": e.get("months_label"), "cur_q": e.get("cur_q"), "grade": e.get("grade")}
             elif item and item.get("status") == "ok":
-                if (item.get("signals") or {}).get("state") == "자료 끊김":
-                    exp = {"err": "큰 통로의 통관 자료가 끊김 — 끊긴 달 앞까지만 셌다(수출 선행이 판정하지 않음)"}
+                if (item.get("signals") or {}).get("state") == "자료 끊김":     # 읽었는데 자료가 끊김 — '못 읽음'(err)과 다른 까닭 키(2026-12-17)
+                    exp = {"cut": "큰 통로의 통관 자료가 끊김 — 끊긴 달 앞까지만 셌다(수출 선행이 판정하지 않음)"}
                 elif exl_err:
                     exp = {"err": exl_err}
                 else:
@@ -16170,7 +16177,8 @@ def _run_beads():
                 M("gap", "엇갈림", (q_gap.most_common(1) or [[None]])[0][0], "q", today, "원장 마지막 분기 이익률 1년 변화 · 주가 = %s 종가의 1년 변화(2026-12-16 전엔 분기 말 종가)" % md(D)),
                 M("value", "저평가", _beads_d8(src.get("value")), "day", today, None if vout is not None else "후보 밖 까닭이 없는 옛 결과 — 다음 저평가 계산부터 까닭이 붙는다"),
                 M("syn", "수주", _beads_d8(syn_at), "day", today, "시너지 %s" % (syn_src or "없음")),
-                M("exlead", "수출 선행", _beads_d8(src.get("exlead")), "day", today, exl_err or expo_err),
+                M("exlead", "수출 통관", src.get("exlead_basis"), "m", today,
+                  exl_err or expo_err or "수출 선행 표의 통관 달 — 이달 %d일부터 지난달 치가 없으면 빨강" % KM.MAT_MONTH_READY),
                 M("swept", "덩달아 하락", _beads_d8(src.get("swept")), "day", today,
                   "③ 왜 빠졌나 — 120거래일 창 %s~%s · 표 %d곳(−20%%↓ 빠진 회사만 갈래를 매긴다)" % (md(sw_win[0]), md(sw_win[1]), len(sw_rows))),
                 M("toppick", "탑픽 판정", _beads_d8(src.get("toppick")), "day", today, None),
@@ -16178,7 +16186,7 @@ def _run_beads():
                 M("kis", "증권사 상태", _beads_d8(src.get("kis")), "day", today, None),
                 M("chart", "스캔 일지", chart_last, "day", today, None),
                 M("rep", "리포트", "데워짐" if src.get("reports") else None, "info", today, None if src.get("reports") else "안 데워짐 — 리포트 신호 자료 없음"),
-                M("text", "궤도 요약", "%d곳" % n_txt, "info", today,
+                M("text", "궤도 요약", "%d곳 · 낡음 %d곳" % (n_txt, n_txt_old), "info", today,
                   "글 신호를 잴 수 있는 곳 %d · 요약이 낡거나 없는 곳 %d(궤도 탭에서 그 회사를 열면 다시 만든다)" % (n_txt, n_txt_old))]
         fit_meta = {"win": list(sw_win), "n_fs": sum(1 for v in fsums.values() if v), "n_sec": len(tots), "n_rank": len(ranks), "day": tday,
                     "tier_txt": KM.TIER_TXT, "word": KM.FIT_WORD, "drop_word": KM.DROP_WORD}
@@ -16216,8 +16224,9 @@ def beads_view(force=False):
     재료 파일(저평가 · 수출 · 덩달아 하락 · 탑픽 · 공시 위험)이 결과보다 새것이어도 다시 — 마지막 계산 시작에서 BEADS_SRC_GAP 안이면 기다린다(2026-12-16)."""
     res = _ind_file("beads_result", _beads_path("_result.json"))
     newer = _beads_src_newer(res) if (res and not READONLY) else []
+    old = bool(res) and KM is not None and (res.get("v") != KM.VERSION or not res.get("materials"))   # 옛 코드가 만든 결과 — 재시작 뒤 첫 조회에서 다시(2026-12-17)
     kick = force or (not READONLY and (not res or _age_stale(res.get("at") or 0, BEADS_MAX_AGE)))
-    if not kick and newer:
+    if not kick and (newer or (old and not READONLY)):     # 새 재료 · 옛 판 — 마지막 시도에서 BEADS_SRC_GAP 안이면 기다린다(계산이 실패해도 폴링마다 띄우지 않게)
         with BEADS_LOCK:
             last = max(BEADS.get("tried") or 0, BEADS.get("at") or 0, res.get("at") or 0)
         kick = time.time() - last >= BEADS_SRC_GAP
@@ -16225,6 +16234,8 @@ def beads_view(force=False):
         beads_kick()
     with BEADS_LOCK:
         run = dict(BEADS)
+    if res and res.get("materials") and KM is not None:       # 묵음은 계산한 날이 아니라 오늘 기준(쓰기 없음 — 캐시된 결과는 안 건드린다)
+        res = dict(res, materials=KM.rejudge(res["materials"], dt.date.today()))
     out = {"result": res, "bt": _ind_file("beads_bt", _beads_path("bt.json")), "run": run, "beads_def": KM.BEADS if KM is not None else [],
            "gates_def": KM.GATES if KM is not None else [], "base_keys": KM.BASE_KEYS if KM is not None else [], "th": dict(KM.TH) if KM is not None else {},
            "readonly": READONLY, "src_newer": newer,

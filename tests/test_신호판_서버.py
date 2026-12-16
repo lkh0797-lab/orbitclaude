@@ -118,6 +118,7 @@ def test_after_value_waits_for_value_then_synergy_then_beads(monkeypatch):
     monkeypatch.setattr(SRV, "READONLY", False)
     monkeypatch.setattr(SRV, "VAL", dict(SRV.VAL, running=True))
     monkeypatch.setattr(SRV, "SYNERGY", dict(SRV.SYNERGY, running=False))
+    monkeypatch.setattr(SRV, "INDEX", {"companies": [{"code": "000001"}]})     # 색인이 비면 시너지를 건너뛴다(2026-12-17)
 
     def fake_sleep(s):
         n["v"] += 1
@@ -139,7 +140,7 @@ def test_view_recounts_when_sources_newer_but_not_back_to_back(monkeypatch, tmp_
     kicks = []
     monkeypatch.setattr(SRV, "beads_kick", lambda: kicks.append(1) or True)
     now = time.time()
-    (tmp_path / "_result.json").write_text(json.dumps({"at": now - 3600, "rows": []}), encoding="utf-8")
+    (tmp_path / "_result.json").write_text(json.dumps({"at": now - 3600, "v": SRV.KM.VERSION, "rows": [], "materials": [{"key": "rep", "name": "리포트", "val": "데워짐", "kind": "info"}]}), encoding="utf-8")   # 새 판(옛 판은 따로 다시 센다)
     monkeypatch.setattr(SRV, "_beads_src_newer", lambda res: ["저평가"])
     v = SRV.beads_view()
     assert kicks == [1] and v["src_newer"] == ["저평가"]          # 결과 1시간 전 · 저평가가 그 뒤 — 다시
@@ -202,3 +203,214 @@ def test_beads_xs_aligns_one_day_from_price_files(monkeypatch):
     xs = SRV._beads_xs()
     assert xs["date"] == d(1) and xs["rows"]["A"]["px"] == 12.0                  # 오늘 봉은 한 곳뿐 — 어제가 기준일
     assert xs["rows"]["C"]["late"] and not xs["rows"]["C"]["stale"] and xs["rows"]["C"]["p3"] is not None
+
+
+# ---------------------------------------------------------------- 1단계 검토 고침(2026-12-17) — 배선을 되돌리면 깨지는 시험
+class _Stop(Exception):
+    pass
+
+
+class _SyncThread:
+    """threading.Thread 대신 — start() 에서 target 을 바로 돌린다(시험이 끝을 기다리지 않게)."""
+    def __init__(self, target=None, daemon=None, args=(), kwargs=None):
+        self.t, self.a, self.k = target, args, kwargs or {}
+
+    def start(self):
+        self.t(*self.a, **self.k)
+
+
+def _bead_env(monkeypatch, tmp_path, ex):
+    """_run_beads 를 회사 셋으로 한 번 — 가격 파일 · 원장 · 저평가 · 수출 · 덩달아 하락은 가짜, 결과는 _atomic_json 에서 가로챈다."""
+    today = SRV.dt.date.today()
+    d = lambda k: (today - SRV.dt.timedelta(days=k)).strftime("%Y%m%d")
+    px = {}
+    for cd, base in (("A00001", 100.0), ("B00002", 50.0), ("C00003", 20.0)):
+        px[cd] = {d(k): base * (1 + 0.001 * (400 - k)) for k in range(1, 400, 3)}
+        px[cd][d(1)] = base
+    px["A00001"][d(0)] = 999.0                                    # 기준일 뒤 봉 — 값 · 단면이 쓰면 안 된다
+    D = d(1)
+    seen = {}
+
+    class FakeDRK:
+        @staticmethod
+        def now_per(points, prices, splits=None, fin=False):
+            seen.setdefault("max", []).append(max(prices))
+            return {"per": 10.0, "pct": None, "date": max(prices), "eps_label": "2026Q3"}
+
+    monkeypatch.setattr(SRV, "BEADS_DIR", str(tmp_path / "beads"))
+    monkeypatch.setattr(SRV, "CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr(SRV, "SWEPT_DIR", str(tmp_path / "휩쓸림"))
+    monkeypatch.setattr(SRV, "_toppick_path", lambda name: str(tmp_path / "탑픽" / name))
+    monkeypatch.setattr(SRV, "_INDF", {})
+    monkeypatch.setattr(SRV, "BEADS", {"running": True, "at": 0, "secs": None, "error": None, "tried": 0})
+    monkeypatch.setattr(SRV, "INDEX", {"companies": [{"code": c, "name": "회사" + c[0], "reports": []} for c in ("A00001", "B00002", "C00003")]})
+    monkeypatch.setattr(SRV, "_score_universe", lambda: sorted(px))
+    monkeypatch.setattr(SRV, "_px_file", lambda cd: dict(px.get(cd) or {}))
+    monkeypatch.setattr(SRV, "_druck_read", lambda cd: {"points": [], "basis": "매출"})
+    monkeypatch.setattr(SRV, "DRK", FakeDRK)
+    monkeypatch.setattr(SRV, "_druck_fin", lambda cd: False)
+    monkeypatch.setattr(SRV, "value_view", lambda force=False, keep_out=False: {
+        "at": 1.0, "rows": [{"code": "A00001", "tier": "관찰", "dd": -30.0, "fell": True}],
+        "out": {"B00002": {"out": "up", "dd": -5.0}} if keep_out else None})
+    monkeypatch.setattr(SRV, "_beads_syn_rows", lambda: ({}, None, None))
+    monkeypatch.setattr(SRV, "exlead_view", lambda: ex)
+    (tmp_path / "수출추적").mkdir()
+    (tmp_path / "수출추적" / "result.json").write_text(json.dumps({"month": "202611", "items": [
+        {"code": "A00001", "status": "ok", "signals": {"state": "자료 끊김"}}, {"code": "B00002", "status": "ok", "grade": "B"}]}), encoding="utf-8")
+    (tmp_path / "휩쓸림").mkdir()
+    (tmp_path / "휩쓸림" / "result.json").write_text(json.dumps({"asof": D, "win_from": d(170), "rows": [
+        {"code": "A00001", "cls": "swept", "r": -30.0, "mkt_p": -20.0, "sec_p": -5.0, "own_p": -5.0, "share": 0.17}]}), encoding="utf-8")
+    for nm, f in (("_disc_risk", lambda: {}), ("_kis_snapshot", lambda: {}), ("_kis_meta", lambda: {"date": D}), ("_beads_chart", lambda: ({}, None, False)),
+                  ("_listed_names", lambda: {}), ("_universe_info", lambda: ({}, None)), ("sector_map", lambda: {}), ("_beads_mine", lambda: {}),
+                  ("_beads_chain", lambda code, names, xs: None), ("_beads_rep", lambda code, price, since: None), ("_ksic_of", lambda corp: "29"),
+                  ("corp_code_of", lambda code: "x" + code), ("_orbit_sum_path", lambda code: str(tmp_path / "none" / (code + ".json")))):
+        monkeypatch.setattr(SRV, nm, f)
+    for nm in ("REP", "SYN", "TOP"):
+        monkeypatch.setattr(SRV, nm, None)
+    got = {}
+    monkeypatch.setattr(SRV, "_atomic_json", lambda p, obj: got.update(p=p, obj=obj))
+    SRV._run_beads()
+    assert SRV.BEADS["error"] is None and SRV.BEADS["running"] is False
+    return got["obj"], D, seen
+
+
+def test_run_beads_wiring_day_value_dip_export_materials(monkeypatch, tmp_path):
+    res, D, seen = _bead_env(monkeypatch, tmp_path, {"rows": [], "at": 5.0, "basis": "202611"})
+    rows = {r["code"]: r for r in res["rows"]}
+    assert res["v"] == SRV.KM.VERSION and res["asof"] == D == res["src"]["xs"]          # 단면 기준일 = 가격 파일로 고른 날(옛 지도 단면 아님)
+    assert all(r["px"]["d"] == D for r in rows.values()) and rows["A00001"]["px"]["px"] == 100.0   # 기준일 뒤 봉(999) 안 씀
+    assert seen["max"] and all(m <= D for m in seen["max"])                              # 값 = 원장 now_per, 가격은 기준일까지 자름
+    assert rows["A00001"]["per"] == 10.0
+    mats = {m["key"]: m for m in res["materials"]}
+    assert list(mats) == ["xs", "val", "gap", "value", "syn", "exlead", "swept", "toppick", "risk", "kis", "chart", "rep", "text"]
+    assert mats["val"]["val"] == "2026Q3" and mats["xs"]["val"] == D and mats["swept"]["val"] == D
+    assert mats["exlead"]["val"] == "202611" and mats["exlead"]["kind"] == "m"            # 수출 칸 = 통관 달(메모 조립 시각 아님)
+    assert mats["text"]["val"].endswith("낡음 3곳")
+    dip = {c: r["beads"]["dip"] for c, r in rows.items()}
+    assert dip["A00001"]["known"] and dip["B00002"]["known"] and not dip["C00003"]["known"]   # 후보 · 후보 밖 까닭(안 빠짐) · 저평가에 없음
+    exp = {c: r["beads"]["exp"] for c, r in rows.items()}
+    assert exp["A00001"].get("cut") and not exp["A00001"].get("err") and exp["B00002"]["known"]   # 자료 끊김은 '못 읽음'이 아니다
+    assert all(r["tier"] in ("A", "B", "C", "D") and set(r["fit"]) >= {"body", "ground", "drop"} for r in rows.values())
+    assert rows["A00001"]["fit"]["drop"]["v"] == "yes"                                    # ③ = 덩달아 하락 표
+
+
+def test_run_beads_export_error_marks_rows_and_material(monkeypatch, tmp_path):
+    res, D, _ = _bead_env(monkeypatch, tmp_path, {"error": "통관 캐시 없음", "rows": [], "at": 5.0, "basis": "202611"})
+    rows = {r["code"]: r for r in res["rows"]}
+    assert rows["B00002"]["beads"]["exp"].get("err", "").startswith("수출 선행 계산 실패")      # 통로 있는 회사 — 꺼짐이 아니라 못 읽음
+    m = [m for m in res["materials"] if m["key"] == "exlead"][0]
+    assert m["val"] is None and m["stale"] and "통관 캐시 없음" in m["note"]
+
+
+def test_view_kicks_old_version_result_once_and_rejudges_staleness(monkeypatch, tmp_path):
+    _dir(monkeypatch, tmp_path)
+    kicks = []
+    monkeypatch.setattr(SRV, "beads_kick", lambda: kicks.append(1) or True)
+    monkeypatch.setattr(SRV, "_beads_src_newer", lambda res: [])
+    now = time.time()
+    (tmp_path / "_result.json").write_text(json.dumps({"at": now - 3600, "v": 1, "rows": []}), encoding="utf-8")
+    SRV.beads_view()
+    assert kicks == [1]                                          # 옛 판(materials 없음 · v1) — 6시간 안이어도 다시
+    monkeypatch.setattr(SRV, "BEADS", {"running": False, "at": 0, "secs": None, "error": None, "tried": now - 60})
+    SRV.beads_view()
+    assert kicks == [1]                                          # 방금 시도했으면 30분 바닥
+    old_day = (SRV.dt.date.today() - SRV.dt.timedelta(days=14)).strftime("%Y%m%d")
+    mat = SRV.KM.material("xs", "주가 단면", old_day, "day", SRV.dt.date.today() - SRV.dt.timedelta(days=14))
+    assert mat["stale"] is False
+    monkeypatch.setattr(SRV, "_INDF", {})
+    (tmp_path / "_result.json").write_text(json.dumps({"at": now - 3600, "v": SRV.KM.VERSION, "rows": [], "materials": [mat]}), encoding="utf-8")
+    v = SRV.beads_view()
+    assert v["result"]["materials"][0]["stale"] is True and kicks == [1]                       # 계산한 날엔 안 묵었어도 오늘 기준 빨강
+    assert json.loads((tmp_path / "_result.json").read_text(encoding="utf-8"))["materials"][0]["stale"] is False   # 파일은 안 건드림
+
+
+def test_val_auto_loop_runs_value_then_chain(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(SRV, "VAL_DIR", str(tmp_path))
+    monkeypatch.setattr(SRV.time, "sleep", lambda s: None)
+    monkeypatch.setattr(SRV, "_disc_refresh", lambda: calls.append("disc"))
+    monkeypatch.setattr(SRV, "_watch_kick", lambda why: calls.append("watch"))
+    monkeypatch.setattr(SRV, "value_view", lambda force=False, keep_out=False: calls.append(("value", force)))
+    monkeypatch.setattr(SRV, "_beads_after_value", lambda limit=0: calls.append("chain"))
+    monkeypatch.setattr(SRV, "beads_kick", lambda: calls.append("kick-direct"))
+
+    def stop(t):
+        raise _Stop()
+    monkeypatch.setattr(SRV, "_sleep_until", stop)
+    try:
+        SRV._val_auto_loop()
+    except _Stop:
+        pass
+    assert calls == ["disc", "watch", ("value", True), "chain"]
+
+
+def test_after_value_waits_for_running_synergy_and_skips_without_index(monkeypatch):
+    calls, n = [], {"v": 0}
+    monkeypatch.setattr(SRV, "READONLY", False)
+    monkeypatch.setattr(SRV, "VAL", dict(SRV.VAL, running=False))
+    monkeypatch.setattr(SRV, "SYNERGY", dict(SRV.SYNERGY, running=True))
+    monkeypatch.setattr(SRV, "INDEX", {"companies": [{"code": "000001"}]})
+
+    def fake_sleep(s):
+        n["v"] += 1
+        if n["v"] >= 3:
+            SRV.SYNERGY["running"] = False
+    monkeypatch.setattr(SRV.time, "sleep", fake_sleep)
+    monkeypatch.setattr(SRV, "synergy_view", lambda force=False: calls.append("syn"))
+    monkeypatch.setattr(SRV, "beads_kick", lambda: calls.append(("beads", SRV.SYNERGY["running"])) or True)
+    SRV._beads_after_value()
+    assert calls == ["syn", ("beads", False)] and n["v"] == 3           # 시너지가 끝난 뒤에야 신호판
+    calls.clear()
+    monkeypatch.setattr(SRV, "INDEX", {"companies": []})
+    SRV._beads_after_value()
+    assert calls == [("beads", False)]                                  # 색인이 비면 시너지는 건너뛰고 신호판만
+
+
+def test_synergy_ends_when_backlog_has_no_rows(monkeypatch):
+    """수주잔고가 0줄로 끝나면 시너지가 영영 기다리던 고리 — 이제 지난 결과를 두고 끝내 running 을 푼다."""
+    monkeypatch.setattr(SRV, "backlog_view", lambda *a, **k: {})
+    monkeypatch.setattr(SRV, "BACKLOG", dict(SRV.BACKLOG, running=False, rows=[]))
+    monkeypatch.setattr(SRV, "SYNERGY", dict(SRV.SYNERGY, running=True, rows=[{"code": "old"}], at=5.0))
+    monkeypatch.setattr(SRV.time, "sleep", lambda s: (_ for _ in ()).throw(AssertionError("기다리면 안 된다")))
+    SRV._run_synergy()
+    assert SRV.SYNERGY["running"] is False and SRV.SYNERGY["rows"] == [{"code": "old"}] and SRV.SYNERGY["at"] == 5.0
+    assert "0줄" in SRV.SYNERGY["phase"]
+
+
+def test_kick_floor_holds_when_run_fails(monkeypatch, tmp_path):
+    """새 재료가 있는데 계산이 실패해도(at 안 바뀜) 화면 폴링마다 다시 띄우지 않는다 — tried 바닥."""
+    _dir(monkeypatch, tmp_path)
+    monkeypatch.setattr(SRV, "BEADS", {"running": False, "at": 0, "secs": None, "error": None, "tried": 0})
+    monkeypatch.setattr(SRV, "READONLY", False)
+    runs = []
+
+    def failing():
+        runs.append(1)
+        with SRV.BEADS_LOCK:
+            SRV.BEADS.update(error="실패", running=False)
+    monkeypatch.setattr(SRV, "_run_beads", failing)
+    monkeypatch.setattr(SRV.threading, "Thread", _SyncThread)
+    monkeypatch.setattr(SRV, "_beads_src_newer", lambda res: ["저평가"])
+    (tmp_path / "_result.json").write_text(json.dumps({"at": time.time() - 3600, "v": SRV.KM.VERSION, "rows": [], "materials": []}), encoding="utf-8")
+    for _ in range(6):
+        SRV.beads_view()
+    assert runs == [1]
+
+
+def test_run_value_saves_out_and_load_reads_it(monkeypatch, tmp_path):
+    monkeypatch.setattr(SRV, "VAL_DIR", str(tmp_path))
+    monkeypatch.setattr(SRV, "VAL", {"running": True, "done": 0, "total": 0, "phase": "", "at": 0, "rows": [], "n_fell": 0, "n_univ": 0, "out": None})
+    monkeypatch.setattr(SRV, "INDEX", {"companies": [{"code": "000001"}, {"code": "000002"}]})
+    monkeypatch.setattr(SRV, "_val_one", lambda c: {"code": c["code"], "fell": True, "cand": True, "tier": "관찰", "score": 1} if c["code"] == "000001"
+                        else {"code": c["code"], "fell": False, "dd": -10.0})
+    for nm, f in (("_val_score_spec", lambda: None), ("_universe_info", lambda: ({}, None)), ("sector_map", lambda: {}), ("_val_rank", lambda r, spec: None),
+                  ("_val_apply_risk", lambda rows: rows), ("_val_forward_write", lambda *a: True), ("_val_export_tech", lambda rows: None)):
+        monkeypatch.setattr(SRV, nm, f)
+    SRV._run_value()
+    assert SRV.VAL["out"] == {"000002": {"out": "up", "dd": -10.0}}
+    saved = json.loads((tmp_path / "_result.json").read_text(encoding="utf-8"))
+    assert saved["out"] == {"000002": {"out": "up", "dd": -10.0}}
+    monkeypatch.setattr(SRV, "VAL", {"running": False, "done": 0, "total": 0, "phase": "", "at": 0, "rows": [], "n_fell": 0, "n_univ": 0, "out": None})
+    with SRV.VAL_LOCK:
+        SRV._val_load_saved()
+    assert SRV.VAL["out"] == {"000002": {"out": "up", "dd": -10.0}} and SRV.VAL["rows"][0]["code"] == "000001"

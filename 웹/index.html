@@ -10727,7 +10727,7 @@ function bdTable(rows, D){
       else if(k==='px'){ v=px.px==null?'—':Math.round(px.px).toLocaleString('ko-KR'); tip='종가 '+tpD(px.d); }
       else if(k==='dd'){ v=tpP(px.dd); cls='num '+tpTone(px.dd); tip='52주 고점 대비'; }
       else if(k==='r3'){ v=tpP(px.r3)+(px.p3==null?'':' ('+Math.round(px.p3)+')'); cls='num '+tpTone(px.r3); tip='3개월 수익률 · 괄호 = 전 종목 가운데 자리(백분위)'+(px.stale?' — 마지막 종가 '+tpD(px.d)+', 7일 넘게 거래가 끊겨 자리를 매기지 않는다':''); }
-      else if(k==='per'){ v=(r.per==null?'—':tpN(r.per,1))+(r.per_pct==null?'':' ('+Math.round(r.per_pct)+'%)'); tip='지금 PER = 단면 기준일 종가 ÷ 가속도 원장 마지막 분기 지배 EPS(4분기 합) · 괄호 = 자기 최근 40분기 PER 가운데 지금 이하 비율(30 이하 = 값 신호)'; }
+      else if(k==='per'){ v=(r.per==null?'—':tpN(r.per,1))+(r.per_pct==null?'':' ('+Math.round(r.per_pct)+'%)'); tip=S.bdOldVal?'옛 판 결과 — PER = 풍경 캐시 PER(뷰어를 다시 띄운 뒤 첫 계산부터 단면 기준일 종가 ÷ 가속도 원장 EPS) · 괄호 = 자기 역사 자리(30 이하 = 값 신호)':'지금 PER = 단면 기준일 종가 ÷ 가속도 원장 마지막 분기 지배 EPS(4분기 합) · 괄호 = 자기 최근 40분기 PER 가운데 지금 이하 비율(30 이하 = 값 신호)'; }
       else if(k==='cap'){ v=r.cap_rank==null?'—':r.cap_rank+'위'; }
       else if(k==='mine'){ tr.appendChild(bdMineTd(r.mine||{})); return; }
       const td=el('td',cls,v); if(tip) td.title=tip; tr.appendChild(td); });
@@ -10840,6 +10840,8 @@ async function viewBeads(p, run){
     setTimeout(()=>{ if(box.isConnected&&S.tab==='beads') viewBeads(p,false); },5000); }
   else if(RUN.error) body.appendChild(el('div','err','마지막 계산이 실패했다: '+RUN.error));
   if(!R){ body.appendChild(el('div','tpLine',d.readonly?'아직 꿴 결과가 없다 — 메인 PC 가 06:30 저평가 갱신 뒤 계산한다.':'아직 꿴 결과가 없다 — 곧 뒤에서 계산한다(1~3분).')); return; }
+  S.bdOldVal=!R.materials;              // 1단계(2026-12-16) 전 결과 — 값은 풍경 캐시 PER 이었다: 값 칩 · PER 풍선말을 옛 글로(2026-12-17)
+  if(S.bdOldVal) d.beads_def=(d.beads_def||[]).map(x=>x.key==='val'?Object.assign({},x,{tab:'land',tab_name:'풍경',rule:'옛 판 — 풍경 캐시 PER 자기 역사 하위 30% · 표본 8분기↑ · 흑자'}):x);
   const rows=R.rows||[], C=R.counts||{}, v2=(R.v||1)>=2&&rows.some(r=>r.tier);
   if(S.bdV!==(v2?2:1)){ S.bdV=v2?2:1; S.bdOpt=null; }      // 옛 결과(서버 재시작 전) ↔ 새 결과 — 고르기 기본값 · 저장 열쇠가 다르다
   const o=bdOpt();
@@ -10906,7 +10908,7 @@ async function viewBeads(p, run){
 function bdMaterials(M, newer, RUN){
   const w=el('div','bdMat'); w.appendChild(el('b',null,'재료 날짜 — '));
   M.forEach((m,i)=>{ if(i) w.appendChild(document.createTextNode(' · '));
-    const v=m.kind==='day'?(m.val?String(m.val).slice(4,6)+'-'+String(m.val).slice(6,8):'없음'):(m.val||'없음');
+    const v=m.kind==='day'?(m.val?String(m.val).slice(4,6)+'-'+String(m.val).slice(6,8):'없음'):m.kind==='m'?(m.val?String(m.val).slice(0,4)+'-'+String(m.val).slice(4,6):'없음'):(m.val||'없음');
     const s=el('span',m.stale?'old':null,m.name+' '+v); const tip=(m.stale?'묵었다 — ':'')+(m.note||'');
     if(tip) s.title=tip; w.appendChild(s); });
   const old=M.filter(m=>m.stale).map(m=>m.name);

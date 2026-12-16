@@ -130,11 +130,13 @@ def _nn(**kw):
 # ---------------------------------------------------------------- 신호 함수 — 정규화한 재료 → 신호
 def bead_exp(x):
     """수출 — x = {clue, tier, cur, months_label, cur_q, grade} (수출 선행 행) · {err: 까닭}(수출 추적 결과를 못 읽음 — 자료 없음, '통로 없음'과 가른다)
-    · None 이면 통로 없음(빈)."""
+    · {cut: 까닭}(결과는 읽었는데 큰 통로의 통관 자료가 끊김 — 자료 없음, '못 읽음'이 아니다) · None 이면 통로 없음(빈)."""
     if not x:
         return _bead(False, False)
     if x.get("err"):
         return _bead(False, False, err=str(x["err"]))
+    if x.get("cut"):
+        return _bead(False, False, cut=str(x["cut"]))
     return _bead(bool(x.get("clue")), True, tier=x.get("tier"), cur=_f(x.get("cur")), months=x.get("months_label"), q=x.get("cur_q"), grade=x.get("grade"))
 
 
@@ -577,7 +579,8 @@ def _line(key, b, inp):
     mark = "●" if b["on"] else ("◌" if not b["known"] else "○")
     if key == "exp":
         if not b["known"]:
-            body = ("수출 추적 결과를 못 읽음 — " + b["err"]) if b.get("err") else "통관 통로 없음(공장 · 품목이 관세청 집계와 안 맞음)"
+            body = ("수출 추적 결과를 못 읽음 — " + b["err"]) if b.get("err") else ("통관 자료 끊김 — " + b["cut"]) if b.get("cut") else \
+                "통관 통로 없음(공장 · 품목이 관세청 집계와 안 맞음)"
         else:
             body = "%s단서%s — 아직 공시 안 된 %s 통관 %s(%s)" % (b.get("grade") or "", "" if b["on"] else " 아님", b.get("q") or "분기", _pct_txt(b.get("cur")), b.get("months") or "")
             if b.get("tier"):
@@ -740,6 +743,7 @@ def counts(rows):
 XS_LIVE_DAYS = 14      # 기준일 고르기 — 가장 늦은 마지막 봉에서 14일 안에 봉이 있는 회사만 센다(상장폐지 · 오래 정지 뺌)
 XS_SHARE = 0.9         # 기준일 = 그 회사들의 90% 가 봉을 가진 가장 늦은 날
 XS_STALE_DAYS = 7      # 마지막 봉이 기준일보다 7일 넘게 앞선 회사(거래 정지) — 수익률 자리(p1 · p3 · p6) 없음
+XS_RECENT_DAYS = 120   # 기준일 닻 검사의 모수 — 가장 늦은 마지막 봉에서 120일 안에 봉이 있는 파일(오래전 상장폐지 뺌)
 
 
 def _d8(d):
@@ -753,12 +757,19 @@ def _shift8(d8, days):
 
 def xs_date(lasts, live_days=XS_LIVE_DAYS, share=XS_SHARE):
     """단면 기준일 — lasts = 회사마다 마지막 봉 날짜('YYYYMMDD'). 가장 늦은 날에서 live_days 안인 회사 가운데 share 가 봉을 가진 가장 늦은 날.
-    파일이 반쯤만 새로 받아진 때(12-16 밤: 12-16 봉 493곳 · 12-15 607곳)엔 그날이 아니라 거의 모두가 가진 앞날을 고른다. 없으면 None."""
+    파일이 반쯤만 새로 받아진 때(12-16 밤: 12-16 봉 493곳 · 12-15 607곳)엔 그날이 아니라 거의 모두가 가진 앞날을 고른다. 없으면 None.
+    창의 닻(가장 늦은 마지막 봉)은 그 창 안 회사가 최근 파일(닻 후보 가운데 가장 늦은 날에서 XS_RECENT_DAYS 안)의 과반일 때만 쓴다 — 아니면 다음 늦은 날로
+    (2026-12-17 검토: 15일 넘게 꺼졌다 켜 몇 곳만 새로 받은 순간 그 몇 곳의 날을 기준일로 골라 그들끼리 자리를 매겼다)."""
     ls = sorted((str(d) for d in lasts if d), reverse=True)
     if not ls:
         return None
-    lo = _shift8(ls[0], live_days)
-    live = [d for d in ls if d >= lo]
+    base = sum(1 for d in ls if d >= _shift8(ls[0], XS_RECENT_DAYS))
+    live = ls
+    for a in sorted(set(ls), reverse=True):
+        lo = _shift8(a, live_days)
+        live = [d for d in ls if d >= lo]
+        if 2 * len(live) > base:
+            break
     return live[max(1, math.ceil(share * len(live))) - 1]
 
 
@@ -817,7 +828,12 @@ def val_input(points, now):
     hist = [p["PER_TTM"] for p in points or () if (p.get("PER_TTM") or 0) > 0 and "cut" not in (p.get("품질") or [])][-VAL_WIN:]
     out = {"per": None, "pct": None, "n": len(hist), "date": (now or {}).get("date"), "q": (now or {}).get("eps_label"), "why": None}
     if not now:
-        out["why"] = "가속도 원장 없음 — 가속도 탭에서 쌓으면 잰다"
+        if not points:
+            out["why"] = "가속도 원장 없음 — 가속도 탭에서 쌓으면 잰다"
+        elif not any(p.get("fs") for p in points):
+            out["why"] = "원장에 자료 분기 없음(결산월이 달라 못 쌓음 · 리츠 등) — 값을 잴 수 없다"
+        else:
+            out["why"] = "가속도 원장으로 지금 PER 을 못 셈(계산 오류)"
     elif now.get("stale"):
         out["why"] = "원장을 쌓은 뒤 주가 자료가 다시 보정됨(분할 · 병합) — 가속도 원장을 다시 쌓으면 잰다"
     elif now.get("per") is None:
@@ -832,28 +848,71 @@ def val_input(points, now):
 
 
 # ---------------------------------------------------------------- 재료 날짜 줄 — 결론 줄 바로 밑, 묵은 재료는 빨간 글 (2026-12-16)
-MAT_DAY_LAG = 4        # 매일 새로 되는 재료가 오늘보다 4일 넘게 묵으면 빨강(주말 + 하루 휴장까지 봐준다)
+MAT_DAY_LAG = 4        # 매일 새로 되는 재료가 평일로 4일 넘게 묵으면 빨강 — 주말은 안 세고 평일 휴장 이틀까지 봐준다
+#                        (2026-12-17 검토: 달력 4일이라 연말 휴장 · 신정 뒤 2027-01-04 에 가장 새 단면(12-30)이 빨강이었다)
+MAT_MONTH_READY = 20   # 수출 통관 달 — 이달 20일부터는 지난달 치가 있어야, 그 전엔 지지난달 치까지 있으면 묵지 않음(관세청 월 자료는 보통 중순에 나온다)
+
+
+def weekdays_between(a, b):
+    """a(date) 다음 날부터 b(date)까지 평일(월~금) 수 — b <= a 면 0."""
+    n, d = 0, a
+    while d < b:
+        d += dt.timedelta(days=1)
+        if d.weekday() < 5:
+            n += 1
+    return n
+
+
+def _next_weekday(d):
+    while d.weekday() >= 5:
+        d += dt.timedelta(days=1)
+    return d
 
 
 def quarter_due(today):
-    """오늘(date) 기준 보고 기한이 지난 가장 최근 분기 'YYYYQn' — 1분기 5-15 · 반기 8-14 · 3분기 11-14 · 사업보고서 이듬해 3-31."""
+    """오늘(date) 기준 보고 기한이 지난 가장 최근 분기 'YYYYQn' — 1분기 5-15 · 반기 8-14 · 3분기 11-14 · 사업보고서 이듬해 3-31.
+    기한이 주말이면 다음 평일로 밀고, 기한 다음 날(밤 원장 반영 뒤)부터 넘어간다(2026-12-17 검토: 기한 당일 · 주말에 값 · 엇갈림 칸이 거짓 빨강)."""
+    def past(y, m, d):
+        return today > _next_weekday(dt.date(y, m, d))
     y = today.year
     for q, (m, d) in ((3, (11, 14)), (2, (8, 14)), (1, (5, 15))):
-        if today >= dt.date(y, m, d):
+        if past(y, m, d):
             return "%dQ%d" % (y, q)
-    return "%dQ4" % (y - 1) if today >= dt.date(y, 3, 31) else "%dQ3" % (y - 1)
+    return "%dQ4" % (y - 1) if past(y, 3, 31) else "%dQ3" % (y - 1)
+
+
+def month_due(today, ready=MAT_MONTH_READY):
+    """오늘(date) 기준 이미 나왔어야 할 가장 최근 통관 달 'YYYYMM' — ready 일부터 지난달, 그 전엔 지지난달."""
+    y, m = today.year, today.month - (1 if today.day >= ready else 2)
+    while m <= 0:
+        y, m = y - 1, m + 12
+    return "%04d%02d" % (y, m)
 
 
 def material(key, name, val, kind, today, note=None):
-    """재료 날짜 줄 한 칸 {key, name, val, kind, stale, note}. kind = day('YYYYMMDD' — 오늘보다 MAT_DAY_LAG 일 넘게 묵으면 stale) ·
-    q('YYYYQn' — 보고 기한이 지난 가장 최근 분기보다 앞이면 stale) · info(묵음 판정 없음, val 이 없을 때만 stale). val 이 없으면 stale."""
+    """재료 날짜 줄 한 칸 {key, name, val, kind, stale, note}. kind = day('YYYYMMDD' — 오늘까지 평일로 MAT_DAY_LAG 일 넘게 묵으면 stale) ·
+    q('YYYYQn' — 보고 기한이 지난 가장 최근 분기보다 앞이면 stale) · m('YYYYMM' — month_due 보다 앞이면 stale) ·
+    info(묵음 판정 없음, val 이 없을 때만 stale). val 이 없으면 stale. 화면에 내기 전 beads_view 가 그날 날짜로 다시 판정한다(rejudge)."""
     if kind == "day":
         try:
-            st = (today - _d8(val)).days > MAT_DAY_LAG
+            st = weekdays_between(_d8(val), today) > MAT_DAY_LAG
         except (TypeError, ValueError):
             st = True
     elif kind == "q":
         st = not val or str(val) < quarter_due(today)
+    elif kind == "m":
+        st = not val or str(val) < month_due(today)
     else:
         st = val is None
     return {"key": key, "name": name, "val": val, "kind": kind, "stale": bool(st), "note": note}
+
+
+def rejudge(mats, today):
+    """저장된 재료 칸들을 오늘(date) 기준으로 다시 판정한 새 목록 — 결과가 며칠 묵은 채 보이는 때(조회 전용 PC · 뷰어가 꺼져 있던 뒤)에도 빨강이 켜지게."""
+    out = []
+    for m in mats or ():
+        if isinstance(m, dict) and m.get("kind"):
+            out.append(material(m.get("key"), m.get("name"), m.get("val"), m.get("kind"), today, m.get("note")))
+        else:
+            out.append(m)
+    return out
