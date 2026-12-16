@@ -26,7 +26,8 @@ def test_view_without_files_kicks_once_and_has_definitions(monkeypatch, tmp_path
     v = SRV.beads_view()
     assert v["result"] is None and v["bt"] is None and kicks == [1]
     assert [b["key"] for b in v["beads_def"]] == ["exp", "su", "earn", "text", "gap", "val", "dip", "chain", "chart", "rep"]
-    assert v["base_keys"] == ["su", "gap", "val", "dip", "chain"] and v["th"]["val_pct"] == 30 and len(v["gates_def"]) == 3
+    assert v["base_keys"] == ["su", "gap", "dip", "chain"] and v["th"]["val_pct"] == 30 and len(v["gates_def"]) == 3     # VERSION 2 — 값은 참고
+    assert v["version"] == 2 and v["bt2"] is None and set(v["tier_txt"]) == {"A", "B", "C", "D"} and v["drop_word"]["yes"] == "시장 · 업종 탓"
 
 
 def test_view_reads_result_and_does_not_kick_when_fresh(monkeypatch, tmp_path):
@@ -76,16 +77,20 @@ def test_syn_forward_rows_carry_p_su(monkeypatch, tmp_path):
 
 
 def test_gap_material_from_druck_points(monkeypatch):
+    """VERSION 2(G-5) — 주가 다리 = 판단일(단면 기준일) 종가의 1년 변화. 분기 말(옛 정의) 종가는 쓰지 않는다."""
     pts = [{"n": 8100 + i, "label": "%dQ%d" % ((8100 + i) // 4, (8100 + i) % 4 + 1), "영업이익_TTM": 100 + i * 5, "매출_TTM": 1000, "기준일": "20260814"} for i in range(6)]
     monkeypatch.setattr(SRV, "_druck_read", lambda code: {"points": pts})
     lab = pts[-1]["label"]
     y, q = int(lab[:4]), int(lab[5:])
     qe = "%04d%02d%02d" % (y, 3 * q, (31, 30, 30, 31)[q - 1])
-    yago = (SRV.dt.datetime.strptime(qe, "%Y%m%d") - SRV.dt.timedelta(days=365)).strftime("%Y%m%d")
-    px = {yago: 100.0, qe: 80.0}
-    g = SRV._beads_gap("000001", px)
-    assert g["label"] == lab and abs(g["dm"] - 2.0) < 1e-9 and abs(g["dp"] + 20.0) < 1e-9 and g["d"] == "20260814"
+    D = "20261215"
+    yago = (SRV.dt.datetime.strptime(D, "%Y%m%d") - SRV.dt.timedelta(days=365)).strftime("%Y%m%d")
+    px = {yago: 100.0, qe: 150.0, D: 80.0}                              # 분기 말엔 +50%, 판단일엔 −20%
+    g = SRV._beads_gap("000001", px, None, D)
+    assert g["label"] == lab and abs(g["dm"] - 2.0) < 1e-9 and abs(g["dp"] + 20.0) < 1e-9 and g["d"] == "20260814" and g["pd"] == D
     assert SRV.KM.gap_of(g["dm"], g["dp"]) == "blue"
+    assert SRV._beads_gap("000001", px)["pd"] == D                       # 판단일을 안 주면 가격 파일 마지막 날
+    assert abs(SRV._beads_gap("000001", px, None, D, r12=-31.5)["dp"] + 31.5) < 1e-9     # 단면의 1년 수익률이 있으면 그대로
     assert SRV._beads_gap("000001", {})["dp"] is None                   # 주가 없으면 dp 없음 → 자료 없는 신호
 
 

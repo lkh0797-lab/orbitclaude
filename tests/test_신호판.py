@@ -41,7 +41,8 @@ def test_thresholds_match_their_tabs():
 
 def test_bead_kinds_and_order():
     assert [b["key"] for b in KM.BEADS] == ["exp", "su", "earn", "text", "gap", "val", "dip", "chain", "chart", "rep"]
-    assert KM.BASE_KEYS == ["su", "gap", "val", "dip", "chain"] and KM.REF_KEYS == ["exp", "earn", "text", "chart", "rep"]
+    assert KM.BASE_KEYS == ["su", "gap", "dip", "chain"] and KM.REF_KEYS == ["exp", "earn", "text", "val", "chart", "rep"]     # VERSION 2 — 값은 참고(G-5)
+    assert KM.VERSION == 2
     assert all(b["rule"] and b["ev"] and b["tab"] and b["plain"] for b in KM.BEADS)
     assert all(g["rule"] and g["ev"] and g["plain"] for g in KM.GATES)           # 화면 상자 첫 줄(뜻) — 숫자는 '자세히 보기'로
 
@@ -85,12 +86,12 @@ def test_string_counts_base_and_ref_and_gates():
     s = KM.string(_inp(syn={"reliable": True, "p_su": 80, "stage": "점화", "btb": 1.9, "cover_chg": 0.4},
                        val={"per": 8.0, "pct": 12.0, "n": 20}, gap={"dm": 2.0, "dp": -15.0}, dip={"tier": "관찰", "score": 40, "dd": -30},
                        earn={"A": True, "op_yoy": 35, "rev_yoy": 8}, risk={"level": None, "flags": [], "kis": []}))
-    assert s["k"] == 3 and s["k_ref"] == 1 and s["n_known"] == 4 and not s["gated"] and s["rank_key"][:3] == (False, -3, -1)
+    assert s["k"] == 2 and s["k_ref"] == 2 and s["n_known"] == 3 and not s["gated"] and s["rank_key"][:4] == (3, False, -2, -2)   # 값은 참고 · 세 겹 재료 없음 = 묶음 D
     g = KM.string(_inp(syn={"reliable": True, "p_su": 80, "stage": "둔화"}, gap={"dm": -1.0, "dp": 12.0},
                        risk={"level": "작전주 꼴", "flags": ["희석 — CB 발행 (12개월, 마지막 2026-08-12)"], "kis": ["관리종목"]}))
     assert [x["key"] for x in g["gates"]] == ["risk", "slow", "magenta"] and g["gated"] and g["k"] == 0
     assert "공시 위험 작전주 꼴" in g["gates"][0]["why"] and "희석: CB 발행" in g["gates"][0]["why"] and "증권사 상태 관리종목" in g["gates"][0]["why"]
-    assert g["rank_key"][0] is True            # 빨간불은 맨 뒤
+    assert g["rank_key"][1] is True            # 같은 묶음 안에서 빨간불은 맨 뒤
 
 
 def test_rank_key_orders_k_then_ref_then_cap():
@@ -111,7 +112,7 @@ def test_explain_lines_carry_numbers_and_tab_names():
                "t": {"first": "20261021", "entry_d": None, "now": None, "due": "20261023", "n": 1, "last": "20261021", "stalled": False, "noprice": False,
                      "pats": ["60일선 수급 돌파"]}}})
     e = dict(KM.explain(row))
-    assert e["요약"].startswith("근거 신호 5개 켜짐(관측 가능 5/5) · 참고 2개 · 빨간불 없음")
+    assert e["요약"].startswith("근거 신호 4개 켜짐(관측 가능 4/4) · 참고 3개 · 빨간불 없음")
     assert e["● 수주"].startswith("수주 부분 72점(상⅓ = 67↑) — 북투빌 1.9배 · 잔고/연매출 1년 +0.6년 · 단계 점화 [호재기업]")
     assert e["● 값"] == "PER 9.6배 — 자기 과거 PER 가운데 23% 자리(30 이하 = 싸다) [가속도]"
     assert e["● 엇갈림"] == "이익률 1년 +1.8%p · 주가 1년 −22% (2026Q2) — 파랑(이익률↑ · 주가↓) [가속도]".replace("−", "-")
@@ -136,7 +137,8 @@ def test_explain_gated_row_lists_gates():
 def test_counts():
     rows = [{"string": KM.string(_inp(code="A", val={"per": 8, "pct": 10, "n": 20}))}, {"string": KM.string(_inp(code="B", risk={"level": "상폐 절차"}))}]
     c = KM.counts(rows)
-    assert c["beads"]["val"] == {"on": 1, "known": 1} and c["beads"]["dip"]["known"] == 2 and c["gates"]["risk"] == 1 and c["k"] == {"0": 1, "1": 1}
+    assert c["beads"]["val"] == {"on": 1, "known": 1} and c["beads"]["dip"]["known"] == 2 and c["gates"]["risk"] == 1 and c["k"] == {"0": 2}
+    assert c["tier"] == {"A": 0, "B": 0, "C": 0, "D": 2} and c["fit"]["body"] == {"unk": 1, "no": 1}
 
 
 # ---------------------------------------------------------------- 재료 고침(2026-12-16) — 단면 · 값 · 못 읽은 것 가르기 · 재료 날짜
@@ -228,3 +230,156 @@ def test_material_staleness():
     assert KM.material("syn", "수주", "20261123", "day", today)["stale"]
     assert KM.material("val", "값", "2026Q2", "q", today)["stale"] and not KM.material("val", "값", "2026Q3", "q", today)["stale"]
     assert KM.material("x", "없음", None, "day", today)["stale"] and not KM.material("rep", "리포트", "데워짐", "info", today)["stale"]
+
+
+# ---------------------------------------------------------------- 세 겹(VERSION 2, 2026-12-16) — 본질 · 근거 · 시장 탓 낙폭
+SW = _load("휩쓸림")
+
+
+def _kn(n, days=45):
+    """분기 n 의 기준일 — 분기 말 + 45일."""
+    import datetime as dt
+    return (KM._d8(KM._qend_n(n)) + dt.timedelta(days=days)).strftime("%Y%m%d")
+
+
+def _ledger(n0, k, ni=10.0, rev=100.0, op=8.0, eq=400.0, stub=()):
+    """분기 점 k 개 — 분기마다 지배순이익 ni(함수면 i 를 받는다) · 매출_TTM rev · 영업이익_TTM op · 자본총계 eq."""
+    out = []
+    for i in range(k):
+        n = n0 + i
+        out.append({"n": n, "label": "%dQ%d" % (n // 4, n % 4 + 1), "기준일": _kn(n), "지배순이익": ni(i) if callable(ni) else ni,
+                    "매출_TTM": rev(i) if callable(rev) else rev, "영업이익_TTM": op, "자본총계": eq, "품질": ["stub"] if i in stub else []})
+    return out
+
+
+def test_fit_constants_are_the_swept_tab_rules():
+    """세 겹이 빌려 쓰는 문턱 · 분류 = 덩달아 하락(휩쓸림.py) 그대로 — 200일 · 동료 5곳 · −20% · 금융 · 지주 · 분기 말."""
+    assert (KM.FIT_STALE, KM.FIT_PEERS, KM.FIT_DROP) == (SW.FIN_STALE, SW.PEERS_MIN, SW.DROP) == (200, 5, -20.0)
+    assert KM.FIN_KSIC == SW.FIN_KSIC and KM.HOLD_KSIC == SW.HOLD_KSIC and SW.SHARE == (0.25, 0.75)
+    for k, b, nm in (("64191", None, "가"), ("26110", "영업이익", "나"), ("26110", "매출", "다"), ("71500", None, "라홀딩스"), ("64992", None, "마"), ("20", None, "SK지주")):
+        assert KM.is_fin(k, b) == SW.is_fin(k, b) and KM.is_hold(k, nm) == SW.is_hold(k, nm)
+    assert all(KM._qend_n(n) == SW.qend(n) for n in (8100, 8101, 8102, 8103))
+    assert KM.FIT_TOP == 90.0 and KM.FIT_BTB == 1.0 and KM.BODY_GATES == ("risk", "slow")
+
+
+def test_fin_summary_point_in_time_ttm_and_stale():
+    pts = _ledger(8096, 10, ni=lambda i: 10.0 + i)                     # 2024Q1 ~ 2026Q2
+    t = _kn(8105)
+    fs = KM.fin_summary(pts, t)
+    assert fs["lab"] == "2026Q2" and fs["ni"] == 16 + 17 + 18 + 19 and fs["ni4"] == 12 + 13 + 14 + 15 and not fs["stale"]
+    assert abs(fs["opm"] - 8.0) < 1e-9 and abs(fs["roe"] - fs["ni"] / 400 * 100) < 1e-9 and fs["revs"] == [100.0] * 8
+    earlier = KM.fin_summary(pts, KM._shift8(t, 1))                    # 하루 앞 — 마지막 분기를 아직 몰랐다
+    assert earlier["lab"] == "2026Q1" and earlier["ni"] == 15 + 16 + 17 + 18
+    assert KM.fin_summary(_ledger(8096, 10, stub=(8,)), t)["ni"] is None             # 분할 신설 첫 기간이 끼면 4분기 합 없음
+    assert KM.fin_summary(pts, "20271231")["stale"] and KM.fin_summary(pts, "20230101") is None
+    hold = KM.fin_summary(_ledger(8096, 10, op=150.0), t)
+    assert hold["opm"] is None                                          # |이익률| > 100 — 지주 지분법 이익(원장 '이익률_비정상')
+    assert KM.fin_summary(_ledger(8096, 10, eq=-5.0), t)["roe"] is None
+
+
+def test_body_rules_and_magenta_is_not_body():
+    fs = KM.fin_summary(_ledger(8096, 10), _kn(8105))
+    assert KM.body_of(fs, [])["v"] == "yes"
+    assert KM.body_of(fs, [{"key": "magenta", "name": "자홍"}])["v"] == "yes"           # G-1 — 자홍은 주가 조건
+    assert KM.body_of(fs, [{"key": "risk", "name": "위험"}]) == {"v": "no", "why": "빨간불 위험"}
+    assert KM.body_of(fs, [{"key": "slow", "name": "둔화"}])["v"] == "no"
+    cut = KM.fin_summary(_ledger(8096, 10, ni=lambda i: 10.0 if i < 6 else 9.4), _kn(8105))    # 4분기 합 40 → 37.6 = −6%
+    assert KM.body_of(cut, [])["v"] == "no" and "−5% 밑" in KM.body_of(cut, [])["why"]
+    ok = KM.fin_summary(_ledger(8096, 10, ni=lambda i: 10.0 if i < 6 else 9.6), _kn(8105))     # −4%
+    assert KM.body_of(ok, [])["v"] == "yes"
+    loss = KM.fin_summary(_ledger(8096, 10, ni=-1.0), _kn(8105))
+    assert KM.body_of(loss, [])["v"] == "no"
+    opl = KM.fin_summary(_ledger(8096, 10, op=-3.0), _kn(8105))
+    assert KM.body_of(opl, [])["why"].startswith("영업이익 4분기 합 적자")
+    turn = KM.fin_summary(_ledger(8096, 10, ni=lambda i: -5.0 if i < 6 else 10.0), _kn(8105))
+    assert KM.body_of(turn, [])["v"] == "yes" and "흑자 전환" in KM.body_of(turn, [])["why"]
+    short = KM.fin_summary(_ledger(8100, 5), _kn(8104))                 # 1년 전 4분기 합 모름
+    assert KM.body_of(short, [])["v"] == "unk"
+    assert KM.body_of(KM.fin_summary(_ledger(8096, 10), "20271231"), [])["v"] == "unk"     # 200일 넘게 묵음
+    assert KM.body_of(None, [])["v"] == "unk"
+
+
+def _fs(revs, opm=10.0, roe=10.0, fin=False, hold=False, stale=False):
+    return {"lab": "2026Q3", "stale": stale, "fin": fin, "hold": hold, "revs": revs, "opm": opm, "roe": roe}
+
+
+def test_industry_peers_and_self_four_quarters():
+    grow, flat = [180.0, 170, 160, 150, 140, 130, 120, 110], [100.0] * 8
+    peers = {"P%d" % i: _fs(grow) for i in range(5)}
+    sec = {c: "26" for c in peers}
+    for me, revs, want in (("A", grow, "yes"), ("B", flat, "no"), ("C", [None] + grow[1:], "unk")):
+        fsums = dict(peers, **{me: _fs(revs)})
+        tots = KM.industry_totals(fsums, dict(sec, **{me: "26"}))
+        r = KM.ind_of(me, fsums[me], "26", tots)
+        assert r["v"] == want and r["peers"] == 5, (me, r)
+    fsums = dict(peers, A=_fs(grow))
+    tots = KM.industry_totals(fsums, dict(sec, A="26"))
+    assert tots["26"]["n"] == 6 and KM.ind_of("A", fsums["A"], "26", tots)["peer_up"] == 4          # 자기는 빼고 센다
+    few = {"P%d" % i: _fs(grow) for i in range(4)}
+    assert KM.ind_of("A", _fs(grow), "26", KM.industry_totals(dict(few, A=_fs(grow)), {c: "26" for c in list(few) + ["A"]}))["v"] == "unk"
+    down = {"P%d" % i: _fs(list(reversed(grow))) for i in range(5)}
+    assert KM.ind_of("A", _fs(grow), "26", KM.industry_totals(dict(down, A=_fs(grow)), {c: "26" for c in list(down) + ["A"]}))["v"] == "no"
+    half = [180.0, 170, 120, 110, 140, 130, 160, 150]                   # 동료 합 — 4분기 중 2분기만 ↑
+    mix = {"P%d" % i: _fs(half) for i in range(5)}
+    r = KM.ind_of("A", _fs(grow), "26", KM.industry_totals(dict(mix, A=_fs(grow)), {c: "26" for c in list(mix) + ["A"]}))
+    assert r["v"] == "no" and r["peer_up"] == 2
+    assert KM.ind_of("F", _fs(grow, fin=True), "64", {})["v"] == "unk"
+    assert "F" not in KM.industry_totals({"F": _fs(grow, fin=True)}, {"F": "64"}).get("64", {"who": set()})["who"]
+
+
+def test_top_is_both_opm_and_roe_top_ten_percent():
+    fsums = {"C%d" % i: _fs([1.0] * 8, opm=float(i), roe=float(i)) for i in range(1, 11)}
+    sec = {c: "26" for c in fsums}
+    ranks = KM.industry_ranks(fsums, sec)
+    assert KM.top_of(fsums["C10"], "26", ranks)["v"] == "yes"                     # 가운데 자리 95
+    assert KM.top_of(_fs([1.0] * 8, opm=10.0, roe=9.0), "26", ranks)["v"] == "no"  # ROE 85 — 둘 다여야
+    five = {"C%d" % i: _fs([1.0] * 8, opm=float(i), roe=float(i)) for i in range(1, 6)}
+    r5 = KM.industry_ranks(five, {c: "26" for c in five})
+    assert KM.top_of(five["C5"], "26", r5)["v"] == "yes" and KM.top_of(five["C4"], "26", r5)["v"] == "no"   # 5곳이면 맨 위 하나(90)
+    four = {"C%d" % i: _fs([1.0] * 8, opm=float(i), roe=float(i)) for i in range(1, 5)}
+    assert KM.top_of(four["C4"], "26", KM.industry_ranks(four, {c: "26" for c in four}))["v"] == "unk"
+    fin = {"F%d" % i: _fs([None] * 8, opm=None, roe=float(i), fin=True) for i in range(1, 11)}
+    assert KM.top_of(fin["F10"], "64", KM.industry_ranks(fin, {c: "64" for c in fin}))["v"] == "yes"       # 금융 — ROE 하나
+    assert KM.top_of(_fs([1.0] * 8, opm=50.0, roe=50.0, hold=True), "26", ranks)["v"] == "unk"
+    assert KM.top_of(_fs([1.0] * 8, stale=True), "26", ranks)["v"] == "unk" and KM.top_of(None, "26", ranks)["v"] == "unk"
+
+
+def test_drop_reads_swept_row_and_does_not_assume_up():
+    row = {"cls": "swept", "r": -30.5, "mkt_p": -26.6, "sec_p": -2.0, "own_p": -1.9, "share": 0.062}
+    d = KM.drop_of(row)
+    assert d["v"] == "yes" and d["share"] == 0.062 and "회사 몫 6%" in d["why"]
+    assert KM.drop_of(dict(row, cls="mixed"))["v"] == "half" and KM.drop_of(dict(row, cls="own"))["v"] == "no"
+    assert KM.drop_of(None, -8.0)["v"] == "up" and KM.drop_of(None, -20.0)["v"] == "unk"           # 표에 없는데 −20% 넘게 빠짐 — 모름
+    assert KM.drop_of(None, None)["v"] == "unk" and KM.drop_of({"cls": None, "r": -5.0})["v"] == "up"
+
+
+def test_su_ground_combine_and_tier():
+    assert KM.su_of(None)["v"] == "unk" and KM.su_of({"reliable": False, "btb": 3})["v"] == "unk"
+    assert KM.su_of({"reliable": True, "btb": 1.0, "stage": "점화"})["v"] == "yes" and KM.su_of({"reliable": True, "btb": 0.99, "stage": "잠복"})["v"] == "no"
+    assert KM.su_of({"reliable": True, "btb": 2.0, "stage": "둔화"})["v"] == "no"
+    assert [KM.tier_of("yes", "yes", d) for d in ("yes", "half", "no", "up", "unk")] == ["A", "B", "C", "C", "C"]
+    assert KM.tier_of("unk", "yes", "yes") == "D" and KM.tier_of("yes", "no", "yes") == "D" and KM.tier_of("yes", "unk", "yes") == "D"
+    unk = {"v": "unk", "why": "x"}
+    f = KM.fit_of({"syn": None, "ind": {"v": "no", "why": "x"}, "top": unk}, [])
+    assert f["ground"]["v"] == "no"
+    assert KM.fit_of({"syn": None, "ind": unk, "top": unk}, [])["ground"]["v"] == "unk"
+    assert KM.fit_of({"syn": None, "ind": {"v": "yes", "why": "x"}, "top": {"v": "no", "why": "x"}}, [])["ground"]["v"] == "yes"
+
+
+def test_string_ranks_tier_first_and_explains_three_layers():
+    fs = KM.fin_summary(_ledger(8096, 10), _kn(8105))
+    swept = {"cls": "swept", "r": -31.0, "mkt_p": -28.0, "sec_p": -1.0, "own_p": -2.0, "share": 0.06}
+    a = _inp(code="A", fs=fs, ind={"v": "yes", "why": "업종 동료 7곳 매출 합 4분기 연속 ↑"}, top={"v": "no", "why": "x"}, drop=KM.drop_of(swept))
+    d = _inp(code="D", cap_rank=1, gap={"dm": 2.0, "dp": -12.0}, dip={"tier": "저평가", "score": 60}, syn={"reliable": True, "p_su": 90, "stage": "점화", "btb": 2.0})
+    sa, sd = KM.string(a), KM.string(d)
+    assert sa["tier"] == "A" and sd["tier"] == "D" and sd["k"] == 3 and sa["k"] == 0
+    assert sorted([sd, sa], key=lambda s: s["rank_key"]) == [sa, sd]                  # 묶음이 K 보다 먼저
+    e = dict(KM.explain(a))
+    assert e["묶음 A"].startswith("세 겹 모두") and e["① 본질 맞다"].startswith("흑자 · 지배순이익 4분기 합 1년 +0%")
+    assert e["② 업황 맞다"].endswith("[가속도]") and e["② 수주 모름"].startswith("믿을 수 있는 수주 잔고 없음")
+    assert e["③ 왜 빠졌나 — 시장 · 업종 탓"].startswith("120거래일 -31% = 시장 -28%")
+    words = " ".join(v for _, v in KM.explain(a)) + " ".join(KM.TIER_TXT.values())
+    assert not any(w in words for w in ("매수 기회", "바닥 신호", "기대 수익"))
+    g = KM.string(_inp(code="G", fs=fs, gap={"dm": -1.0, "dp": 20.0}, ind={"v": "yes", "why": "x"}, drop=KM.drop_of(swept)))
+    assert g["gated"] and g["tier"] == "A" and g["fit"]["body"]["v"] == "yes"         # 자홍 — 빨간불이지만 본질 판정엔 안 씀
+    assert KM._line("gap", KM.bead_gap({"dm": 1.0, "dp": -9.0, "label": "2026Q3"}), {"gap": {"pd": "20261215"}})[1].startswith("이익률 1년 +1.0%p · 주가 1년 -9% (2026Q3 · 주가 12-15 종가까지)")
