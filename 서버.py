@@ -4634,7 +4634,7 @@ def _inv_drivers(c, rep, out):
     code = c["code"]
     latest = [r for r in c["reports"] if not r["tag"]]
     is_latest = bool(latest) and latest[-1]["stamp"] == rep["stamp"]
-    # ① TTM 영업이익률 · 엇갈림(가속도 캐시 그 분기 점 — 신호판 _beads_gap 과 같은 정의, 분기 말 네이버 수정주가)
+    # ① TTM 영업이익률 · 엇갈림(가속도 캐시 그 분기 점 — 엇갈림 탭 검증 · 궤도 v2 와 같은 정의, 분기 말 네이버 수정주가. 신호판은 판단일 종가)
     try:
         d = _druck_read(code)
         pts = sorted((p_ for p_ in (d or {}).get("points") or [] if p_.get("n") is not None and p_.get("label")), key=lambda p_: p_["n"])
@@ -15751,10 +15751,33 @@ def _beads_px_at(px, d, stale=10):
     return px.get(k)
 
 
-def _beads_gap(code, px, d=None, D=None, r12=None):
-    """가속도 캐시 마지막 분기 점 → 엇갈림 재료 {dm, dp, label, d, pd} — TTM 영업이익률 − 4분기 전 · **판단일 종가의 1년 변화**(VERSION 2, G-5).
-    판단일 pd = D(주가 단면 기준일) — 안 주면 가격 파일 마지막 날. r12 = 단면의 1년 수익률(있으면 그대로 — 보정 시세), 없으면 가격 파일로 잰다.
-    2026-12-16 전엔 분기 말(9-30) 종가 — 그 뒤 빠진 회사가 '주가만 올랐다'(자홍)로 가려졌다(진단 B5). 없으면 None. d = 이미 읽은 가속도 캐시(없으면 읽는다)."""
+def _beads_r12(px, D):
+    """가격 파일 원 종가로 잰 D 의 1년 변화(%) — D 이하 마지막 종가 ÷ D−365일 이하 마지막 종가(둘 다 10일 안). 과거 검증 W.ret(억울_백테스트.px_at)과 같은 식.
+    단면 r12 는 내러티브.adjusted 를 거쳐 상한가 · 하한가 날(통합 종가 ±31~34%)을 분할로 읽어 1년 변화가 틀어질 수 있다(2026-12-17 검토 — DSC인베스트먼트 −2.6 → −26.1)."""
+    if not D:
+        return None
+    try:
+        a = _beads_px_at(px or {}, (dt.datetime.strptime(D, "%Y%m%d") - dt.timedelta(days=365)).strftime("%Y%m%d"))
+        b = _beads_px_at(px or {}, D)
+    except (ValueError, TypeError):
+        return None
+    return (b / a - 1) * 100 if (a and b) else None
+
+
+def _beads_qend(label):
+    """'YYYYQn' → 분기 말 'YYYYMMDD' — 모르면 None."""
+    try:
+        y, q = int(label[:4]), int(label[5:])
+        return "%04d%02d%02d" % (y, 3 * q, (31, 30, 30, 31)[q - 1])
+    except (ValueError, TypeError, IndexError):
+        return None
+
+
+def _beads_gap(code, px, d=None, D=None):
+    """가속도 캐시 마지막 분기 점 → 엇갈림 재료 {dm, dp, label, d, pd} — TTM 영업이익률 − 4분기 전 · 날 pd 종가의 1년 변화(가격 파일 원 종가, _beads_r12).
+    pd = D — 신호판은 주가 단면 기준일(VERSION 2, G-5 — 전엔 분기 말 종가라 그 뒤 빠진 회사가 '주가만 올랐다'로 가려졌다, 진단 B5),
+    궤도 v2 는 마지막 분기 말(엇갈림 탭 검증과 같은 정의 — 문장의 '과거 +2.6%p' 가 그 숫자). 안 주면 가격 파일 마지막 날.
+    없으면 None. d = 이미 읽은 가속도 캐시(없으면 읽는다)."""
     d = d if d is not None else _druck_read(code)
     pts = sorted((p for p in (d or {}).get("points") or [] if p.get("n") is not None and p.get("label")), key=lambda p: p["n"])
     if not pts:
@@ -15770,13 +15793,7 @@ def _beads_gap(code, px, d=None, D=None, r12=None):
     if D is None:
         ks = sorted(k for k in (px or {}) if k[:1].isdigit())
         D = ks[-1] if ks else None
-    dp = r12
-    if dp is None and D:
-        try:
-            a, b = _beads_px_at(px or {}, (dt.datetime.strptime(D, "%Y%m%d") - dt.timedelta(days=365)).strftime("%Y%m%d")), _beads_px_at(px or {}, D)
-            dp = (b / a - 1) * 100 if (a and b) else None
-        except (ValueError, TypeError):
-            dp = None
+    dp = _beads_r12(px, D)
     return {"dm": (m0 - m4) if (m0 is not None and m4 is not None) else None, "dp": dp, "label": p["label"], "d": str(p.get("기준일") or ""), "pd": D}
 
 
@@ -16038,17 +16055,33 @@ def _run_beads():
         expo_j = _ind_file("beads_export", expo_p)
         expo_err = "수출 추적 결과 파일을 못 읽음" if (expo_j is None and os.path.exists(expo_p)) else None
         expo = {it["code"]: it for it in ((expo_j or {}).get("items") or []) if isinstance(it, dict) and it.get("code")}
-        sw_rows, sw_win = {}, (None, None)
-        try:                                  # 덩달아 하락 — ③ 시장 탓 낙폭 재료(VERSION 2, 읽기만) · 재료 날짜 줄
-            with open(os.path.join(SWEPT_DIR, "result.json"), "r", encoding="utf-8") as fh:
-                swj = json.load(fh)
-            src["swept"] = swj.get("asof")
-            sw_rows = {r["code"]: {k: r.get(k) for k in ("cls", "r", "mkt_p", "sec_p", "own_p", "share", "sec2", "n_peers")}
-                       for r in swj.get("rows") or [] if isinstance(r, dict) and r.get("code")}
-            sw_win = (swj.get("win_from"), swj.get("asof"))
-            del swj
-        except (OSError, ValueError, AttributeError):
-            src["swept"] = None
+        sw_rows, sw_win, sw_bad, swj = {}, (None, None), None, None
+        sw_p = os.path.join(SWEPT_DIR, "result.json")
+        for _try in range(3):                 # 덩달아 하락 — ③ 시장 탓 낙폭 재료(VERSION 2, 읽기만). Drive 잠금 등은 몇 번 다시 읽는다(2026-12-17)
+            try:
+                with open(sw_p, "r", encoding="utf-8") as fh:
+                    swj = json.load(fh)
+                break
+            except FileNotFoundError:
+                break
+            except (OSError, ValueError):
+                time.sleep(0.3)
+        if swj is None and os.path.exists(sw_p):  # 있는데 끝내 못 읽음 — ③ 을 모두 모름으로 저장하지 않고 앞 결과를 둔다(전엔 A 0 · B 0 으로 저장했다)
+            raise RuntimeError("덩달아 하락 표를 못 읽음 — 앞 결과를 둔다")
+        src["swept"] = None
+        if swj is not None:
+            try:
+                src["swept"] = swj.get("asof")
+                sw_rows = {r["code"]: {k: r.get(k) for k in ("cls", "r", "mkt_p", "sec_p", "own_p", "share", "sec2", "n_peers")}
+                           for r in swj.get("rows") or [] if isinstance(r, dict) and r.get("code")}
+                sw_win = (swj.get("win_from"), swj.get("asof"))
+                diff = KM.swept_rules_diff(swj)
+                src["swept_rules"] = {"v": swj.get("v"), "hash": (swj.get("rules") or {}).get("hash"), "diff": diff}
+                if diff:                      # 규칙판이 다르면 조용히 옛 갈래를 쓰지 않고 재료 칸에 적는다(판정은 그대로 — 표를 읽는다)
+                    sw_bad = "표 규칙판이 신호판과 다름 — " + " · ".join(diff)
+            except (AttributeError, TypeError):
+                sw_rows, sw_win, sw_bad = {}, (None, None), "표 꼴이 어긋남 — ③ 을 표 없이 셌다"
+            swj = None
         tp = _ind_file("toppick_latest", _toppick_path("latest.json")) or {}
         judged = dict(tp.get("judged") or {})
         for r in (tp.get("rows") or []) + (tp.get("near") or []) + (tp.get("risky") or []) + (tp.get("ref") or []):
@@ -16082,84 +16115,112 @@ def _run_beads():
             src["reports"] = "warm" if _REP.get("sig") else None
         rows, flow = [], []
         q_val, q_gap = Counter(), Counter()
+        skipped, fit_err = {}, {}             # 계산 오류 — 줄에서 빠진 회사 · 세 겹만 모름이 된 회사(2026-12-17)
         pre, fsums, secs = [], {}, {}         # 첫 돌기 — 회사마다 재료(세 겹은 업종 합 · 순위가 다 모인 뒤 둘째 돌기에서)
         tday = D or dt.date.today().strftime("%Y%m%d")
         for c in INDEX["companies"]:
             code = c["code"]
-            px = _px_file(code) or {}
-            xr = xs.get(code) or {}
-            price = xr.get("px") or (_beads_px_at(px, D or dt.date.today().strftime("%Y%m%d"), 30) if px else None)
-            v = vrows.get(code)
-            if v:
-                dip = {"tier": v.get("tier"), "score": v.get("score"), "dd": v.get("dd"), "ni_yoy": v.get("ni_yoy"), "red": v.get("red"), "tier_why": v.get("tier_why"),
-                       "lab": v.get("lab"), "fell": True}
-            elif vout is not None:            # 후보 밖 — 저평가가 남긴 까닭(−25% 안 빠짐 · 빠졌지만 이익 못 지킴 · … · 재지 못함)
-                dip = dict(vout.get(code) or {"out": "univ"})
-            else:                             # 까닭을 남기기 전 저평가 결과 — 단면 52주 낙폭으로 '안 빠짐'만 가른다(예전엔 후보 밖이 모두 '안 빠짐'이었다)
-                dd = xr.get("dd")
-                dip = {"out": "nodata"} if dd is None else {"out": "up" if dd > KM.TH["dd"] else "?", "dd": dd, "src": "xs"}
-            dk = _druck_read(code)
-            now = None
-            if dk and DRK is not None:        # 값 — 단면 기준일까지 자른 가격 파일 ÷ 원장 마지막 분기 EPS(DRK.now_per, 바깥 호출 없음)
-                try:
-                    now = DRK.now_per(dk.get("points") or [], {k: x for k, x in px.items() if k[:1].isdigit() and (not D or k <= D)},
-                                      dk.get("split_after"), fin=_druck_fin(code))
-                except Exception:
-                    now = None
-            val = KM.val_input((dk or {}).get("points") or [], now)
-            if val.get("q") and val.get("per") is not None:
-                q_val[val["q"]] += 1
-            e = exl.get(code)
-            item = expo.get(code)
-            if e:
-                exp = {"clue": bool((e.get("checks") or {}).get("clue")), "tier": e.get("tier"), "cur": e.get("cur"), "months_label": e.get("months_label"), "cur_q": e.get("cur_q"), "grade": e.get("grade")}
-            elif item and item.get("status") == "ok":
-                if (item.get("signals") or {}).get("state") == "자료 끊김":     # 읽었는데 자료가 끊김 — '못 읽음'(err)과 다른 까닭 키(2026-12-17)
-                    exp = {"cut": "큰 통로의 통관 자료가 끊김 — 끊긴 달 앞까지만 셌다(수출 선행이 판정하지 않음)"}
-                elif exl_err:
-                    exp = {"err": exl_err}
+            try:                              # 한 회사의 예외가 전 종목 계산을 버리지 않게(2026-12-17) — 그 회사는 줄에서 빠지고 skipped 에 까닭
+                px = _px_file(code) or {}
+                xr = xs.get(code) or {}
+                price = xr.get("px") or (_beads_px_at(px, D or dt.date.today().strftime("%Y%m%d"), 30) if px else None)
+                v = vrows.get(code)
+                if v:
+                    dip = {"tier": v.get("tier"), "score": v.get("score"), "dd": v.get("dd"), "ni_yoy": v.get("ni_yoy"), "red": v.get("red"), "tier_why": v.get("tier_why"),
+                           "lab": v.get("lab"), "fell": True}
+                elif vout is not None:            # 후보 밖 — 저평가가 남긴 까닭(−25% 안 빠짐 · 빠졌지만 이익 못 지킴 · … · 재지 못함)
+                    dip = dict(vout.get(code) or {"out": "univ"})
+                else:                             # 까닭을 남기기 전 저평가 결과 — 단면 52주 낙폭으로 '안 빠짐'만 가른다(예전엔 후보 밖이 모두 '안 빠짐'이었다)
+                    dd = xr.get("dd")
+                    dip = {"out": "nodata"} if dd is None else {"out": "up" if dd > KM.TH["dd"] else "?", "dd": dd, "src": "xs"}
+                dk = _druck_read(code)
+                now = None
+                if dk and DRK is not None:        # 값 — 단면 기준일까지 자른 가격 파일 ÷ 원장 마지막 분기 EPS(DRK.now_per, 바깥 호출 없음)
+                    try:
+                        now = DRK.now_per(dk.get("points") or [], {k: x for k, x in px.items() if k[:1].isdigit() and (not D or k <= D)},
+                                          dk.get("split_after"), fin=_druck_fin(code))
+                    except Exception:
+                        now = None
+                val = KM.val_input((dk or {}).get("points") or [], now)
+                if val.get("q") and val.get("per") is not None:
+                    q_val[val["q"]] += 1
+                e = exl.get(code)
+                item = expo.get(code)
+                if e:
+                    exp = {"clue": bool((e.get("checks") or {}).get("clue")), "tier": e.get("tier"), "cur": e.get("cur"), "months_label": e.get("months_label"), "cur_q": e.get("cur_q"), "grade": e.get("grade")}
+                elif item and item.get("status") == "ok":
+                    if (item.get("signals") or {}).get("state") == "자료 끊김":     # 읽었는데 자료가 끊김 — '못 읽음'(err)과 다른 까닭 키(2026-12-17)
+                        exp = {"cut": "큰 통로의 통관 자료가 끊김 — 끊긴 달 앞까지만 셌다(수출 선행이 판정하지 않음)"}
+                    elif exl_err:
+                        exp = {"err": exl_err}
+                    else:
+                        exp = {"clue": False, "grade": item.get("grade")}
+                elif expo_err:
+                    exp = {"err": expo_err}
                 else:
-                    exp = {"clue": False, "grade": item.get("grade")}
-            elif expo_err:
-                exp = {"err": expo_err}
-            else:
-                exp = None
-            u = univ.get(code) or {}
-            sc = smap.get(code.upper()) or smap.get(code) or {}
-            kis_bad, _tags = _kis_tags(ks.get(code))
-            rk = rcodes.get(code) or {}
-            gap = _beads_gap(code, px, dk or {}, D, xr.get("r12"))    # 주가 다리 = 단면 기준일 1년(VERSION 2 — 전엔 분기 말)
-            if gap and gap.get("label"):
-                q_gap[gap["label"]] += 1
-            ksic = _ksic_of(corp_code_of(code) or "")                 # 세 겹 재료 — 그날(단면 기준일) 알던 원장 숫자 · KSIC 2자리(덩달아 하락과 같은 induty.json)
-            fsums[code] = KM.fin_summary(dk.get("points") or [], tday, fin=KM.is_fin(ksic, dk.get("basis")), hold=KM.is_hold(ksic, c["name"])) if dk else None
-            secs[code] = ksic[:2] if len(ksic) >= 2 else None
-            r_win = None
-            if code not in sw_rows and sw_win[0] and sw_win[1]:       # 덩달아 하락 표에 없는 회사 — 같은 창 수익률로 '안 빠짐' · '모름'만 가른다
-                a_, z_ = _beads_px_at(px, sw_win[0]), _beads_px_at(px, sw_win[1])
-                r_win = (z_ / a_ - 1) * 100 if (a_ and z_) else None
-            dk = None
-            inp = {"code": code, "name": c["name"], "cap_rank": u.get("rank"),
-                   "exp": exp, "syn": syn.get(code), "earn": judged.get(code), "text": _beads_text(c), "gap": gap, "val": val, "dip": dip,
-                   "chain": _beads_chain(code, names, xs), "chart": {"has_journal": chart_fresh, "rows": chart_by.get(code) or []} if chart_last else None,
-                   "rep": _beads_rep(code, price, since),
-                   "risk": {"level": rk.get("level"), "flags": SYN.risk_flags(s12.get(code) or {}) if SYN is not None else [], "kis": kis_bad},
-                   "mine": mine.get(code) or {}}
-            pre.append((c, u, sc, xr, val, inp, r_win))
+                    exp = None
+                u = univ.get(code) or {}
+                sc = smap.get(code.upper()) or smap.get(code) or {}
+                kis_bad, _tags = _kis_tags(ks.get(code))
+                rk = rcodes.get(code) or {}
+                gap = _beads_gap(code, px, dk or {}, D)    # 주가 다리 = 단면 기준일 1년, 가격 파일 원 종가(VERSION 2 — 전엔 분기 말 · 2026-12-17 전엔 단면 보정 시세)
+                if gap and gap.get("label"):
+                    q_gap[gap["label"]] += 1
+                if xr:                            # 화면 '주가 1년'도 엇갈림 다리와 같은 원 종가 값(단면 r12 는 보정 시세)
+                    xr = dict(xr, r12=gap.get("dp") if gap else _beads_r12(px, D))
+                fs_why, r_win = None, None
+                try:                              # 세 겹 재료 — 그날(단면 기준일) 알던 원장 숫자 · KSIC 2자리(덩달아 하락과 같은 induty.json). 오류면 이 회사만 모름
+                    ksic = _ksic_of(corp_code_of(code) or "")
+                    fsums[code] = KM.fin_summary(dk.get("points") or [], tday, fin=KM.is_fin(ksic, dk.get("basis")), hold=KM.is_hold(ksic, c["name"])) if dk else None
+                    secs[code] = ksic[:2] if len(ksic) >= 2 else None
+                    if fsums[code] is None:
+                        fs_why = KM.fs_none_why((dk or {}).get("points"), tday)
+                    if code not in sw_rows and sw_win[0] and sw_win[1]:   # 덩달아 하락 표에 없는 회사 — 같은 창 수익률로 '안 빠짐' · '모름'만 가른다
+                        a_, z_ = _beads_px_at(px, sw_win[0]), _beads_px_at(px, sw_win[1])
+                        r_win = (z_ / a_ - 1) * 100 if (a_ and z_) else None
+                except Exception as e:
+                    fsums[code], secs[code], r_win = None, None, None
+                    fs_why = "세 겹 재료 계산 오류 — %s: %s" % (type(e).__name__, e)
+                    fit_err[code] = fs_why
+                dk = None
+                inp = {"code": code, "name": c["name"], "cap_rank": u.get("rank"),
+                       "exp": exp, "syn": syn.get(code), "earn": judged.get(code), "text": _beads_text(c), "gap": gap, "val": val, "dip": dip,
+                       "chain": _beads_chain(code, names, xs), "chart": {"has_journal": chart_fresh, "rows": chart_by.get(code) or []} if chart_last else None,
+                       "rep": _beads_rep(code, price, since),
+                       "risk": {"level": rk.get("level"), "flags": SYN.risk_flags(s12.get(code) or {}) if SYN is not None else [], "kis": kis_bad},
+                       "mine": mine.get(code) or {}}
+                pre.append((c, u, sc, xr, val, inp, r_win, fs_why))
+            except Exception as e:
+                fsums.pop(code, None)
+                secs.pop(code, None)
+                skipped[code] = "%s: %s" % (type(e).__name__, e)
+                if len(skipped) == 1:
+                    import traceback
+                    traceback.print_exc()
         tots, ranks = KM.industry_totals(fsums, secs), KM.industry_ranks(fsums, secs)
-        for c, u, sc, xr, val, inp, r_win in pre:                  # 둘째 돌기 — 세 겹 · 줄 · 순위
+        for c, u, sc, xr, val, inp, r_win, fs_why in pre:          # 둘째 돌기 — 세 겹 · 줄 · 순위
             code = c["code"]
-            inp.update(KM.fit_inputs(code, fsums.get(code), secs.get(code), tots, ranks, sw_rows.get(code), r_win))
-            s = KM.string(inp)
-            inp["string"] = s
-            rows.append({"code": code, "name": c["name"], "market": u.get("market"), "cap_rank": u.get("rank"), "sector": sc.get("sector"), "industry": sc.get("industry"),
-                         "themes": (sc.get("themes") or [])[:6], "px": {k: xr.get(k) for k in ("d", "px", "dd", "r1", "r3", "r6", "r12", "p1", "p3", "stale")},
-                         "per": val.get("per"), "per_pct": val.get("pct"), "sec2": secs.get(code),
-                         "beads": s["beads"], "k": s["k"], "k_ref": s["k_ref"], "n_known": s["n_known"], "gates": s["gates"], "gated": s["gated"],
-                         "tier": s["tier"], "fit": s["fit"],
-                         "mine": mine.get(code) or {}, "why": KM.explain(inp), "_rk": list(s["rank_key"])})
-            flow.append({"code": code, "sector": sc.get("sector"), "industry": sc.get("industry"), "themes": sc.get("themes") or [], "elig": True,
-                         "cand": s["tier"] in ("A", "B"), "earn": s["k"] >= 1, "mcap_g": xr.get("r6")})
+            try:
+                try:
+                    inp.update(KM.fit_inputs(code, fsums.get(code), secs.get(code), tots, ranks, sw_rows.get(code), r_win, fs_why))
+                except Exception as e:
+                    fit_err[code] = "세 겹 계산 오류 — %s: %s" % (type(e).__name__, e)
+                    inp.update({"fs": None, "fs_why": fit_err[code], "ind": None, "top": None, "drop": None})
+                s = KM.string(inp)
+                inp["string"] = s
+                rows.append({"code": code, "name": c["name"], "market": u.get("market"), "cap_rank": u.get("rank"), "sector": sc.get("sector"), "industry": sc.get("industry"),
+                             "themes": (sc.get("themes") or [])[:6], "px": {k: xr.get(k) for k in ("d", "px", "dd", "r1", "r3", "r6", "r12", "p1", "p3", "stale")},
+                             "per": val.get("per"), "per_pct": val.get("pct"), "sec2": secs.get(code),
+                             "beads": s["beads"], "k": s["k"], "k_ref": s["k_ref"], "n_known": s["n_known"], "gates": s["gates"], "gated": s["gated"],
+                             "tier": s["tier"], "fit": s["fit"],
+                             "mine": mine.get(code) or {}, "why": KM.explain(inp), "_rk": list(s["rank_key"])})
+                flow.append({"code": code, "sector": sc.get("sector"), "industry": sc.get("industry"), "themes": sc.get("themes") or [], "elig": True,
+                             "cand": s["tier"] in ("A", "B"), "earn": s["k"] >= 1, "mcap_g": xr.get("r6")})
+            except Exception as e:
+                skipped[code] = "%s: %s" % (type(e).__name__, e)
+                if len(skipped) == 1:
+                    import traceback
+                    traceback.print_exc()
         pre = None
         rows.sort(key=lambda r: tuple(r["_rk"]))
         for r in rows:
@@ -16171,6 +16232,9 @@ def _run_beads():
         n_txt = sum(1 for r in rows if r["beads"]["text"]["known"])
         n_txt_old = sum(1 for r in rows if r["beads"]["text"].get("why"))
         xm = src["xs_meta"]
+        n_sec_co, n_fs = sum(1 for v in secs.values() if v), sum(1 for v in fsums.values() if v)
+        sw_off = ("표 기준일 %s ≠ 판정일 %s — ③ 만 다른 날 창으로 판정" % (md(sw_win[1]), md(D))) if (sw_win[1] and D and sw_win[1] != D) else None
+        sw_day = (" · " + sw_off) if sw_off else ""
         mats = [M("xs", "주가 단면", D, "day", today, "%d곳 — 그날 봉 없는 곳 %d(하루 정지 · 늦은 파일, 마지막 종가로) · 7일 넘게 끊긴 곳 %d(수익률 자리 없음)"
                   % (xm.get("n") or 0, (xm.get("n_late") or 0) - (xm.get("n_stale") or 0), xm.get("n_stale") or 0)),
                 M("val", "값", (q_val.most_common(1) or [[None]])[0][0], "q", today, "PER = %s 종가 ÷ 가속도 원장 마지막 분기 지배 EPS(4분기 합) · %d곳" % (md(D), sum(q_val.values()))),
@@ -16180,7 +16244,11 @@ def _run_beads():
                 M("exlead", "수출 통관", src.get("exlead_basis"), "m", today,
                   exl_err or expo_err or "수출 선행 표의 통관 달 — 이달 %d일부터 지난달 치가 없으면 빨강" % KM.MAT_MONTH_READY),
                 M("swept", "덩달아 하락", _beads_d8(src.get("swept")), "day", today,
-                  "③ 왜 빠졌나 — 120거래일 창 %s~%s · 표 %d곳(−20%%↓ 빠진 회사만 갈래를 매긴다)" % (md(sw_win[0]), md(sw_win[1]), len(sw_rows))),
+                  "③ 왜 빠졌나 — 120거래일 창 %s~%s · 표 %d곳(−20%%↓ 빠진 회사만 갈래를 매긴다)%s" % (md(sw_win[0]), md(sw_win[1]), len(sw_rows), sw_day),
+                  " · ".join(x for x in (sw_bad, sw_off) if x) or None),
+                M("ksic", "업종 코드", ("%d곳" % n_sec_co) if n_sec_co else None, "info", today,
+                  "② 업황 · 경쟁력 재료 — 업종 코드 %d곳 · 그날 원장 %d곳 · 업황 업종 %d · 순위 업종 %d" % (n_sec_co, n_fs, len(tots), len(ranks)),
+                  None if (n_fs and len(ranks)) else "원장 또는 업종 순위가 비었음 — 업황 · 경쟁력이 모두 모름"),
                 M("toppick", "탑픽 판정", _beads_d8(src.get("toppick")), "day", today, None),
                 M("risk", "공시 위험", _beads_d8(src.get("risk")), "day", today, None),
                 M("kis", "증권사 상태", _beads_d8(src.get("kis")), "day", today, None),
@@ -16188,9 +16256,14 @@ def _run_beads():
                 M("rep", "리포트", "데워짐" if src.get("reports") else None, "info", today, None if src.get("reports") else "안 데워짐 — 리포트 신호 자료 없음"),
                 M("text", "궤도 요약", "%d곳 · 낡음 %d곳" % (n_txt, n_txt_old), "info", today,
                   "글 신호를 잴 수 있는 곳 %d · 요약이 낡거나 없는 곳 %d(궤도 탭에서 그 회사를 열면 다시 만든다)" % (n_txt, n_txt_old))]
-        fit_meta = {"win": list(sw_win), "n_fs": sum(1 for v in fsums.values() if v), "n_sec": len(tots), "n_rank": len(ranks), "day": tday,
+        fit_meta = {"win": list(sw_win), "n_fs": n_fs, "n_sec": len(tots), "n_rank": len(ranks), "day": tday,
+                    "judge_day": D, "swept_asof": sw_win[1], "swept_rules": src.get("swept_rules"), "swept_bad": sw_bad,
+                    "n_skipped": len(skipped), "n_fit_err": len(fit_err),
                     "tier_txt": KM.TIER_TXT, "word": KM.FIT_WORD, "drop_word": KM.DROP_WORD}
+        if skipped or fit_err:
+            print("신호판 — 계산 오류 줄 빠짐 %d · 세 겹만 모름 %d" % (len(skipped), len(fit_err)), flush=True)
         out = {"v": KM.VERSION, "at": time.time(), "asof": D, "n": len(rows), "rows": rows, "counts": counts, "groups": groups, "src": src,
+               "skipped": skipped, "fit_err": fit_err,
                "materials": mats, "chart_last": chart_last, "fit_meta": fit_meta, "secs": round(time.time() - t0, 1)}
         os.makedirs(BEADS_DIR, exist_ok=True)
         _atomic_json(_beads_path("_result.json"), out)
@@ -16558,7 +16631,7 @@ def orbit2_view(code):
     out["val"] = val
     out["val_now"] = {"per": dc.get("per"), "pct": dc.get("pct"), "date": dc.get("date"), "zone": dc.get("zone")} if dc.get("pct") is not None else None
     # 엇갈림 · 빨간불
-    gp = _beads_gap(code, px) if pts else None
+    gp = _beads_gap(code, px, d, _beads_qend(pts[-1]["label"])) if pts else None   # 분기 말 다리 — 문장의 과거 숫자와 같은 정의(2026-12-17: 2단계 기본값이 조용히 번졌던 것 되돌림)
     gap = KM.gap_of(gp.get("dm"), gp.get("dp")) if (gp and KM is not None) else None
     out["gap"] = dict(gp or {}, color=gap)
     gates = (me or {}).get("gates") or []

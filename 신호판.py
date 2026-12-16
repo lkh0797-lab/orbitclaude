@@ -269,10 +269,13 @@ FIT_STALE = 200        # 일 — 마지막 분기 말이 그날보다 이보다 
 FIT_PEERS = 5          # 업황 동료(자기 제외) · 경쟁력 묶음(자기 포함) 최소 곳 수(휩쓸림.PEERS_MIN)
 FIT_BTB = 1.0          # 수주 — 북투빌 ≥ 1(들어오는 수주 ≥ 매출 = 잔고가 쌓인다, 시너지 검증 '북투빌 ≥1 +10.7')
 FIT_TOP = 90.0         # 경쟁력 — 업종 안 가운데 자리 백분위 ≥ 90(상위 10%, G-3)
-FIT_OPM_MAX = 100.0    # |영업이익률| 이 이보다 크면 순위에 안 넣는다(가속도 원장 '이익률_비정상' — 지주의 지분법 이익)
+# 2026-12-17 검토: 등록 글(G-3)에 없던 두 규칙 — 영업이익률 ±100% 상한(FIT_OPM_MAX) · 지주는 경쟁력 모름 · 순위에서 뺌 — 을 뺐다.
+#   (B 52 대 어림 53 의 까닭이 이 둘이었다 — 동진쎄미켐. 넣으려면 다음 등록 판으로 미리 정하고 다시 잰다, 설계 문서 '다음 판 후보')
 FIT_DROP = -20.0       # 낙폭 — 120 거래일 −20%(휩쓸림.DROP — 덩달아 하락 표에 없는 회사를 가를 때)
 FIN_KSIC = ("64", "65", "66")
 HOLD_KSIC = ("649", "715")
+# ③ 이 읽는 덩달아 하락 표의 규칙판 — 표 result.json 의 v · th 가 이와 다르면 재료 칸이 빨강(2026-12-17, 시험이 휩쓸림.py 상수와 맞댄다)
+SWEPT_RULES = {"v": 1, "w": 120, "drop": -20.0, "share": [0.25, 0.75], "peers_min": 5, "fin_stale": 200}
 BODY_GATES = ("risk", "slow")      # ① 본질이 보는 빨간불(G-1 — 자홍은 주가 조건이라 뺀다)
 TIER_ORDER = {"A": 0, "B": 1, "C": 2, "D": 3}
 TIER_TXT = {"A": "세 겹 모두 — 본질 그대로 · 근거 있음 · 시장 · 업종 몫으로 빠짐",
@@ -297,6 +300,29 @@ def _unk(why):
     return {"v": "unk", "why": why}
 
 
+def swept_rules_diff(swj):
+    """덩달아 하락 표(result.json)의 규칙판이 SWEPT_RULES 와 다른 칸 — ['w 60 ≠ 120', …]. 같으면 []."""
+    th = (swj or {}).get("th") or {}
+    out = [] if (swj or {}).get("v") == SWEPT_RULES["v"] else ["v %s ≠ %s" % ((swj or {}).get("v"), SWEPT_RULES["v"])]
+    for k, want in SWEPT_RULES.items():
+        if k == "v":
+            continue
+        got = th.get(k)
+        same = (list(got) == want) if isinstance(want, list) and isinstance(got, (list, tuple)) else (got == want)
+        if not same:
+            out.append("%s %s ≠ %s" % (k, got, want))
+    return out
+
+
+def fs_none_why(points, t):
+    """fin_summary 가 None 일 때 까닭 — 원장 없음 · 원장에 자료 분기 없음(val_input 과 같은 가름) · 그날 알던 분기 없음."""
+    if not points:
+        return "가속도 원장 없음"
+    if not any(p.get("fs") for p in points):
+        return "원장에 자료 분기 없음(결산월이 달라 못 쌓음 · 리츠 등)"
+    return "그날(%s) 알던 원장 분기 없음 — 기준일이 모두 뒤" % t
+
+
 def _qend_n(n):
     """분기 번호 n(= 연도 × 4 + 분기 − 1, 가속도 원장) → 분기 말 'YYYYMMDD'(휩쓸림.qend)."""
     y, q = n // 4, n % 4 + 1
@@ -307,8 +333,11 @@ def fin_summary(points, t, fin=False, hold=False, stale=FIT_STALE):
     """그날 t('YYYYMMDD')에 알던 가속도 원장 숫자 — 기준일 ≤ t 인 점만(정정으로 뒤에 바뀐 값은 그날 몰랐다, 휩쓸림.known_points 와 같은 거름).
     돌려줌 {lab, n, known, qend, stale, ni, ni4, op, rev, eq, opm, roe, revs, fin, hold} · 점이 없으면 None.
       ni / ni4 = 마지막 분기 L / L−4 의 지배순이익 4분기 합(네 분기 다 알 때만 · 분할 신설 첫 기간(stub)이 끼면 없음 — 원장 매출_TTM 과 같은 규칙)
-      op · rev = 원장 영업이익_TTM · 매출_TTM(L), eq = 자본총계(L, 비지배 포함), opm = op ÷ rev(|값| > 100 은 없음), roe = ni ÷ eq(자본 ≤ 0 이면 없음)
-      revs = [매출_TTM(L − k) for k in 0..7] — 업황(L, L−1, L−2, L−3 각각을 4분기 앞과 견준다), 모르는 분기는 None."""
+      op · rev = 영업이익 · 매출액 4분기 합(L) — 지배순이익처럼 그날 알던 네 분기로 더한다(2026-12-17: 전엔 원장 영업이익_TTM · 매출_TTM 을 그대로 읽어
+                 뒤에 정정된 앞 분기가 과거 검증에 섞였다. 원장 합과 같은 규칙 — 매출액 0 · 빠짐 · stub 이면 없음)
+      eq = 자본총계(L, 비지배 포함), opm = op ÷ rev(매출 > 0 일 때), roe = ni ÷ eq(자본 ≤ 0 이면 없음)
+      revs = [매출 4분기 합(L − k) for k in 0..7] — 업황(L, L−1, L−2, L−3 각각을 4분기 앞과 견준다), 모르는 분기는 None.
+      hold 는 기록만 — 경쟁력 규칙에 안 쓴다(2026-12-17)."""
     kp = sorted((p for p in points or () if p.get("n") is not None and str(p.get("기준일") or "")[:8] and str(p.get("기준일"))[:8] <= str(t)),
                 key=lambda p: p["n"])
     if not kp:
@@ -317,9 +346,9 @@ def fin_summary(points, t, fin=False, hold=False, stale=FIT_STALE):
     last = kp[-1]
     n = last["n"]
 
-    def ttm(m, key):
+    def ttm(m, key, nz=False):
         w = [by.get(j) for j in range(m - 3, m + 1)]
-        if any(x is None or _f(x.get(key)) is None or "stub" in (x.get("품질") or []) for x in w):
+        if any(x is None or _f(x.get(key)) is None or (nz and not _f(x.get(key))) or "stub" in (x.get("품질") or []) for x in w):
             return None
         return sum(_f(x[key]) for x in w)
 
@@ -327,10 +356,8 @@ def fin_summary(points, t, fin=False, hold=False, stale=FIT_STALE):
         x = by.get(m)
         return None if x is None else _f(x.get(key))
     ni, ni4 = ttm(n, "지배순이익"), ttm(n - 4, "지배순이익")
-    op, rev, eq = val(n, "영업이익_TTM"), val(n, "매출_TTM"), val(n, "자본총계")
+    op, rev, eq = ttm(n, "영업이익"), ttm(n, "매출액", True), val(n, "자본총계")
     opm = op / rev * 100 if (op is not None and rev and rev > 0) else None
-    if opm is not None and abs(opm) > FIT_OPM_MAX:
-        opm = None
     roe = ni / eq * 100 if (ni is not None and eq and eq > 0) else None
     qe = _qend_n(n)
     try:
@@ -339,7 +366,7 @@ def fin_summary(points, t, fin=False, hold=False, stale=FIT_STALE):
         st_ = True
     return {"lab": last.get("label"), "n": n, "known": str(last.get("기준일"))[:8], "qend": qe, "stale": st_,
             "ni": ni, "ni4": ni4, "op": op, "rev": rev, "eq": eq, "opm": opm, "roe": roe,
-            "revs": [val(n - k, "매출_TTM") for k in range(8)], "fin": bool(fin), "hold": bool(hold)}
+            "revs": [ttm(n - k, "매출액", True) for k in range(8)], "fin": bool(fin), "hold": bool(hold)}
 
 
 def _ind_ok(fs):
@@ -364,14 +391,14 @@ def industry_totals(fsums, sec_of):
 
 
 def industry_ranks(fsums, sec_of):
-    """경쟁력 묶음 — {KSIC 2자리: {opm: 정렬한 영업이익률들, roe: 정렬한 ROE 들}} — 낡지 않은 회사만, 영업이익률은 금융 · 지주 빼고."""
+    """경쟁력 묶음 — {KSIC 2자리: {opm: 정렬한 영업이익률들, roe: 정렬한 ROE 들}} — 낡지 않은 회사만, 영업이익률은 금융 빼고(G-3 — 금융은 ROE 하나)."""
     out = {}
     for cd, fs in fsums.items():
         s = sec_of.get(cd)
         if not s or not fs or fs["stale"]:
             continue
         g = out.setdefault(s, {"opm": [], "roe": []})
-        if fs["opm"] is not None and not fs["fin"] and not fs["hold"]:
+        if fs["opm"] is not None and not fs["fin"]:
             g["opm"].append(fs["opm"])
         if fs["roe"] is not None:
             g["roe"].append(fs["roe"])
@@ -429,32 +456,30 @@ def ind_of(code, fs, sec2, tots):
     return dict(base, v="yes", why=head + " · 자기도 4분기 연속 ↑(%s)" % _pct_txt(og))
 
 
-def top_of(fs, sec2, ranks):
+def top_of(fs, sec2, ranks, why=None):
     """② 경쟁력(G-3) — 같은 KSIC 2자리(자기 포함 5곳↑) 안 영업이익률 · ROE 가운데 자리 백분위가 둘 다 ≥ 90(금융은 ROE 하나).
-    지주는 영업이익에 지분법 이익이 섞여 견주지 않는다(모름)."""
+    why = fs 가 None 일 때 까닭(fs_none_why). 글의 '상위 N%' 는 올림(문턱 못 넘은 값이 '상위 10%' 로 안 보이게) · N곳은 지표마다 순위 표본 수."""
     if not fs:
-        return _unk("가속도 원장 없음")
+        return _unk(why or "가속도 원장 없음")
     if fs["stale"]:
         return _unk("마지막 분기 %s — 200일 넘게 지남" % (fs.get("lab") or "—"))
     g = (ranks or {}).get(sec2) if sec2 else None
     if not g:
         return _unk("업종 코드 없음")
-    if fs.get("hold") and not fs.get("fin"):
-        return _unk("지주 — 영업이익에 지분법 이익이 섞여 업종 안에서 이익률을 견주지 않음")
     keys = ("roe",) if fs.get("fin") else ("opm", "roe")
     nm = {"opm": "영업이익률", "roe": "ROE"}
     pc = {}
     for k in keys:
         v, sv = fs.get(k), g[k]
         if v is None:
-            return _unk("%s 모름" % nm[k] + (" — 자본 ≤ 0 또는 순이익 4분기 합 없음" if k == "roe" else " — 매출 · 영업이익 4분기 합 없음"))
+            return _unk("%s 모름" % nm[k] + (" — 자본 ≤ 0 또는 순이익 4분기 합 없음" if k == "roe" else " — 매출 · 영업이익 4분기 합 없음(또는 매출 ≤ 0)"))
         if len(sv) < FIT_PEERS:
             return {"v": "unk", "why": "업종 안 %s 잰 곳 %d — 5곳 미만" % (nm[k], len(sv)), "n": len(sv)}
         pc[k] = _mid_pct(v, sv)
     ok = all(pc[k] >= FIT_TOP for k in keys)
-    txt = " · ".join("%s %.1f%%(상위 %d%%)" % (nm[k], fs[k], max(1, int(round(100 - pc[k])))) for k in keys)
-    return {"v": "yes" if ok else "no", "why": "업종 %d곳 안 %s — 상위 10%% 안%s" % (len(g["roe"]), txt, "" if ok else " 아님"),
-            "opm_p": pc.get("opm"), "roe_p": pc.get("roe"), "n": len(g["roe"])}
+    txt = " · ".join("%s %.1f%%(%d곳 가운데 상위 %d%%)" % (nm[k], fs[k], len(g[k]), max(1, math.ceil(100 - pc[k] - 1e-9))) for k in keys)
+    return {"v": "yes" if ok else "no", "why": "업종 안 %s — 상위 10%% 안%s" % (txt, "" if ok else " 아님"),
+            "opm_p": pc.get("opm"), "roe_p": pc.get("roe"), "n": len(g["roe"]), "n_opm": len(g["opm"]) if "opm" in keys else None}
 
 
 def drop_of(row, r_win=None):
@@ -466,8 +491,10 @@ def drop_of(row, r_win=None):
             v = {"swept": "yes", "mixed": "half", "own": "no"}[cls]
             mkt, sec, own, sh = _f(row.get("mkt_p")), _f(row.get("sec_p")), _f(row.get("own_p")), _f(row.get("share"))
             why = "120거래일 %s = 시장 %s · 업종 %s · 회사 %s" % (_pct_txt(r), _pct_txt(mkt), _pct_txt(sec), _pct_txt(own))
-            if sh is not None:
-                why += " — 회사 몫 %d%%" % round(sh * 100)
+            if sh is not None:                # 갈래와 어긋나지 않게 — 반반은 26~74%(0.747 이 '75%' 로 찍혀 회사 탓처럼 읽혔다, 2026-12-17)
+                pc_ = int(round(sh * 100))
+                pc_ = min(25, pc_) if cls == "swept" else max(75, pc_) if cls == "own" else min(74, max(26, pc_))
+                why += " — 회사 몫 %d%%" % pc_
             return {"v": v, "cls": cls, "r": r, "mkt": mkt, "sec": sec, "own": own, "share": sh, "why": why + "(¼ 이하 시장 · 업종 탓 · ¾ 이상 회사 탓)"}
         if r is not None and r > FIT_DROP:
             return {"v": "up", "r": r, "why": "120거래일 %s — −20%% 안" % _pct_txt(r)}
@@ -479,19 +506,20 @@ def drop_of(row, r_win=None):
     return {"v": "unk", "r": r, "why": "120거래일 %s 빠졌는데 덩달아 하락 표에 없음(상장 1년 미만 · 베타 창 없음 등) — 시장 탓인지 모름" % _pct_txt(r)}
 
 
-def fit_inputs(code, fs, sec2, tots, ranks, drop_row=None, r_win=None):
-    """회사 하나의 세 겹 재료 — string 입력에 합친다(inp.update). 서버와 과거 검증이 같은 함수."""
-    return {"fs": fs, "sec2": sec2, "ind": ind_of(code, fs, sec2, tots), "top": top_of(fs, sec2, ranks), "drop": drop_of(drop_row, r_win)}
+def fit_inputs(code, fs, sec2, tots, ranks, drop_row=None, r_win=None, fs_why=None):
+    """회사 하나의 세 겹 재료 — string 입력에 합친다(inp.update). 서버와 과거 검증이 같은 함수. fs_why = fs 가 None 인 까닭(fs_none_why)."""
+    return {"fs": fs, "fs_why": fs_why, "sec2": sec2, "ind": ind_of(code, fs, sec2, tots), "top": top_of(fs, sec2, ranks, fs_why), "drop": drop_of(drop_row, r_win)}
 
 
-def body_of(fs, gates):
+def body_of(fs, gates, why=None):
     """① 본질 — 아니다: 빨간불(위험 · 둔화 — G-1) · 지배순이익 4분기 합 ≤ 0 · 영업이익 4분기 합 ≤ 0(매출 줄이 있는 회사) · 지배순이익 4분기 합 1년 −5% 넘게 줄었다.
-    모름: 원장 없음 · 마지막 분기가 200일 넘게 앞 · 4분기 합 또는 1년 전 4분기 합을 모름. 맞다: 그 밖."""
+    모름: 원장 없음 · 마지막 분기가 200일 넘게 앞 · 4분기 합(매출 줄이 있으면 영업이익도) 또는 1년 전 4분기 합을 모름. 맞다: 그 밖.
+    why = fs 가 None 일 때 까닭(fs_none_why). −5% 는 맞다(경계 — 부동소수로 −5.000000000000004 가 되지 않게 6자리로 견준다)."""
     red = [g for g in gates or () if g.get("key") in BODY_GATES]
     if red:
         return {"v": "no", "why": "빨간불 " + " · ".join(g["name"] for g in red)}
     if not fs:
-        return _unk("가속도 원장 없음")
+        return _unk(why or "가속도 원장 없음")
     if fs["stale"]:
         return _unk("마지막 분기 %s — 200일 넘게 지남" % (fs.get("lab") or "—"))
     ni, ni4, op = fs["ni"], fs["ni4"], fs["op"]
@@ -499,6 +527,8 @@ def body_of(fs, gates):
         return _unk("지배순이익 4분기 합을 모름(%s)" % (fs.get("lab") or "—"))
     if ni <= 0:
         return {"v": "no", "why": "지배순이익 4분기 합 적자(%s)" % fs.get("lab")}
+    if op is None and fs.get("rev") is not None:      # 등록 글: 4분기 합을 모르면 모름(전엔 건너뛰어 지배순이익만으로 맞다가 날 수 있었다)
+        return _unk("흑자 · 영업이익 4분기 합을 모름(%s)" % fs.get("lab"))
     if op is not None and fs.get("rev") is not None and op <= 0:
         return {"v": "no", "why": "영업이익 4분기 합 적자(%s)" % fs.get("lab")}
     if ni4 is None:
@@ -506,7 +536,7 @@ def body_of(fs, gates):
     if ni4 <= 0:
         return {"v": "yes", "why": "흑자 전환 — 1년 전 지배순이익 4분기 합은 적자(%s)" % fs.get("lab")}
     gr = (ni / ni4 - 1) * 100
-    if gr < TH["ni"]:
+    if round(gr, 6) < TH["ni"]:
         return {"v": "no", "why": "지배순이익 4분기 합 1년 %s(−5%% 밑, %s)" % (_pct_txt(gr), fs.get("lab")), "ni_g": gr}
     return {"v": "yes", "why": "흑자 · 지배순이익 4분기 합 1년 %s(%s)" % (_pct_txt(gr), fs.get("lab")), "ni_g": gr}
 
@@ -522,7 +552,7 @@ def fit_of(inp, gates=None):
     """세 겹 판정 {body, ground{v, su, ind, top}, drop, tier}. ② = 셋 가운데 하나라도 맞다면 맞다 · 셋 다 모르면 모름 · 그 밖 아니다.
     inp 에 fs · ind · top · drop 이 없으면(옛 호출 · 시험) 그 칸은 모름 → 묶음 D."""
     gates = gates_of(inp) if gates is None else gates
-    body = body_of(inp.get("fs"), gates)
+    body = body_of(inp.get("fs"), gates, inp.get("fs_why"))
     parts = {"su": su_of(inp.get("syn")), "ind": inp.get("ind") or _unk("업황 재료 없음"), "top": inp.get("top") or _unk("경쟁력 재료 없음")}
     vs = [p["v"] for p in parts.values()]
     gv = "yes" if "yes" in vs else ("unk" if all(v == "unk" for v in vs) else "no")
@@ -889,10 +919,11 @@ def month_due(today, ready=MAT_MONTH_READY):
     return "%04d%02d" % (y, m)
 
 
-def material(key, name, val, kind, today, note=None):
+def material(key, name, val, kind, today, note=None, bad=None):
     """재료 날짜 줄 한 칸 {key, name, val, kind, stale, note}. kind = day('YYYYMMDD' — 오늘까지 평일로 MAT_DAY_LAG 일 넘게 묵으면 stale) ·
     q('YYYYQn' — 보고 기한이 지난 가장 최근 분기보다 앞이면 stale) · m('YYYYMM' — month_due 보다 앞이면 stale) ·
-    info(묵음 판정 없음, val 이 없을 때만 stale). val 이 없으면 stale. 화면에 내기 전 beads_view 가 그날 날짜로 다시 판정한다(rejudge)."""
+    info(묵음 판정 없음, val 이 없을 때만 stale). val 이 없으면 stale. 화면에 내기 전 beads_view 가 그날 날짜로 다시 판정한다(rejudge).
+    bad = 날짜와 무관하게 빨강인 까닭(덩달아 하락 표 기준일 ≠ 판정일 · 규칙판 다름 · 업종 코드 0곳 등, 2026-12-17) — 있으면 늘 stale."""
     if kind == "day":
         try:
             st = weekdays_between(_d8(val), today) > MAT_DAY_LAG
@@ -904,7 +935,10 @@ def material(key, name, val, kind, today, note=None):
         st = not val or str(val) < month_due(today)
     else:
         st = val is None
-    return {"key": key, "name": name, "val": val, "kind": kind, "stale": bool(st), "note": note}
+    out = {"key": key, "name": name, "val": val, "kind": kind, "stale": bool(st or bad), "note": note}
+    if bad:
+        out["bad"] = bad
+    return out
 
 
 def rejudge(mats, today):
@@ -912,7 +946,7 @@ def rejudge(mats, today):
     out = []
     for m in mats or ():
         if isinstance(m, dict) and m.get("kind"):
-            out.append(material(m.get("key"), m.get("name"), m.get("val"), m.get("kind"), today, m.get("note")))
+            out.append(material(m.get("key"), m.get("name"), m.get("val"), m.get("kind"), today, m.get("note"), m.get("bad")))
         else:
             out.append(m)
     return out

@@ -72,13 +72,30 @@ def test_view_reads_cells_and_beads_row_and_industry_median(monkeypatch, tmp_pat
     pts = [{"n": 8100 + i, "label": "2024Q%d" % (i % 4 + 1), "year": 2024, "q": i % 4 + 1, "fs": "CFS", "기준일": "2024%02d14" % (i + 1), "매출액": 100.0, "매출_TTM": 400.0 + i, "영업이익_TTM": 40.0,
             "영업이익": 10.0, "영업이익_전": 9.0, "가속B": 5.0, "국면": "확장 가속", "주가": 1000.0, "PER_TTM": 20.0 - i, "품질": []} for i in range(10)]   # PER 이 내려와 마지막이 가장 싸다
     monkeypatch.setattr(SRV, "_druck_read", lambda code: {"points": pts, "basis": "매출"})
-    monkeypatch.setattr(SRV, "_beads_gap", lambda code, px: {"dm": 1.0, "dp": -10.0, "label": "2024Q2", "d": "20241014"})
+    monkeypatch.setattr(SRV, "_beads_gap", lambda code, px, *a: {"dm": 1.0, "dp": -10.0, "label": "2024Q2", "d": "20241014"})
     v = SRV.orbit2_view("000001")
     assert v["ind_per"] == {"name": "전기장비", "n": 3, "med": 20.0}            # PER 400 은 뺀다
     assert v["val"]["src"].startswith("가속도") and abs(v["val"]["pct"] - 10) < 1e-9 and v["val"]["label"] == "2024Q2"     # 공시일 PER 11 = 열 중 가장 싸다(칸 기준)
     assert v["val_now"] is None and v["verdict"]["cell"] == "up·cheap" and "50회(20곳)" in v["verdict"]["base"]
     assert v["gap"]["color"] == "blue" and v["verdict"]["gap_line"].startswith("엇갈림 파랑") and v["verdict"]["gate_line"] == "빨간불: 위험 — CB"
     assert len(v["series"]) == 10 and len(v["quarters"]) == 8 and v["cells"]["cells"]["up·cheap"]["n"] == 50
+
+
+def test_gap_leg_is_quarter_end_not_last_day(monkeypatch, tmp_path):
+    """엇갈림 다리 = 마지막 분기 말 종가의 1년 변화(엇갈림 탭 검증 · 문장의 '과거 +2.6%p' 와 같은 정의) — _beads_gap 을 가짜로 바꾸지 않는다.
+    2단계(ed3c35f)에서 _beads_gap 기본값이 '가격 파일 마지막 날'로 바뀌어 궤도 v2 색 165곳이 조용히 바뀌었던 것을 되돌린다(2026-12-17)."""
+    _company(tmp_path, monkeypatch)
+    pts = [{"n": 8100 + i, "label": "%dQ%d" % ((8100 + i) // 4, (8100 + i) % 4 + 1), "fs": "CFS", "기준일": "20260814", "매출액": 100.0, "매출_TTM": 400.0,
+            "영업이익_TTM": 40.0, "영업이익": 10.0, "국면": "확장 가속", "PER_TTM": 10.0, "품질": []} for i in range(6)]
+    lab = pts[-1]["label"]
+    qe = SRV._beads_qend(lab)
+    yago = (SRV.dt.datetime.strptime(qe, "%Y%m%d") - SRV.dt.timedelta(days=365)).strftime("%Y%m%d")
+    px = {yago: 100.0, qe: 150.0, "20261215": 80.0}                      # 분기 말 +50% · 마지막 날 −20%
+    monkeypatch.setattr(SRV, "_druck_read", lambda code: {"points": pts, "basis": "매출"})
+    monkeypatch.setattr(SRV, "_px_file", lambda code: dict(px))
+    v = SRV.orbit2_view("000001")
+    assert v["gap"]["label"] == lab and v["gap"]["pd"] == qe and abs(v["gap"]["dp"] - 50.0) < 1e-9
+    assert SRV._beads_qend("2026Q3") == "20260930" and SRV._beads_qend(None) is None
 
 
 def test_px_summary_and_monthly_and_readonly_mine(monkeypatch, tmp_path):

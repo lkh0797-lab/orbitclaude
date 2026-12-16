@@ -256,6 +256,9 @@ def test_material_staleness():
     # 저장된 칸을 오늘 기준으로 다시 판정
     m = KM.material("xs", "주가 단면", "20261215", "day", today)
     assert not m["stale"] and KM.rejudge([m], dt.date(2026, 12, 28))[0]["stale"] and not m["stale"]
+    # 날짜와 무관한 빨강(bad) — 다시 판정해도 남는다(덩달아 하락 표 기준일 ≠ 판정일 등)
+    b = KM.material("swept", "덩달아 하락", "20261216", "day", today, "노트", "표 기준일 12-16 ≠ 판정일 12-15")
+    assert b["stale"] and b["bad"].startswith("표 기준일") and KM.rejudge([b], today)[0]["stale"] and "bad" not in KM.material("xs", "x", "20261216", "day", today)
     assert KM.material("syn", "수주", "20261123", "day", today)["stale"]
     assert KM.material("val", "값", "2026Q2", "q", today)["stale"] and not KM.material("val", "값", "2026Q3", "q", today)["stale"]
     assert KM.material("x", "없음", None, "day", today)["stale"] and not KM.material("rep", "리포트", "데워짐", "info", today)["stale"]
@@ -271,13 +274,15 @@ def _kn(n, days=45):
     return (KM._d8(KM._qend_n(n)) + dt.timedelta(days=days)).strftime("%Y%m%d")
 
 
-def _ledger(n0, k, ni=10.0, rev=100.0, op=8.0, eq=400.0, stub=()):
-    """분기 점 k 개 — 분기마다 지배순이익 ni(함수면 i 를 받는다) · 매출_TTM rev · 영업이익_TTM op · 자본총계 eq."""
+def _ledger(n0, k, ni=10.0, rev=100.0, op=8.0, eq=400.0, stub=(), op_none=()):
+    """분기 점 k 개 — 분기마다 지배순이익 ni(함수면 i 를 받는다) · 매출액 rev/4 · 영업이익 op/4(4분기 합 = rev · op) · 자본총계 eq.
+    원장의 매출_TTM · 영업이익_TTM 도 같이 둔다(fin_summary 는 2026-12-17 부터 그날 아는 분기를 직접 더한다)."""
     out = []
     for i in range(k):
         n = n0 + i
-        out.append({"n": n, "label": "%dQ%d" % (n // 4, n % 4 + 1), "기준일": _kn(n), "지배순이익": ni(i) if callable(ni) else ni,
-                    "매출_TTM": rev(i) if callable(rev) else rev, "영업이익_TTM": op, "자본총계": eq, "품질": ["stub"] if i in stub else []})
+        out.append({"n": n, "label": "%dQ%d" % (n // 4, n % 4 + 1), "기준일": _kn(n), "지배순이익": ni(i) if callable(ni) else ni, "fs": "CFS",
+                    "매출액": rev / 4, "영업이익": None if i in op_none else op / 4, "매출_TTM": rev, "영업이익_TTM": op, "자본총계": eq,
+                    "품질": ["stub"] if i in stub else []})
     return out
 
 
@@ -288,6 +293,13 @@ def test_fit_constants_are_the_swept_tab_rules():
     for k, b, nm in (("64191", None, "가"), ("26110", "영업이익", "나"), ("26110", "매출", "다"), ("71500", None, "라홀딩스"), ("64992", None, "마"), ("20", None, "SK지주")):
         assert KM.is_fin(k, b) == SW.is_fin(k, b) and KM.is_hold(k, nm) == SW.is_hold(k, nm)
     assert all(KM._qend_n(n) == SW.qend(n) for n in (8100, 8101, 8102, 8103))
+    # ③ 이 읽는 표의 규칙판 — 휩쓸림.py 상수와 같다 · 표가 다르면 다른 칸을 적는다(2026-12-17)
+    R = KM.SWEPT_RULES
+    assert (R["v"], R["w"], R["drop"], tuple(R["share"]), R["peers_min"], R["fin_stale"]) == (SW.VERSION, SW.W, SW.DROP, SW.SHARE, SW.PEERS_MIN, SW.FIN_STALE)
+    th = {"w": 120, "drop": -20.0, "share": [0.25, 0.75], "peers_min": 5, "fin_stale": 200, "val": [30.0, 75.0, 8]}
+    assert KM.swept_rules_diff({"v": 1, "th": th}) == []
+    assert KM.swept_rules_diff({"v": 2, "th": dict(th, w=60)}) == ["v 2 ≠ 1", "w 60 ≠ 120"]
+    assert KM.swept_rules_diff({}) and KM.swept_rules_diff(None)
     assert KM.FIT_TOP == 90.0 and KM.FIT_BTB == 1.0 and KM.BODY_GATES == ("risk", "slow")
 
 
@@ -296,13 +308,22 @@ def test_fin_summary_point_in_time_ttm_and_stale():
     t = _kn(8105)
     fs = KM.fin_summary(pts, t)
     assert fs["lab"] == "2026Q2" and fs["ni"] == 16 + 17 + 18 + 19 and fs["ni4"] == 12 + 13 + 14 + 15 and not fs["stale"]
-    assert abs(fs["opm"] - 8.0) < 1e-9 and abs(fs["roe"] - fs["ni"] / 400 * 100) < 1e-9 and fs["revs"] == [100.0] * 8
+    assert abs(fs["opm"] - 8.0) < 1e-9 and abs(fs["roe"] - fs["ni"] / 400 * 100) < 1e-9 and fs["revs"] == [100.0] * 7 + [None]   # L−7 창은 L−10(원장 밖)부터
     earlier = KM.fin_summary(pts, KM._shift8(t, 1))                    # 하루 앞 — 마지막 분기를 아직 몰랐다
     assert earlier["lab"] == "2026Q1" and earlier["ni"] == 15 + 16 + 17 + 18
     assert KM.fin_summary(_ledger(8096, 10, stub=(8,)), t)["ni"] is None             # 분할 신설 첫 기간이 끼면 4분기 합 없음
     assert KM.fin_summary(pts, "20271231")["stale"] and KM.fin_summary(pts, "20230101") is None
-    hold = KM.fin_summary(_ledger(8096, 10, op=150.0), t)
-    assert hold["opm"] is None                                          # |이익률| > 100 — 지주 지분법 이익(원장 '이익률_비정상')
+    big = KM.fin_summary(_ledger(8096, 10, op=-613.6), t)
+    assert abs(big["opm"] + 613.6) < 1e-9                               # ±100% 상한 없음 — 등록 글(G-3)에 없던 규칙(2026-12-17 뺌)
+    # 매출 · 영업이익 4분기 합도 그날 알던 분기만 — 앞 분기(2025Q4)가 뒤에 정정돼 기준일이 t 뒤면 원장 TTM 이 있어도 모른다
+    am = _ledger(8096, 10)
+    am[7]["기준일"] = "20270115"                                        # 정정 접수일 — t 뒤
+    fa = KM.fin_summary(am, t)
+    assert fa["lab"] == "2026Q2" and fa["rev"] is None and fa["op"] is None and fa["opm"] is None and fa["ni"] is None
+    assert fa["revs"][0] is None and fa["revs"][4] == 100.0           # L−4 창(2024Q4~2025Q3)은 다 안다
+    zero = _ledger(8096, 10)
+    zero[9]["매출액"] = 0.0
+    assert KM.fin_summary(zero, t)["rev"] is None                       # 원장 매출_TTM 과 같은 규칙 — 매출 0 분기가 끼면 없음
     assert KM.fin_summary(_ledger(8096, 10, eq=-5.0), t)["roe"] is None
 
 
@@ -326,6 +347,24 @@ def test_body_rules_and_magenta_is_not_body():
     assert KM.body_of(short, [])["v"] == "unk"
     assert KM.body_of(KM.fin_summary(_ledger(8096, 10), "20271231"), [])["v"] == "unk"     # 200일 넘게 묵음
     assert KM.body_of(None, [])["v"] == "unk"
+    # 2026-12-17 — 등록 글대로: 매출 줄이 있는데 영업이익 4분기 합을 모르면 모름 · 정확히 −5% 는 맞다
+    opu = KM.fin_summary(_ledger(8096, 10, op_none=(8,)), _kn(8105))
+    assert opu["op"] is None and opu["rev"] is not None
+    assert KM.body_of(opu, []) == {"v": "unk", "why": "흑자 · 영업이익 4분기 합을 모름(2026Q2)"}
+    m5 = KM.fin_summary(_ledger(8096, 10, ni=lambda i: 25.0 if i < 6 else 23.75), _kn(8105))   # 100 → 95
+    assert (m5["ni"] / m5["ni4"] - 1) * 100 < -5.0 and KM.body_of(m5, [])["v"] == "yes"
+    assert KM.body_of(None, [], "원장에 자료 분기 없음(결산월이 달라 못 쌓음 · 리츠 등)")["why"].startswith("원장에 자료 분기 없음")
+
+
+def test_fs_none_why_splits_no_ledger_and_no_data_quarters():
+    """fs 가 None 인 까닭 — 원장 없음 · 원장은 있는데 자료 분기 0(val_input 과 같은 가름) · 그날 아는 분기 없음."""
+    assert KM.fs_none_why(None, "20261215") == "가속도 원장 없음" and KM.fs_none_why([], "20261215") == "가속도 원장 없음"
+    assert KM.fs_none_why([{"n": 8100}], "20261215").startswith("원장에 자료 분기 없음")
+    assert KM.fs_none_why([{"n": 8100, "fs": "CFS", "기준일": "20270101"}], "20261215").startswith("그날(20261215) 알던 원장 분기 없음")
+    f = KM.fit_inputs("A", None, "26", {}, {}, None, None, "원장에 자료 분기 없음(결산월이 달라 못 쌓음 · 리츠 등)")
+    assert f["top"]["why"].startswith("원장에 자료 분기 없음") and f["fs_why"].startswith("원장에 자료 분기 없음")
+    fit = KM.fit_of(dict(f, syn=None))
+    assert fit["body"]["why"].startswith("원장에 자료 분기 없음")
 
 
 def _fs(revs, opm=10.0, roe=10.0, fin=False, hold=False, stale=False):
@@ -369,14 +408,30 @@ def test_top_is_both_opm_and_roe_top_ten_percent():
     assert KM.top_of(four["C4"], "26", KM.industry_ranks(four, {c: "26" for c in four}))["v"] == "unk"
     fin = {"F%d" % i: _fs([None] * 8, opm=None, roe=float(i), fin=True) for i in range(1, 11)}
     assert KM.top_of(fin["F10"], "64", KM.industry_ranks(fin, {c: "64" for c in fin}))["v"] == "yes"       # 금융 — ROE 하나
-    assert KM.top_of(_fs([1.0] * 8, opm=50.0, roe=50.0, hold=True), "26", ranks)["v"] == "unk"
+    # 지주 규칙 없음(2026-12-17 — 등록 글에 없었다): 지주도 같은 잣대로 재고, 지주의 이익률도 순위 표본에 든다
+    assert KM.top_of(_fs([1.0] * 8, opm=50.0, roe=50.0, hold=True), "26", ranks)["v"] == "yes"
+    hr = KM.industry_ranks(dict(fsums, H=_fs([1.0] * 8, opm=3.0, roe=3.0, hold=True)), dict(sec, H="26"))
+    assert len(hr["26"]["opm"]) == 11 and len(hr["26"]["roe"]) == 11
     assert KM.top_of(_fs([1.0] * 8, stale=True), "26", ranks)["v"] == "unk" and KM.top_of(None, "26", ranks)["v"] == "unk"
+    # 까닭 글 — '상위 N%' 는 올림(문턱 못 넘은 89.9 가 '상위 10%' 로 안 보이게) · N곳은 지표마다 순위 표본 수
+    opm20 = {"C%d" % i: _fs([1.0] * 8, opm=float(i), roe=float(i)) for i in range(1, 21)}
+    roe_only = {"R%d" % i: _fs([1.0] * 8, opm=None, roe=100.0 + i, fin=True) for i in range(1, 3)}
+    r = KM.industry_ranks(dict(opm20, **roe_only), {c: "26" for c in list(opm20) + list(roe_only)})
+    t = KM.top_of(opm20["C19"], "26", r)                                   # 이익률 20곳 중 19등 = 92.5 · ROE 22곳 중 = 84.1
+    assert t["v"] == "no" and t["n_opm"] == 20 and t["n"] == 22
+    assert t["why"] == "업종 안 영업이익률 19.0%(20곳 가운데 상위 8%) · ROE 19.0%(22곳 가운데 상위 16%) — 상위 10% 안 아님"
+    vals = [float(i) for i in range(1, 75)]                                # 74곳 안 67 = 가운데 자리 89.86(동진쎄미켐 꼴) — 반올림이면 '상위 10%'
+    near = KM.top_of(_fs([1.0] * 8, opm=67.0, roe=74.0), "26", {"26": {"opm": vals, "roe": vals}})
+    assert near["v"] == "no" and 89.8 < near["opm_p"] < 89.9 and "영업이익률 67.0%(74곳 가운데 상위 11%)" in near["why"]
 
 
 def test_drop_reads_swept_row_and_does_not_assume_up():
     row = {"cls": "swept", "r": -30.5, "mkt_p": -26.6, "sec_p": -2.0, "own_p": -1.9, "share": 0.062}
     d = KM.drop_of(row)
     assert d["v"] == "yes" and d["share"] == 0.062 and "회사 몫 6%" in d["why"]
+    # 반반인데 '회사 몫 75%' 로 찍히지 않게(ISC 0.747 · 진성티이씨 표에 0.75) — 26~74% 로 자른다
+    assert "회사 몫 74%" in KM.drop_of(dict(row, cls="mixed", share=0.747))["why"] and "회사 몫 74%" in KM.drop_of(dict(row, cls="mixed", share=0.75))["why"]
+    assert "회사 몫 26%" in KM.drop_of(dict(row, cls="mixed", share=0.252))["why"] and "회사 몫 75%" in KM.drop_of(dict(row, cls="own", share=0.75))["why"]
     assert KM.drop_of(dict(row, cls="mixed"))["v"] == "half" and KM.drop_of(dict(row, cls="own"))["v"] == "no"
     assert KM.drop_of(None, -8.0)["v"] == "up" and KM.drop_of(None, -20.0)["v"] == "unk"           # 표에 없는데 −20% 넘게 빠짐 — 모름
     assert KM.drop_of(None, None)["v"] == "unk" and KM.drop_of({"cls": None, "r": -5.0})["v"] == "up"

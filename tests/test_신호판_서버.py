@@ -90,7 +90,11 @@ def test_gap_material_from_druck_points(monkeypatch):
     assert g["label"] == lab and abs(g["dm"] - 2.0) < 1e-9 and abs(g["dp"] + 20.0) < 1e-9 and g["d"] == "20260814" and g["pd"] == D
     assert SRV.KM.gap_of(g["dm"], g["dp"]) == "blue"
     assert SRV._beads_gap("000001", px)["pd"] == D                       # 판단일을 안 주면 가격 파일 마지막 날
-    assert abs(SRV._beads_gap("000001", px, None, D, r12=-31.5)["dp"] + 31.5) < 1e-9     # 단면의 1년 수익률이 있으면 그대로
+    # 다리 = 가격 파일 원 종가(과거 검증 W.ret 과 같은 식) — 상한가 하루(통합 종가 1.318배)를 분할로 읽지 않는다(2026-12-17: DSC인베스트먼트 −2.6 → −26.1)
+    up = {yago: 7260.0, "20261112": 6160.0, "20261113": 8120.0, D: 7070.0}
+    g2 = SRV._beads_gap("000001", up, None, D)
+    assert abs(g2["dp"] - (7070.0 / 7260.0 - 1) * 100) < 1e-9 and SRV.KM.gap_of(g2["dm"], g2["dp"]) is None   # −2.6% — 문턱 −5% 안, 파랑 아님
+    assert SRV._beads_r12(up, D) == g2["dp"] and SRV._beads_r12(up, None) is None
     assert SRV._beads_gap("000001", {})["dp"] is None                   # 주가 없으면 dp 없음 → 자료 없는 신호
 
 
@@ -219,7 +223,7 @@ class _SyncThread:
         self.t(*self.a, **self.k)
 
 
-def _bead_env(monkeypatch, tmp_path, ex):
+def _bead_env(monkeypatch, tmp_path, ex, sw=None, before=None, ok=True):
     """_run_beads 를 회사 셋으로 한 번 — 가격 파일 · 원장 · 저평가 · 수출 · 덩달아 하락은 가짜, 결과는 _atomic_json 에서 가로챈다."""
     today = SRV.dt.date.today()
     d = lambda k: (today - SRV.dt.timedelta(days=k)).strftime("%Y%m%d")
@@ -258,8 +262,14 @@ def _bead_env(monkeypatch, tmp_path, ex):
     (tmp_path / "수출추적" / "result.json").write_text(json.dumps({"month": "202611", "items": [
         {"code": "A00001", "status": "ok", "signals": {"state": "자료 끊김"}}, {"code": "B00002", "status": "ok", "grade": "B"}]}), encoding="utf-8")
     (tmp_path / "휩쓸림").mkdir()
-    (tmp_path / "휩쓸림" / "result.json").write_text(json.dumps({"asof": D, "win_from": d(170), "rows": [
-        {"code": "A00001", "cls": "swept", "r": -30.0, "mkt_p": -20.0, "sec_p": -5.0, "own_p": -5.0, "share": 0.17}]}), encoding="utf-8")
+    swj = {"asof": D, "win_from": d(170), "v": 1, "rules": {"hash": "h"}, "th": {"w": 120, "drop": -20.0, "share": [0.25, 0.75], "peers_min": 5, "fin_stale": 200},
+           "rows": [{"code": "A00001", "cls": "swept", "r": -30.0, "mkt_p": -20.0, "sec_p": -5.0, "own_p": -5.0, "share": 0.17}]}
+    if sw is not None:
+        swj = sw(swj, d)
+    (tmp_path / "휩쓸림" / "result.json").write_text(swj if isinstance(swj, str) else json.dumps(swj), encoding="utf-8")
+    seen["px"], seen["D"] = px, D
+    if before is not None:
+        before()
     for nm, f in (("_disc_risk", lambda: {}), ("_kis_snapshot", lambda: {}), ("_kis_meta", lambda: {"date": D}), ("_beads_chart", lambda: ({}, None, False)),
                   ("_listed_names", lambda: {}), ("_universe_info", lambda: ({}, None)), ("sector_map", lambda: {}), ("_beads_mine", lambda: {}),
                   ("_beads_chain", lambda code, names, xs: None), ("_beads_rep", lambda code, price, since: None), ("_ksic_of", lambda corp: "29"),
@@ -270,6 +280,8 @@ def _bead_env(monkeypatch, tmp_path, ex):
     got = {}
     monkeypatch.setattr(SRV, "_atomic_json", lambda p, obj: got.update(p=p, obj=obj))
     SRV._run_beads()
+    if not ok:
+        return got.get("obj"), D, seen
     assert SRV.BEADS["error"] is None and SRV.BEADS["running"] is False
     return got["obj"], D, seen
 
@@ -282,8 +294,14 @@ def test_run_beads_wiring_day_value_dip_export_materials(monkeypatch, tmp_path):
     assert seen["max"] and all(m <= D for m in seen["max"])                              # 값 = 원장 now_per, 가격은 기준일까지 자름
     assert rows["A00001"]["per"] == 10.0
     mats = {m["key"]: m for m in res["materials"]}
-    assert list(mats) == ["xs", "val", "gap", "value", "syn", "exlead", "swept", "toppick", "risk", "kis", "chart", "rep", "text"]
+    assert list(mats) == ["xs", "val", "gap", "value", "syn", "exlead", "swept", "ksic", "toppick", "risk", "kis", "chart", "rep", "text"]
     assert mats["val"]["val"] == "2026Q3" and mats["xs"]["val"] == D and mats["swept"]["val"] == D
+    assert not mats["swept"]["stale"] and "bad" not in mats["swept"]                       # 표 기준일 = 판정일 · 규칙판 같음
+    assert mats["ksic"]["val"] == "3곳" and mats["ksic"]["stale"] and "원장" in mats["ksic"]["bad"]   # 업종 코드는 있는데 원장 0곳 — 업황 · 경쟁력 모두 모름
+    fm = res["fit_meta"]
+    assert fm["judge_day"] == D == fm["swept_asof"] and fm["swept_rules"]["diff"] == [] and fm["n_skipped"] == 0 == fm["n_fit_err"]
+    assert all(r["fit"]["body"]["why"] == "가속도 원장 없음" for r in rows.values())
+    assert all(r["px"]["r12"] == SRV._beads_r12(seen["px"][c], D) for c, r in rows.items())   # 화면 '주가 1년' = 엇갈림 다리(원 종가)
     assert mats["exlead"]["val"] == "202611" and mats["exlead"]["kind"] == "m"            # 수출 칸 = 통관 달(메모 조립 시각 아님)
     assert mats["text"]["val"].endswith("낡음 3곳")
     dip = {c: r["beads"]["dip"] for c, r in rows.items()}
@@ -292,6 +310,52 @@ def test_run_beads_wiring_day_value_dip_export_materials(monkeypatch, tmp_path):
     assert exp["A00001"].get("cut") and not exp["A00001"].get("err") and exp["B00002"]["known"]   # 자료 끊김은 '못 읽음'이 아니다
     assert all(r["tier"] in ("A", "B", "C", "D") and set(r["fit"]) >= {"body", "ground", "drop"} for r in rows.values())
     assert rows["A00001"]["fit"]["drop"]["v"] == "yes"                                    # ③ = 덩달아 하락 표
+
+
+def test_run_beads_marks_swept_day_and_rules_mismatch(monkeypatch, tmp_path):
+    """③ 표 기준일 ≠ 판정일 · 표 규칙판 다름 — 판정은 그대로 표를 읽되 재료 칸을 빨강으로, 두 날짜를 결과에 남긴다(2026-12-17)."""
+    def sw(j, d):
+        j["asof"], j["th"] = d(0), dict(j["th"], w=60)
+        return j
+    res, D, _ = _bead_env(monkeypatch, tmp_path, {"rows": [], "at": 5.0, "basis": "202611"}, sw=sw)
+    m = {x["key"]: x for x in res["materials"]}["swept"]
+    assert m["stale"] and "≠ 판정일" in m["bad"] and "w 60 ≠ 120" in m["bad"] and "≠ 판정일" in m["note"]
+    assert res["fit_meta"]["judge_day"] == D != res["fit_meta"]["swept_asof"] and res["fit_meta"]["swept_rules"]["diff"] == ["w 60 ≠ 120"]
+    assert {r["code"]: r for r in res["rows"]}["A00001"]["fit"]["drop"]["v"] == "yes"     # 판정 규칙은 안 바뀐다
+
+
+def test_run_beads_unreadable_swept_keeps_previous_result(monkeypatch, tmp_path):
+    """덩달아 하락 표가 있는데 못 읽으면 — ③ 이 모두 모름인 결과(A 0 · B 0)를 저장하지 않고 오류로 끝나 앞 결과를 둔다."""
+    monkeypatch.setattr(SRV.time, "sleep", lambda s: None)
+    res, D, _ = _bead_env(monkeypatch, tmp_path, {"rows": [], "at": 5.0, "basis": "202611"}, sw=lambda j, d: "{깨진", ok=False)
+    assert res is None and "덩달아 하락 표를 못 읽음" in SRV.BEADS["error"] and SRV.BEADS["running"] is False
+
+
+def test_run_beads_one_company_error_does_not_drop_all(monkeypatch, tmp_path):
+    """한 회사의 예외가 전 종목 계산을 버리지 않는다 — 세 겹 재료 오류는 그 회사만 모름, 줄 만들기 오류는 그 회사만 빠짐(2026-12-17)."""
+    KMm = SRV.KM
+    fin0, exp0 = KMm.fin_summary, KMm.explain
+    calls = []
+
+    def fin(points, t, fin=False, hold=False, stale=200):
+        calls.append(1)
+        if len(calls) == 2:
+            raise TypeError("n 이 정수가 아님")
+        return fin0(points, t, fin, hold, stale)
+
+    def explain(inp):
+        if inp["code"] == "C00003":
+            raise ValueError("글 조립 실패")
+        return exp0(inp)
+
+    def before():
+        monkeypatch.setattr(KMm, "fin_summary", fin)
+        monkeypatch.setattr(KMm, "explain", explain)
+    res, D, _ = _bead_env(monkeypatch, tmp_path, {"rows": [], "at": 5.0, "basis": "202611"}, before=before)
+    rows = {r["code"]: r for r in res["rows"]}
+    assert set(rows) == {"A00001", "B00002"} and list(res["skipped"]) == ["C00003"] and list(res["fit_err"]) == ["B00002"]
+    assert rows["B00002"]["fit"]["body"]["why"].startswith("세 겹 재료 계산 오류 — TypeError") and rows["B00002"]["tier"] == "D"
+    assert res["fit_meta"]["n_skipped"] == 1 and res["fit_meta"]["n_fit_err"] == 1
 
 
 def test_run_beads_export_error_marks_rows_and_material(monkeypatch, tmp_path):
