@@ -3085,6 +3085,7 @@ details.infclockwrap{margin-top:12px}details.infclockwrap>summary{cursor:pointer
 .bdChip.unk{border-style:dashed;color:var(--faint)}
 .bdChip.gate{background:var(--del);color:#fff;border-color:var(--del)}
 .bdTbl td.bdK{font-weight:700;color:var(--accent)}
+.bdMat{font-size:var(--fs-3);color:var(--dim);line-height:1.7;margin:-4px 0 8px}.bdMat b{color:var(--ink);font-weight:600}.bdMat .old,.bdMat .old b{color:var(--del);font-weight:700}.bdMat span[title]{cursor:help}
 /* 저평가 표 이름 → 기본적분석 요약 팝업(2026-10-22) — 앱 색 토큰 그대로(라이트 · 다크) */
 .vfpBg{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(20,18,15,.42);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);word-break:keep-all;animation:vfpIn .14s ease-out both}
 .vfpPop{width:min(720px,100%);max-height:86vh;display:flex;flex-direction:column;overflow:hidden;border-radius:14px;background:var(--panel);color:var(--ink);border:1px solid var(--line);box-shadow:0 30px 80px -24px rgba(0,0,0,.45);font:400 var(--fs-4)/1.6 var(--sans);text-align:left;animation:vfpUp .2s cubic-bezier(.2,.8,.2,1) both}
@@ -10700,8 +10701,8 @@ function bdTable(rows, D){
       if(k==='k'){ v=r.k+'/'+r.n_known; cls='num bdK'; tip='근거 신호 켜진 수 / 관측 가능한 수(다섯 중) · 참고 켜짐 '+r.k_ref; }
       else if(k==='px'){ v=px.px==null?'—':Math.round(px.px).toLocaleString('ko-KR'); tip='종가 '+tpD(px.d); }
       else if(k==='dd'){ v=tpP(px.dd); cls='num '+tpTone(px.dd); tip='52주 고점 대비'; }
-      else if(k==='r3'){ v=tpP(px.r3)+(px.p3==null?'':' ('+Math.round(px.p3)+')'); cls='num '+tpTone(px.r3); tip='3개월 수익률 · 괄호 = 전 종목 가운데 자리(백분위)'; }
-      else if(k==='per'){ v=(r.per==null?'—':tpN(r.per,1))+(r.per_pct==null?'':' ('+Math.round(r.per_pct)+'%)'); tip='풍경 PER · 괄호 = 자기 최근 40분기 가운데 지금보다 싼 비율(30 이하 = 값 신호)'; }
+      else if(k==='r3'){ v=tpP(px.r3)+(px.p3==null?'':' ('+Math.round(px.p3)+')'); cls='num '+tpTone(px.r3); tip='3개월 수익률 · 괄호 = 전 종목 가운데 자리(백분위)'+(px.stale?' — 마지막 종가 '+tpD(px.d)+', 7일 넘게 거래가 끊겨 자리를 매기지 않는다':''); }
+      else if(k==='per'){ v=(r.per==null?'—':tpN(r.per,1))+(r.per_pct==null?'':' ('+Math.round(r.per_pct)+'%)'); tip='지금 PER = 단면 기준일 종가 ÷ 가속도 원장 마지막 분기 지배 EPS(4분기 합) · 괄호 = 자기 최근 40분기 PER 가운데 지금 이하 비율(30 이하 = 값 신호)'; }
       else if(k==='cap'){ v=r.cap_rank==null?'—':r.cap_rank+'위'; }
       else if(k==='mine'){ tr.appendChild(bdMineTd(r.mine||{})); return; }
       const td=el('td',cls,v); if(tip) td.title=tip; tr.appendChild(td); });
@@ -10788,7 +10789,7 @@ async function viewBeads(p, run){
   if(d.error){ body.appendChild(el('div','err',d.error)); return; }
   const R=d.result, B=d.bt, RUN=d.run||{};
   S.bdBase=(d.base_keys||[]).length||5;
-  if(RUN.running){ const pr=el('div','prog'); pr.appendChild(el('span',null,'신호를 모으는 중 — 저평가 · 시너지 · 수출 · 가속도 · 탑픽 · 풍경 · 궤도 · 밸류체인 · 스캔 일지 · 리포트 · 공시 위험 캐시를 읽는다(네트워크 없음, 1~3분)'));
+  if(RUN.running){ const pr=el('div','prog'); pr.appendChild(el('span',null,'신호를 모으는 중 — 저평가 · 시너지 · 수출 · 가속도 · 탑픽 · 궤도 · 밸류체인 · 스캔 일지 · 리포트 · 공시 위험 캐시와 가격 파일(주가 단면)을 읽는다(네트워크 없음, 2~7분)'));
     const bar=el('div','bar'); const i=el('i'); i.style.width='30%'; bar.appendChild(i); pr.appendChild(bar); body.appendChild(pr);
     setTimeout(()=>{ if(box.isConnected&&S.tab==='beads') viewBeads(p,false); },5000); }
   else if(RUN.error) body.appendChild(el('div','err','마지막 계산이 실패했다: '+RUN.error));
@@ -10798,6 +10799,7 @@ async function viewBeads(p, run){
   const l1=el('div','tpLine'); l1.appendChild(el('b',null,'지금 근거 신호 2개↑ · 빨간불 없음 '+nTop+'곳'+(nTop3?' (3개↑ '+nTop3+')':'')));
   l1.appendChild(document.createTextNode(' — 수집한 '+R.n+'곳 가운데. 빨간불이 있는 회사 '+nG+'곳. 주가 단면 '+tpD(R.asof)+' · 계산한 때 '+new Date(R.at*1000).toLocaleString('ko-KR',{hour12:false}).slice(0,-3)+(R.secs?' ('+R.secs+'초)':'')+'.'));
   body.appendChild(l1);
+  if(R.materials) body.appendChild(bdMaterials(R.materials, d.src_newer, RUN));
   const l2=el('div','tpLine sub'); const pp=B&&B.primary;
   if(pp){ l2.appendChild(el('b',null,'과거 검증: '+(bdLabel[pp.label]||pp.label||'표본 부족'))); l2.appendChild(document.createTextNode(' — '+B.dates[0].slice(0,4)+'~'+B.dates[1].slice(0,4)+' 보고서 접수일마다 그날 재료로 신호를 다시 세어, 빨간불 없는 회사 가운데 근거 신호 2개↑ 켜진 묶음이 1개 켜진 묶음보다 12개월 초과수익 중앙이 '+tpPp(pp.diff,1)+' (회사 90% '+tpCI(pp.ci)+' · 해 '+tpCI(pp.ci_year)+' · ~2019 '+tpPp(pp.early,1)+' · 2020~ '+tpPp(pp.late,1)+'). 탭 하나하나는 그 탭에서 이미 쟀고 여기서 잰 건 겹침이 보태는 몫이다.'));
     // 보조 둘을 결론 옆에 — 자료가 다 있는 회사끼리의 차이(자료 없는 신호 몫) · 신호마다 보태는 몫 가운데 음인 것(2026-10-20 결과: 값)
@@ -10830,8 +10832,21 @@ async function viewBeads(p, run){
   body.appendChild(blk);
   if(B) body.appendChild(bdEvidence(B,d));
   const sr=R.src||{};
-  body.appendChild(el('div','finnote','재료 시각 — 저평가 '+(sr.value?new Date(sr.value*1000).toLocaleDateString('ko-KR'):'없음')+' · 시너지 '+(sr.synergy&&sr.synergy.src?sr.synergy.src:'없음(수주 신호 빈)')+' · 수출 선행 '+(sr.exlead?'있음':'없음')+' · 탑픽 판정 '+tpD(sr.toppick)+' · 주가 단면 '+tpD(sr.xs)+' · 공시 위험 '+tpD(sr.risk)+' · 증권사 상태 '+(sr.kis?tpD(sr.kis):'없음')+' · 스캔 일지 '+(sr.chart?tpD(sr.chart):'없음')+' · 리포트 '+(sr.reports?'데워짐':'안 데워짐(자료 없는 신호)')+'. '+
+  body.appendChild(el('div','finnote',(R.materials?'':'재료 시각 — 저평가 '+(sr.value?new Date(sr.value*1000).toLocaleDateString('ko-KR'):'없음')+' · 시너지 '+(sr.synergy&&sr.synergy.src?sr.synergy.src:'없음(수주 신호 빈)')+' · 수출 선행 '+(sr.exlead?'있음':'없음')+' · 탑픽 판정 '+tpD(sr.toppick)+' · 주가 단면 '+tpD(sr.xs)+' · 공시 위험 '+tpD(sr.risk)+' · 증권사 상태 '+(sr.kis?tpD(sr.kis):'없음')+' · 스캔 일지 '+(sr.chart?tpD(sr.chart):'없음')+' · 리포트 '+(sr.reports?'데워짐':'안 데워짐(자료 없는 신호)')+'. ')+
     '문턱은 그 탭 것 그대로(바꾸려면 그 탭에서). 점수를 합치지 않는다 — 탭마다 단위 · 표본이 다르다. 개인 자료(관심 · 보유)는 이 PC 에서만 붙는다.'));
+}
+// 재료 날짜 줄(2026-12-16) — 결론 줄 바로 밑. 신호가 어느 날 재료로 켜졌는지 한눈에, 묵은 재료(매일 재료 4일 넘게 · 분기 재료 = 보고 기한 지난 분기보다 앞)는 빨강.
+// 칸은 서버(신호판.material)가 판정해 넘긴다 — 화면은 그리기만. 마우스를 올리면 설명(note).
+function bdMaterials(M, newer, RUN){
+  const w=el('div','bdMat'); w.appendChild(el('b',null,'재료 날짜 — '));
+  M.forEach((m,i)=>{ if(i) w.appendChild(document.createTextNode(' · '));
+    const v=m.kind==='day'?(m.val?String(m.val).slice(4,6)+'-'+String(m.val).slice(6,8):'없음'):(m.val||'없음');
+    const s=el('span',m.stale?'old':null,m.name+' '+v); const tip=(m.stale?'묵었다 — ':'')+(m.note||'');
+    if(tip) s.title=tip; w.appendChild(s); });
+  const old=M.filter(m=>m.stale).map(m=>m.name);
+  w.appendChild(document.createTextNode(old.length?'. 빨강 = 묵은 재료('+old.join(' · ')+') — 그 신호는 그날 재료로 켜고 껐다.':'.'));
+  if(newer&&newer.length&&!(RUN&&RUN.running)) w.appendChild(document.createTextNode(' 이 결과 뒤에 새로 된 재료: '+newer.join(' · ')+' — 30분 안에 다시 센 적이 없으면 이 탭을 열 때 다시 센다.'));
+  return w;
 }
 
 // ---------------------------------------------------------- 우량 급락 — 꾸준히 버는 큰 회사가 급락했을 때 (/api/qualdip · 우량급락.py · 도구/우량급락_백테스트.py, 2026-10-20)

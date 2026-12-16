@@ -10,7 +10,14 @@
 서버(`beads_view`)와 백테스트(`도구/신호판_백테스트.py`)가 **같은 함수**(`string`)를 부른다 — 입력은 정규화한 dict 하나(아래 `string` 설명).
 켜짐 · 꺼짐 · 자료 없음(그 회사엔 그 자료가 없다)을 가른다: 자료 없는 신호는 K 에서 꺼짐으로 센다(해석 줄 표시 ◌).
 이름(2026-10-21): 처음 '꿰미 · 구슬 · 가림'이었다 — 사용자가 안 와닿는다 해 '신호판 · 신호 · 빨간불'로 바꿨다. 안쪽 이름(beads · BEADS · gates)은 그대로.
+재료 고침(2026-12-16, docs/신호판_목적맞춤_진단_인계.md 1단계 — 규칙 · 문턱은 그대로): 주가 단면을 가격 파일로 한 날에 맞춰 직접 만든다(xs_build),
+값은 가속도 원장 마지막 분기 지배 EPS · 단면 기준일 종가로 다시 잰다, 못 읽은 재료(수출 결과 오류 · 낡은 궤도 요약 · 저평가 계산 밖)와 '없음'을 가른다,
+재료 날짜 줄(materials)은 묵은 재료를 stale 로 표시한다.
 """
+import bisect
+import datetime as dt
+import math
+
 VERSION = 1
 
 # ---------------------------------------------------------------- 문턱(그 탭 것을 복사 — tests/test_신호판.py 가 같음을 고정한다)
@@ -58,9 +65,9 @@ BEADS = [
      "plain": "수익성은 좋아졌는데 주가는 빠졌다 — 영업이익률이 1년 새 올랐는데(매출이 늘었다는 뜻은 아님) 주가는 1년 동안 내린 회사. 시장이 아직 안 알아봤을 수 있는 쪽으로, 신호판 검증에서 다른 신호 위에 얹었을 때 가장 뚜렷하게 보탬이 됐다.",
      "rule": "TTM 영업이익률 1년 변화 ≥ +0.5%p 이고 1년 주가 ≤ −5%(한눈에 판 파랑)",
      "ev": "파랑 +2.6 [+1.1, +4.7] (3,537번, 이긴 53.5%) · 생존 맞춤 +2.3 (앞 기간 +0.2 약함)"},
-    {"key": "val", "name": "값", "tab": "land", "tab_name": "풍경", "kind": "base",
+    {"key": "val", "name": "값", "tab": "druck", "tab_name": "가속도", "kind": "base",
      "plain": "자기 과거에 견줘 싸다 — 지금 PER 이 이 회사가 여태 받아 온 PER 가운데 낮은 쪽(흑자일 때만 잰다). 수주와 같이 켜졌을 때는 좋았지만 주가가 빠진 다른 신호 위에 겹치면 보탬이 없거나 최근엔 오히려 뒤졌다 — 결과를 보고 규칙을 바꾸지 않아 그대로 근거로 센다.",
-     "rule": "PER 자기 역사 하위 30%(화면은 풍경 띠의 전체 분기, 검증은 최근 40분기) · 표본 8분기↑ · 흑자",
+     "rule": "PER 자기 역사 하위 30%(가속도 원장 PER_TTM 최근 40분기 — 검증과 같은 창) · 표본 8분기↑ · 흑자. 지금 PER = 단면 기준일 종가 ÷ 원장 마지막 분기 지배 EPS(4분기 합, DRK.now_per)",
      "ev": "싼 수주 +10.9 [+6.2, +17.3] · PSR 자기 역사 하위 30% +2.2 · 분기 변화 PER 하위 30% +1.4 [−0.1, +3.0](약함) · 저평가 안에서는 반대(−9.5, 뚜렷하지 않음)"},
     {"key": "dip", "name": "눌림", "tab": "val", "tab_name": "저평가", "kind": "base",
      "plain": "이익은 지켰는데 주가만 눌렸다 — 순이익이 거의 안 줄었는데 한 해 고점에서 크게 내린 회사 가운데, 빨간불이 없고 점수까지 넘어 저평가 탭에서 '저평가' 등급을 받은 곳. 빠진 것만으론 시장 수준이고 등급을 받은 쪽이 조금 앞섰다(점수는 같은 자료로 고른 것이라 후할 수 있다).",
@@ -110,11 +117,19 @@ def _bead(on, known=True, **val):
     return d
 
 
+def _nn(**kw):
+    """None 이 아닌 칸만 — 자료 없는 신호에 까닭 · 날짜를 붙일 때(빈 칸으로 결과 파일을 불리지 않게)."""
+    return {k: v for k, v in kw.items() if v is not None}
+
+
 # ---------------------------------------------------------------- 신호 함수 — 정규화한 재료 → 신호
 def bead_exp(x):
-    """수출 — x = {clue, tier, cur, months_label, cur_q, grade} (수출 선행 행) · None 이면 통로 없음(빈)."""
+    """수출 — x = {clue, tier, cur, months_label, cur_q, grade} (수출 선행 행) · {err: 까닭}(수출 추적 결과를 못 읽음 — 자료 없음, '통로 없음'과 가른다)
+    · None 이면 통로 없음(빈)."""
     if not x:
         return _bead(False, False)
+    if x.get("err"):
+        return _bead(False, False, err=str(x["err"]))
     return _bead(bool(x.get("clue")), True, tier=x.get("tier"), cur=_f(x.get("cur")), months=x.get("months_label"), q=x.get("cur_q"), grade=x.get("grade"))
 
 
@@ -135,9 +150,10 @@ def bead_earn(x):
 
 
 def bead_text(x):
-    """글 — x = 최근 정기보고서 궤도 행 {x(배수), tier, label, stamp, gist}. 배수 없음(첫 보고서 · 정정) → 자료 없음."""
+    """글 — x = 최근 정기보고서 궤도 행 {x(배수), tier, label, stamp, gist} · {why: 까닭}(궤도 요약이 없거나 새 보고서 뒤 낡음 — 자료 없음).
+    배수 없음(첫 보고서 · 정정) → 자료 없음."""
     if not x or _f(x.get("x")) is None:
-        return _bead(False, False)
+        return _bead(False, False, **_nn(why=(x or {}).get("why")))
     return _bead(_f(x["x"]) >= TH["text_x"], True, x=_f(x["x"]), tier=x.get("tier"), label=x.get("label"), stamp=x.get("stamp"), gist=x.get("gist"))
 
 
@@ -164,16 +180,29 @@ def bead_gap(x):
 
 
 def bead_val(x):
-    """값 — x = 풍경 decide {per, pct, n, date}. PER 없음(적자) · 표본 < 8 → 자료 없음."""
+    """값 — x = val_input 결과 {per, pct, n, date, q, why}(2026-12-16 까지는 풍경 decide {per, pct, n, date}). PER 없음(적자) · 표본 < 8 → 자료 없음(why = 까닭)."""
     if not x or _f(x.get("pct")) is None or (_f(x.get("per")) or 0) <= 0 or (x.get("n") is not None and int(x["n"]) < TH["val_n"]):
-        return _bead(False, False, per=_f((x or {}).get("per")))
-    return _bead(_f(x["pct"]) <= TH["val_pct"], True, per=_f(x.get("per")), pct=_f(x["pct"]), n=x.get("n"), date=x.get("date"), zone=x.get("zone"))
+        x = x or {}
+        return _bead(False, False, per=_f(x.get("per")), **_nn(why=x.get("why"), q=x.get("q"), date=x.get("date")))
+    return _bead(_f(x["pct"]) <= TH["val_pct"], True, per=_f(x.get("per")), pct=_f(x["pct"]), n=x.get("n"), date=x.get("date"), zone=x.get("zone"),
+                 **_nn(q=x.get("q")))
+
+
+# 눌림 — 저평가 후보 밖 까닭(서버 _run_value 가 남기는 out, 2026-12-16). 앞 여섯은 저평가가 끝까지 재서 '후보 아님'이라 낸 것 → 꺼짐(관측 가능).
+# 뒤 넷은 저평가가 재지 못한 것 → 자료 없음. '?' = 까닭을 남기기 전 결과(주가 단면으로 −25% 넘게 빠진 것만 안다).
+DIP_OUT_KNOWN = ("up", "ni", "ni?", "loss", "per", "?")
+DIP_OUT_UNKNOWN = ("fin", "stale", "nodata", "univ")
 
 
 def bead_dip(x):
-    """눌림 — x = 저평가 행 {tier, score, dd, ni_yoy, red, lab, fell} · None = 52주 −25% 안 빠짐(꺼짐, 안 빈 — 전 종목을 본 결과다)."""
+    """눌림 — x = 저평가 후보 행 {tier, score, dd, ni_yoy, red, lab, fell} · 후보 밖 {out: 까닭(DIP_OUT_*), dd, ni_yoy, per, lab, src}
+    · None = 옛 뜻(52주 −25% 안 빠짐, 꺼짐 — 서버는 2026-12-16 부터 늘 까닭을 넘긴다)."""
     if not x:
         return _bead(False, True, fell=False)
+    o = x.get("out")
+    if o:
+        return _bead(False, o in DIP_OUT_KNOWN, fell=None if o in ("nodata", "univ") else o != "up", out=o,
+                     **_nn(dd=_f(x.get("dd")), ni_yoy=_f(x.get("ni_yoy")), per=_f(x.get("per")), lab=x.get("lab"), src=x.get("src")))
     return _bead(x.get("tier") == "저평가", True, fell=bool(x.get("fell", True)), tier=x.get("tier"), score=_f(x.get("score")), dd=_f(x.get("dd")),
                  ni_yoy=_f(x.get("ni_yoy")), red=list(x.get("red") or []), why=list(x.get("tier_why") or [])[:2], lab=x.get("lab"))
 
@@ -271,7 +300,7 @@ def _line(key, b, inp):
     mark = "●" if b["on"] else ("◌" if not b["known"] else "○")
     if key == "exp":
         if not b["known"]:
-            body = "통관 통로 없음(공장 · 품목이 관세청 집계와 안 맞음)"
+            body = ("수출 추적 결과를 못 읽음 — " + b["err"]) if b.get("err") else "통관 통로 없음(공장 · 품목이 관세청 집계와 안 맞음)"
         else:
             body = "%s단서%s — 아직 공시 안 된 %s 통관 %s(%s)" % (b.get("grade") or "", "" if b["on"] else " 아님", b.get("q") or "분기", _pct_txt(b.get("cur")), b.get("months") or "")
             if b.get("tier"):
@@ -302,7 +331,7 @@ def _line(key, b, inp):
             body = " · ".join(parts) + ((" (%s)" % b["label"]) if b.get("label") else "")
     elif key == "text":
         if not b["known"]:
-            body = "견줄 직전 보고서가 없다"
+            body = b.get("why") or "견줄 직전 보고서가 없다"
         else:
             body = "%s %s 평소 대비 %.1f× (%s)" % (b.get("stamp") or "", b.get("label") or "보고서", b["x"], b.get("tier") or "—")
             if b.get("gist"):
@@ -315,12 +344,32 @@ def _line(key, b, inp):
             body += {"blue": " — 파랑(이익률↑ · 주가↓)", "magenta": " — 자홍(이익률↓ · 주가↑, 빨간불)"}.get(b.get("color"), " — 엇갈리지 않음")
     elif key == "val":
         if not b["known"]:
-            body = "PER 자기 역사 없음(적자 · 표본 8분기 미만 · 풍경 없음)"
+            body = b.get("why") or "PER 자기 역사 없음(적자 · 표본 8분기 미만)"
+            if b.get("per") is not None and not b.get("why"):
+                body += " — PER %.1f배" % b["per"]
         else:
             body = "PER %.1f배 — 자기 과거 PER 가운데 %d%% 자리(30 이하 = 싸다)" % (b["per"], round(b["pct"]))
+            if b.get("q") or b.get("date"):
+                body += " · EPS %s · %s 종가" % (b.get("q") or "—", _md(b.get("date")))
     elif key == "dip":
-        if not b.get("fell", True):
-            body = "52주 고점 −25% 안 빠짐(저평가 후보 밖)"
+        o = b.get("out")
+        dd = ("52주 고점 대비 %+.0f%%" % b["dd"]) if b.get("dd") is not None else None
+        if o == "up" or (not o and not b.get("fell", True)):
+            body = (dd + " — −25% 안 빠짐(저평가 후보 밖)") if dd else "52주 고점 −25% 안 빠짐(저평가 후보 밖)"
+        elif o:
+            why = {"ni": "순이익 1년 %s(−5%% 밑, 이익 못 지킴)" % _pct_txt(b.get("ni_yoy")),
+                   "ni?": "순이익 1년 변화를 못 잼(1년 전 적자이거나 자료 없음 — 이익 지킴을 확인 못 함)",
+                   "loss": "적자(최근 4분기 주당순이익 ≤ 0 — PER 없음)",
+                   "per": "PER %s배 — 200배 넘음" % ("%.0f" % b["per"] if b.get("per") is not None else "—"),
+                   "?": "까닭은 다음 저평가 계산부터 보인다",
+                   "fin": "재무 표를 못 읽어 저평가가 재지 못함",
+                   "stale": "최근 두 분기 순이익 · EPS 가 없어 저평가가 재지 못함" + ((" (마지막 %s)" % b["lab"]) if b.get("lab") else ""),
+                   "nodata": "주가 또는 DART 회사 코드가 없어 저평가가 재지 못함",
+                   "univ": "저평가 계산에 없는 회사"}.get(o, o)
+            if o in DIP_OUT_KNOWN:
+                body = ((dd + " 빠졌지만 ") if dd else "") + "저평가 후보 밖 — " + why
+            else:
+                body = ((dd + " 빠졌는데 ") if dd else "") + why
         else:
             body = "저평가 %s" % (b.get("tier") or "—")
             if b.get("score") is not None:
@@ -389,3 +438,128 @@ def counts(rows):
             gates[g["key"]] += 1
         kd[s["k"]] = kd.get(s["k"], 0) + 1
     return {"beads": per, "gates": gates, "k": {str(k): v for k, v in sorted(kd.items())}}
+
+
+# ---------------------------------------------------------------- 주가 단면 — 모든 회사를 한 날(기준일)에 맞춘다 (2026-12-16)
+# 예전엔 밸류체인 지도의 단면(.cache/vcmap/_xs.json)을 빌려 썼다 — 그 탭을 열 때만 다시 만들어 11-03 에 굳었고, 가장 흔한 마지막 날에
+# 봉이 없는 회사(그날 늦게 받은 파일 287곳)는 수익률 자리가 비었다(사슬의 고객 자리 · 표 3개월 자리). 이제 신호판이 계산할 때마다 가격 파일로 만든다.
+XS_LIVE_DAYS = 14      # 기준일 고르기 — 가장 늦은 마지막 봉에서 14일 안에 봉이 있는 회사만 센다(상장폐지 · 오래 정지 뺌)
+XS_SHARE = 0.9         # 기준일 = 그 회사들의 90% 가 봉을 가진 가장 늦은 날
+XS_STALE_DAYS = 7      # 마지막 봉이 기준일보다 7일 넘게 앞선 회사(거래 정지) — 수익률 자리(p1 · p3 · p6) 없음
+
+
+def _d8(d):
+    return dt.datetime.strptime(str(d), "%Y%m%d").date()
+
+
+def _shift8(d8, days):
+    """'YYYYMMDD' 에서 days 일 앞(밸류체인_지도._shift 와 같다)."""
+    return (_d8(d8) - dt.timedelta(days=days)).strftime("%Y%m%d")
+
+
+def xs_date(lasts, live_days=XS_LIVE_DAYS, share=XS_SHARE):
+    """단면 기준일 — lasts = 회사마다 마지막 봉 날짜('YYYYMMDD'). 가장 늦은 날에서 live_days 안인 회사 가운데 share 가 봉을 가진 가장 늦은 날.
+    파일이 반쯤만 새로 받아진 때(12-16 밤: 12-16 봉 493곳 · 12-15 607곳)엔 그날이 아니라 거의 모두가 가진 앞날을 고른다. 없으면 None."""
+    ls = sorted((str(d) for d in lasts if d), reverse=True)
+    if not ls:
+        return None
+    lo = _shift8(ls[0], live_days)
+    live = [d for d in ls if d >= lo]
+    return live[max(1, math.ceil(share * len(live))) - 1]
+
+
+def xs_stats(series, D):
+    """[(날짜, 보정 종가)] 날짜순 → 기준일 D 에 맞춘 {d, px, hi, hd, dd, r1, r3, r6} — 밸류체인_지도.px_stats 와 같은 칸 · 같은 식인데
+    닻이 그 회사 마지막 봉이 아니라 D 다: px = D 또는 그 앞 마지막 종가, 52주 = D 부터 365일, n개월 = D 에서 30 · 91 · 182일 앞(그날 또는 그 앞 마지막 종가).
+    D 앞 봉이 없으면 None."""
+    ds = [x[0] for x in series]
+    i = bisect.bisect_right(ds, D)
+    if i == 0:
+        return None
+    ds, cs = ds[:i], [x[1] for x in series[:i]]
+    lo = min(bisect.bisect_left(ds, _shift8(D, 365)), len(ds) - 1)     # 마지막 봉이 1년 넘게 앞이면 그 봉 하나
+    hi_i = max(range(lo, len(cs)), key=lambda k: cs[k])
+    out = {"d": ds[-1], "px": cs[-1], "hi": cs[hi_i], "hd": ds[hi_i], "dd": round((cs[-1] / cs[hi_i] - 1) * 100, 1) if cs[hi_i] else None}
+    for n, k in (("r1", 30), ("r3", 91), ("r6", 182)):
+        j = bisect.bisect_right(ds, _shift8(D, k)) - 1
+        out[n] = round((cs[-1] / cs[j] - 1) * 100, 1) if j >= 0 and cs[j] else None
+    return out
+
+
+def xs_build(series_by_code, D=None, stale_days=XS_STALE_DAYS):
+    """{code: [(날짜, 보정 종가)] 날짜순} → {date, rows: {code: xs_stats + late · stale · p1 · p3 · p6}, n, n_late, n_stale}.
+    D 를 안 주면 xs_date(마지막 봉들). late = 마지막 봉이 D 앞(그 뒤 거래 없음 · 늦은 파일), stale = stale_days 넘게 앞(거래 정지) — 자리 없음.
+    자리 = stale 아닌 회사끼리 수익률 백분위(밸류체인_지도.xs_ranks 와 같은 식: 그 값 이하 비율 × 100 반올림)."""
+    if D is None:
+        D = xs_date([s[-1][0] for s in series_by_code.values() if s])
+    rows = {}
+    if not D:
+        return {"date": None, "rows": rows, "n": 0, "n_late": 0, "n_stale": 0}
+    cut = _shift8(D, stale_days)
+    for cd, s in series_by_code.items():
+        st = xs_stats(s, D) if s else None
+        if st:
+            st["late"], st["stale"] = st["d"] < D, st["d"] < cut
+            rows[cd] = st
+    for n in ("1", "3", "6"):
+        vals = sorted(r["r" + n] for r in rows.values() if not r["stale"] and r.get("r" + n) is not None)
+        for r in rows.values():
+            v = r.get("r" + n)
+            r["p" + n] = round(bisect.bisect_right(vals, v) / len(vals) * 100) if (vals and not r["stale"] and v is not None) else None
+    return {"date": D, "rows": rows, "n": len(rows), "n_late": sum(1 for r in rows.values() if r["late"]),
+            "n_stale": sum(1 for r in rows.values() if r["stale"])}
+
+
+# ---------------------------------------------------------------- 값 재료 — 가속도 원장 + 단면 기준일 종가 (2026-12-16)
+# 예전엔 풍경 캐시의 decide 를 옮겼다 — 988곳 가운데 950곳이 10-22 에 굳은 10-21 주가 ÷ 2026Q2 EPS 였다(풍경은 회사 화면을 열 때만 다시 그린다).
+# 이제 DRK.now_per(서버가 단면 기준일까지 자른 가격 파일 · 바깥 호출 없음)로 잰다 — 시너지 감사 C02(시너지.value_now)와 같은 길 · 검증(최근 40분기)과 같은 창.
+# 같은 날 · 같은 EPS 분기로 맞춰 풍경 decide 와 견주면 PER 중앙 차 0(73% 가 2% 안) · 켜짐 일치 602/644(2026-12-16 잼).
+VAL_WIN = 40           # PER 자기 역사 창 — DRK.NOW_PCT_WIN · 시너지.VALUE_WIN 과 같다(tests 가 고정)
+
+
+def val_input(points, now):
+    """값 재료 {per, pct, n, date, q, why} — points = 가속도 원장, now = DRK.now_per 결과(단면 기준일 종가 ÷ 원장 마지막 분기 지배 EPS 4분기 합).
+    n = PER_TTM 이력('cut' 아닌 양수, 마지막 VAL_WIN 개) 수. PER 이 없거나 이력이 8분기 미만이면 pct 없이 why 에 까닭."""
+    hist = [p["PER_TTM"] for p in points or () if (p.get("PER_TTM") or 0) > 0 and "cut" not in (p.get("품질") or [])][-VAL_WIN:]
+    out = {"per": None, "pct": None, "n": len(hist), "date": (now or {}).get("date"), "q": (now or {}).get("eps_label"), "why": None}
+    if not now:
+        out["why"] = "가속도 원장 없음 — 가속도 탭에서 쌓으면 잰다"
+    elif now.get("stale"):
+        out["why"] = "원장을 쌓은 뒤 주가 자료가 다시 보정됨(분할 · 병합) — 가속도 원장을 다시 쌓으면 잰다"
+    elif now.get("per") is None:
+        out["why"] = now.get("reason") or "PER 없음"
+    else:
+        out["per"] = now["per"]
+        if now.get("pct") is None or len(hist) < TH["val_n"]:
+            out["why"] = "PER 이력 %d분기 — 8분기 미만이라 자기 역사 자리 없음 · PER %.1f배" % (len(hist), now["per"])
+        else:
+            out["pct"] = now["pct"]
+    return out
+
+
+# ---------------------------------------------------------------- 재료 날짜 줄 — 결론 줄 바로 밑, 묵은 재료는 빨간 글 (2026-12-16)
+MAT_DAY_LAG = 4        # 매일 새로 되는 재료가 오늘보다 4일 넘게 묵으면 빨강(주말 + 하루 휴장까지 봐준다)
+
+
+def quarter_due(today):
+    """오늘(date) 기준 보고 기한이 지난 가장 최근 분기 'YYYYQn' — 1분기 5-15 · 반기 8-14 · 3분기 11-14 · 사업보고서 이듬해 3-31."""
+    y = today.year
+    for q, (m, d) in ((3, (11, 14)), (2, (8, 14)), (1, (5, 15))):
+        if today >= dt.date(y, m, d):
+            return "%dQ%d" % (y, q)
+    return "%dQ4" % (y - 1) if today >= dt.date(y, 3, 31) else "%dQ3" % (y - 1)
+
+
+def material(key, name, val, kind, today, note=None):
+    """재료 날짜 줄 한 칸 {key, name, val, kind, stale, note}. kind = day('YYYYMMDD' — 오늘보다 MAT_DAY_LAG 일 넘게 묵으면 stale) ·
+    q('YYYYQn' — 보고 기한이 지난 가장 최근 분기보다 앞이면 stale) · info(묵음 판정 없음, val 이 없을 때만 stale). val 이 없으면 stale."""
+    if kind == "day":
+        try:
+            st = (today - _d8(val)).days > MAT_DAY_LAG
+        except (TypeError, ValueError):
+            st = True
+    elif kind == "q":
+        st = not val or str(val) < quarter_due(today)
+    else:
+        st = val is None
+    return {"key": key, "name": name, "val": val, "kind": kind, "stale": bool(st), "note": note}

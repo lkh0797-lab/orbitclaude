@@ -10376,7 +10376,7 @@ VAL_FIN = re.compile(r"은행|증권|보험|생명|화재|카드|캐피탈|기�
 # 업종 수출물가가 이 회사 제품과 맞지 않는 곳 — 업종코드로 붙인 반도체 지수(메모리 비중 큼)가 IP · 태양광 · LED · 파운드리 회사에도 붙었다
 VAL_MP_SKIP = {"094360": "반도체 IP(라이선스)", "322000": "태양광", "017900": "광센서 · LED", "092190": "UV LED",
                "000990": "파운드리(비메모리)", "200710": "반도체 설계 서비스"}
-VAL = {"running": False, "done": 0, "total": 0, "phase": "", "at": 0, "rows": [], "n_fell": 0, "n_univ": 0}
+VAL = {"running": False, "done": 0, "total": 0, "phase": "", "at": 0, "rows": [], "n_fell": 0, "n_univ": 0, "out": None}   # out = 후보 밖 까닭(_val_out_of)
 VAL_LOCK = threading.Lock()
 _VAL_SC = {"mt": None, "d": None}
 # 점수 항목 값 — 도구/저평가_백테스트.py 의 FACT 와 같은 변환
@@ -10432,7 +10432,7 @@ def _val_one(c):
         return {"fell": False}
     dd = (now / p[hi_i] - 1) * 100
     if dd > VAL_DD:
-        return {"fell": False}
+        return {"fell": False, "dd": round(dd, 1)}       # dd — 신호판 눌림 줄의 '−25% 안 빠짐' 숫자(_val_out_of, 2026-12-16)
 
     def back(days):
         t = int((dt.datetime.strptime(str(d[-1]), "%Y%m%d") - dt.timedelta(days=days)).strftime("%Y%m%d"))
@@ -10454,14 +10454,14 @@ def _val_one(c):
                 macro = None
         pr = _pipe_rows(c, mi, mb, mc, px=px, blog_pts=blog_pts, macro=macro)
     except Exception:
-        return {"fell": True}
+        return {"fell": True, "dd": round(dd, 1)}
     if not pr:
-        return {"fell": True}
+        return {"fell": True, "dd": round(dd, 1)}
     R = pr["rows"]
     # 기준 분기 = 마지막으로 보고된 분기(또는 그 앞 하나) — 더 옛 분기로 물러나 '지금' 값을 계산하지 않는다(2026-10-05 감사)
     lab = next((l for l in reversed(pr["labs"][-2:]) if R[l].get("ni_ttm") is not None and R[l].get("eps_ttm") is not None), None)
     if not lab:
-        return {"fell": True, "stale": pr["labs"][-1]}
+        return {"fell": True, "stale": pr["labs"][-1], "dd": round(dd, 1)}
     x = R[lab]
     et, ni, ry = x.get("eps_ttm"), x.get("ni_ttm"), x.get("rev_yoy")
     per = now / et if et and et > 0 else None
@@ -10558,6 +10558,26 @@ def _val_rank(r, spec):
     r["per_then"] = r["per"] / (1 + r["comp"] / 100) if (r.get("per") and r.get("comp") is not None and r["comp"] > -100) else None
 
 
+def _val_out_of(r):
+    """저평가 후보 밖 한 회사의 까닭 — 신호판 눌림이 '−25% 안 빠짐'과 '빠졌지만 후보 밖'(까닭) · '재지 못함'을 가르게(2026-12-16).
+    이름은 신호판.DIP_OUT_KNOWN(up · ni · ni? · loss · per — 끝까지 잰 판정) · DIP_OUT_UNKNOWN(fin · stale · nodata — 못 잼).
+    r = _val_one 결과(None = 회사 코드 · 주가 없음). 까닭이 여럿이면 적자 → 순이익 감소 → 순이익 변화 모름 → PER 200 넘음 순으로 하나."""
+    if not r:
+        return {"out": "nodata"}
+    if not r.get("fell"):
+        return {"out": "up", "dd": r.get("dd")}
+    if "code" not in r:
+        return {"out": "stale", "lab": r["stale"], "dd": r.get("dd")} if r.get("stale") else {"out": "fin", "dd": r.get("dd")}
+    nyoy, per = r.get("ni_yoy"), r.get("per")
+    o = {"out": "loss" if not per else "ni" if (nyoy is not None and nyoy < VAL_NI) else "ni?" if nyoy is None else "per",
+         "dd": round(r["dd"], 1) if r.get("dd") is not None else None, "lab": r.get("lab")}
+    if nyoy is not None:
+        o["ni_yoy"] = round(nyoy, 1)
+    if per:
+        o["per"] = round(per, 1)
+    return o
+
+
 def _run_value():
     try:
         cos = list(INDEX["companies"])
@@ -10567,19 +10587,22 @@ def _run_value():
             return
         with VAL_LOCK:
             VAL.update(done=0, total=len(cos), phase="전 종목 주가 · 재무 읽는 중")
-        rows, fell = [], 0
+        rows, fell, outs = [], 0, {}
         from concurrent.futures import ThreadPoolExecutor, as_completed
         with ThreadPoolExecutor(max_workers=6) as ex:
             futs = {ex.submit(_val_one, c): c for c in cos}
             for k, f in enumerate(as_completed(futs), 1):
+                err = False
                 try:
                     r = f.result()
                 except Exception:
-                    r = None
+                    r, err = None, True
                 if r and r.get("fell"):
                     fell += 1
                 if r and r.get("cand"):
                     rows.append(r)
+                else:                       # 후보 밖 까닭 — 신호판 눌림 줄(2026-12-16)
+                    outs[futs[f]["code"]] = {"out": "fin"} if err else _val_out_of(r)
                 with VAL_LOCK:
                     VAL["done"] = k
         spec = _val_score_spec()
@@ -10592,10 +10615,10 @@ def _run_value():
             _val_rank(r, spec)          # 업종을 먼저 — 금융업 판정에 쓴다
         rows.sort(key=lambda r: (r["tier"] != "저평가", -(r.get("score") or -1)))
         with VAL_LOCK:
-            VAL.update(rows=rows, n_fell=fell, n_univ=len(cos), at=time.time(), phase="")
+            VAL.update(rows=rows, n_fell=fell, n_univ=len(cos), at=time.time(), phase="", out=outs)
         os.makedirs(VAL_DIR, exist_ok=True)
         with open(os.path.join(VAL_DIR, "_result.json"), "w", encoding="utf-8") as fh:
-            json.dump({"v": VAL_V, "at": VAL["at"], "rows": rows, "n_fell": fell, "n_univ": len(cos)}, fh, ensure_ascii=False)
+            json.dump({"v": VAL_V, "at": VAL["at"], "rows": rows, "n_fell": fell, "n_univ": len(cos), "out": outs}, fh, ensure_ascii=False)
         # 실전 기록(2026-10-06~) — 그날의 저평가 · 관찰 목록을 남겨 두고 나중에 실제 수익률로 잰다(백테스트가 아닌 앞으로의 검증).
         # 같은 날은 덮어쓴다. 공시 위험으로 내린 등급까지 그대로(_val_apply_risk).
         try:
@@ -11341,7 +11364,7 @@ def _val_load_saved():
         with open(os.path.join(VAL_DIR, "_result.json"), "r", encoding="utf-8") as fh:
             old = json.load(fh)
         if old.get("v") == VAL_V:
-            VAL.update(rows=old["rows"], at=old["at"], n_fell=old.get("n_fell", 0), n_univ=old.get("n_univ", 0))
+            VAL.update(rows=old["rows"], at=old["at"], n_fell=old.get("n_fell", 0), n_univ=old.get("n_univ", 0), out=old.get("out"))
     except Exception:
         pass
 
@@ -11401,7 +11424,7 @@ def _val_auto_loop():
                 _disc_refresh()                   # 공시 목록 → 공시 위험 먼저(저평가 등급이 읽는다)
                 _watch_kick("공시목록 갱신 뒤")    # 관심 장부 — 새 보고서 · 공시 위험
                 value_view(True)
-                beads_kick()                      # 신호판 — 저평가 · 공시 위험 · 주가가 새로 됐으니 신호 줄을 다시(캐시만, 2026-10-20)
+                _beads_after_value()              # 신호판 — 저평가가 끝난 뒤 시너지(수주) → 신호 줄(캐시만, 2026-10-20 · 순서 2026-12-16)
         except Exception as e:
             print("저평가 자동 갱신: %s" % e, flush=True)
         first = False
@@ -15666,13 +15689,16 @@ def ann_change(body):
 
 # ---------------------------------------------------------------- 신호판 — 흩어진 탭의 신호를 회사마다 한 줄로 (2026-10-20, docs/superpowers/specs/2026-10-20-beads-design.md)
 # 신호 함수 · 문턱 · 해석은 신호판.py(순수) 한 곳 — 백테스트(도구/신호판_백테스트.py)와 같은 함수. 서버는 캐시에서 재료를 모아 넘기고 결과를 저장만 한다.
-# 새 DART · 네이버 · KIS · 관세청 · 텔레그램 호출 없음. 재료: 저평가 행(공시 위험 · KIS 반영 뒤) · 시너지(메모리, 없으면 forward 스냅샷) · 수출 선행 ·
-# 가속도 캐시 · 탑픽 latest(judged) · 풍경 decide · 궤도 요약 · 밸류체인 캐시 + 주가 단면(_xs) · Tech 스캔 일지 · 리포트(데워져 있을 때만) · 공시위험 · 관심 장부 · 매매 일지(이 PC 만).
+# 새 DART · 네이버 · KIS · 관세청 · 텔레그램 호출 없음. 재료: 저평가 행(공시 위험 · KIS 반영 뒤) + 후보 밖 까닭 · 시너지(메모리, 없으면 forward 스냅샷) · 수출 선행 ·
+# 가속도 캐시(엇갈림 · 값 — 값은 단면 기준일 종가 ÷ 원장 마지막 분기 EPS, 2026-12-16 전엔 풍경 decide) · 탑픽 latest(judged) · 궤도 요약 · 밸류체인 캐시 ·
+# 주가 단면(가격 파일로 계산할 때마다 — 2026-12-16 전엔 밸류체인 지도 _xs 를 빌렸다) · Tech 스캔 일지 · 리포트(데워져 있을 때만) · 공시위험 · 관심 장부 · 매매 일지(이 PC 만).
+# 돌리는 때(2026-12-16): 06:30 저평가가 끝난 뒤 시너지 → 신호판(_beads_after_value) · 결과가 6시간 묵었거나 재료 파일이 결과보다 새것일 때 탭을 열면(30분 간격 아래로는 안 돈다).
 KM = _load_mod("신호판")
 BEADS_DIR = os.path.join(CACHE_DIR, "신호판")
-BEADS = {"running": False, "at": 0, "secs": None, "error": None}
+BEADS = {"running": False, "at": 0, "secs": None, "error": None, "tried": 0}
 BEADS_LOCK = threading.Lock()
 BEADS_MAX_AGE = 6 * 3600
+BEADS_SRC_GAP = 1800          # 재료가 결과보다 새것이어도 마지막 계산(시작)에서 30분 안이면 다시 안 센다 — 한 번 2~7분, 연달아 돌지 않게
 BEADS_CHART_STAGE_SKIP = ("failed", "extended")
 
 
@@ -15720,9 +15746,10 @@ def _beads_px_at(px, d, stale=10):
     return px.get(k)
 
 
-def _beads_gap(code, px):
-    """가속도 캐시 마지막 분기 점 → 엇갈림 재료 {dm, dp, label, d} — TTM 영업이익률 − 4분기 전 · 분기 말 주가 1년 변화(네이버 수정주가, 도구/엇갈림_백테스트 와 같은 정의). 없으면 None."""
-    d = _druck_read(code)
+def _beads_gap(code, px, d=None):
+    """가속도 캐시 마지막 분기 점 → 엇갈림 재료 {dm, dp, label, d} — TTM 영업이익률 − 4분기 전 · 분기 말 주가 1년 변화(네이버 수정주가, 도구/엇갈림_백테스트 와 같은 정의). 없으면 None.
+    d = 이미 읽은 가속도 캐시(없으면 읽는다)."""
+    d = d if d is not None else _druck_read(code)
     pts = sorted((p for p in (d or {}).get("points") or [] if p.get("n") is not None and p.get("label")), key=lambda p: p["n"])
     if not pts:
         return None
@@ -15745,11 +15772,29 @@ def _beads_gap(code, px):
     return {"dm": (m0 - m4) if (m0 is not None and m4 is not None) else None, "dp": dp, "label": lab, "d": str(p.get("기준일") or "")}
 
 
+def _beads_text_why(c):
+    """궤도 요약을 못 쓰는 까닭 — '견줄 직전 보고서가 없다'(진짜 없음)와 가른다(2026-12-16: 977곳이 낡은 요약이었는데 '없다'로 보였다)."""
+    try:
+        with open(_orbit_sum_path(c["code"]), "r", encoding="utf-8") as fh:
+            s = json.load(fh)
+    except OSError:
+        return "궤도 요약 없음 — 궤도 탭에서 이 회사를 열면 만든다"
+    except ValueError:
+        return "궤도 요약 파일이 깨짐 — 궤도 탭에서 이 회사를 열면 다시 만든다"
+    old = str(s.get("sig") or "").split("|")
+    if s.get("v") != ORBIT_SUM_V or (len(old) > 1 and old[1] != str(GIST_V)):
+        return "궤도 요약이 옛 판 — 궤도 탭에서 이 회사를 열면 다시 만든다"
+    n_new = len(c["reports"]) - len(s.get("rows") or [])
+    if n_new > 0:
+        return "그 뒤 보고서 %d건이 궤도 요약에 없음 — 궤도 탭에서 이 회사를 열면 다시 만든다" % n_new
+    return "궤도 요약이 지금 보고서 목록과 안 맞음(정정 공시) — 궤도 탭에서 이 회사를 열면 다시 만든다"
+
+
 def _beads_text(c):
-    """궤도 요약 → 최근 정기보고서(정정 아님) {x, tier, label, stamp, gist}."""
+    """궤도 요약 → 최근 정기보고서(정정 아님) {x, tier, label, stamp, gist}. 요약을 못 쓰면 {why}(자료 없음 + 까닭), 견줄 행이 없으면 None."""
     rows = _orbit_sum_rows(c)
     if not rows:
-        return None
+        return {"why": _beads_text_why(c)}
     orbit_scale(rows)
     for r in reversed(rows):
         if r.get("tag") or r.get("x") is None:
@@ -15884,25 +15929,110 @@ def _beads_mine():
     return out
 
 
+def _beads_d8(x):
+    """재료 시각 → 'YYYYMMDD' — epoch 초 · 'YYYY-MM-DD…' · 'YYYYMMDD' 모두. 못 읽으면 None."""
+    if x in (None, "", 0):
+        return None
+    if isinstance(x, (int, float)):
+        try:
+            return dt.datetime.fromtimestamp(x).strftime("%Y%m%d")
+        except (OverflowError, OSError, ValueError):
+            return None
+    s = re.sub(r"\D", "", str(x))[:8]
+    return s if len(s) == 8 else None
+
+
+def _beads_xs():
+    """주가 단면(신호판.xs_build) — 가격 파일(.cache/price 전부 ∪ 색인 회사, _px_file 규칙 그대로)을 하나씩 읽어 최근 420일만 남기고, 기준일(xs_date —
+    거의 모든 회사가 봉을 가진 가장 늦은 날)에서 잘라 내러티브.adjusted 로 보정한다(밸류체인 지도 단면과 같은 보정 · 같은 식, 닻만 한 날). 바깥 호출 없음."""
+    lo = (dt.date.today() - dt.timedelta(days=420)).strftime("%Y%m%d")
+    tails = {}
+    for cd in sorted(set(_score_universe()) | {c["code"] for c in INDEX["companies"]}):
+        t = sorted((k, v) for k, v in (_px_file(cd) or {}).items() if k[:1].isdigit() and k >= lo)
+        if t:
+            tails[cd] = t
+    D = KM.xs_date([t[-1][0] for t in tails.values()])
+    ser = {}
+    for cd, t in tails.items():
+        cut = {k: v for k, v in t if D and k <= D}
+        if not cut:
+            continue
+        try:
+            ser[cd] = NAR.adjusted(cut) if NAR is not None else sorted((k, float(v)) for k, v in cut.items() if float(v) > 0)
+        except Exception:
+            continue
+    return KM.xs_build(ser, D)
+
+
+def _beads_after_value(limit=3 * 3600):
+    """06:30 저평가 뒤 사슬(2026-12-16) — 저평가 계산이 끝나길 기다려(전엔 바로 띄워 06:53 신호판이 06:57 에 끝난 저평가의 앞 판을 읽었다)
+    시너지(수주 재료)를 다시 세고(전엔 호재기업 탭을 열 때만 돌아 신호판 수주가 11-23 판에 묶였다 — 바깥 호출 없이도 30초 안팎에 끝난다)
+    그 뒤 신호판을 센다. 조회 전용이면 아무것도 안 한다. 기다림은 합쳐 limit 초까지."""
+    if READONLY:
+        return
+    end = time.time() + limit
+    while time.time() < end:
+        with VAL_LOCK:
+            if not VAL["running"]:
+                break
+        time.sleep(15)
+    try:
+        synergy_view(True)
+        while time.time() < end:
+            with SYNERGY_LOCK:
+                if not SYNERGY["running"]:
+                    break
+            time.sleep(10)
+    except Exception as e:
+        print("신호판 앞 시너지: %s" % e, flush=True)
+    beads_kick()
+
+
+def _beads_src_newer(res):
+    """신호판이 읽는 재료 파일 가운데 결과(at)보다 뒤에 쓰인 것의 이름 — 저평가 · 수출 추적 · 덩달아 하락 · 탑픽 · 공시 위험."""
+    at = (res or {}).get("at") or 0
+    out = []
+    for nm, p in (("저평가", os.path.join(VAL_DIR, "_result.json")), ("수출", os.path.join(CACHE_DIR, "수출추적", "result.json")),
+                  ("덩달아 하락", os.path.join(SWEPT_DIR, "result.json")), ("탑픽", _toppick_path("latest.json")),
+                  ("공시 위험", os.path.join(CACHE_DIR, "공시목록", "공시위험.json"))):
+        try:
+            if os.path.getmtime(p) > at:
+                out.append(nm)
+        except OSError:
+            pass
+    return out
+
+
 def _run_beads():
     t0 = time.time()
     try:
         src = {}
         vv = value_view(False)
         vrows = {r["code"]: r for r in (vv.get("rows") or []) if r.get("code")}
+        with VAL_LOCK:
+            vout = VAL.get("out")             # 후보 밖 까닭(_val_out_of) — 까닭을 남기기 전 결과면 None
         src["value"] = vv.get("at")
         syn, syn_src, syn_at = _beads_syn_rows()
         src["synergy"] = {"src": syn_src, "at": syn_at}
+        exl_err = None
         try:
             ex = exlead_view()
+            if ex.get("error"):               # 예전엔 조용히 빈 목록 → 통로 있는 428곳이 모두 '단서 아님'(꺼짐)으로 셌다
+                exl_err = "수출 선행 계산 실패 — %s" % ex["error"]
             exl = {r["code"]: r for r in (ex.get("rows") or []) if r.get("code")}
             src["exlead"] = ex.get("at")
-        except Exception:
-            exl = {}
-        try:
-            expo = {it["code"]: it for it in ((_ind_file("beads_export", os.path.join(CACHE_DIR, "수출추적", "result.json")) or {}).get("items") or []) if it.get("code")}
-        except Exception:
-            expo = {}
+        except Exception as e:
+            exl, exl_err = {}, "수출 선행 계산 실패 — %s" % e
+        src["exlead_err"] = exl_err
+        expo_p = os.path.join(CACHE_DIR, "수출추적", "result.json")
+        expo_j = _ind_file("beads_export", expo_p)
+        expo_err = "수출 추적 결과 파일을 못 읽음" if (expo_j is None and os.path.exists(expo_p)) else None
+        expo = {it["code"]: it for it in ((expo_j or {}).get("items") or []) if isinstance(it, dict) and it.get("code")}
+        try:                                  # 덩달아 하락 기준일(재료 날짜 줄만 — 신호 재료는 2단계에서)
+            with open(os.path.join(SWEPT_DIR, "result.json"), "r", encoding="utf-8") as fh:
+                src["swept"] = json.load(fh).get("asof")
+        except (OSError, ValueError):
+            src["swept"] = None
         tp = _ind_file("toppick_latest", _toppick_path("latest.json")) or {}
         judged = dict(tp.get("judged") or {})
         for r in (tp.get("rows") or []) + (tp.get("near") or []) + (tp.get("risky") or []) + (tp.get("ref") or []):
@@ -15910,9 +16040,11 @@ def _run_beads():
             judged.setdefault(r["code"], {"A": j.get("A"), "B": j.get("B"), "op_yoy": m.get("op_yoy"), "rev_yoy": m.get("rev_yoy"), "turn": m.get("turn"),
                                            "ttm_g": m.get("ttm_g"), "label": m.get("label"), "known": m.get("known"), "fin": r.get("fin"), "hold": r.get("hold")})
         src["toppick"] = tp.get("asof")
-        xs_d = _vcmap_xs_read() or {}
+        xs_d = _beads_xs()                    # 주가 단면 — 계산할 때마다 한 날에 맞춘다(2026-12-16 전엔 밸류체인 지도 _xs 를 빌려 11-03 에 굳었다)
         xs = xs_d.get("rows") or {}
-        src["xs"] = xs_d.get("date")
+        D = xs_d.get("date")
+        src["xs"] = D
+        src["xs_meta"] = {k: xs_d.get(k) for k in ("n", "n_late", "n_stale")}
         risk = _disc_risk() or {}
         rcodes, s12 = risk.get("codes") or {}, risk.get("s12") or {}
         src["risk"] = risk.get("기준일")
@@ -15933,34 +16065,56 @@ def _run_beads():
         with REP_LOCK:
             src["reports"] = "warm" if _REP.get("sig") else None
         rows, flow = [], []
+        q_val, q_gap = Counter(), Counter()
         for c in INDEX["companies"]:
             code = c["code"]
             px = _px_file(code) or {}
             xr = xs.get(code) or {}
-            price = xr.get("px") or (_beads_px_at(px, dt.date.today().strftime("%Y%m%d"), 30) if px else None)
+            price = xr.get("px") or (_beads_px_at(px, D or dt.date.today().strftime("%Y%m%d"), 30) if px else None)
             v = vrows.get(code)
-            dip = {"tier": v.get("tier"), "score": v.get("score"), "dd": v.get("dd"), "ni_yoy": v.get("ni_yoy"), "red": v.get("red"), "tier_why": v.get("tier_why"),
-                   "lab": v.get("lab"), "fell": True} if v else None
-            land = (_land_read(code) or {})
-            dec = land.get("decide") or {}
-            val = None
-            if dec and dec.get("per") is not None:
-                nq = sum(1 for q in (land.get("quarters") or []) if isinstance(q, dict) and q.get("per") is not None)
-                val = {"per": dec.get("per"), "pct": dec.get("pct"), "n": nq, "date": dec.get("date"), "zone": dec.get("zone")}
+            if v:
+                dip = {"tier": v.get("tier"), "score": v.get("score"), "dd": v.get("dd"), "ni_yoy": v.get("ni_yoy"), "red": v.get("red"), "tier_why": v.get("tier_why"),
+                       "lab": v.get("lab"), "fell": True}
+            elif vout is not None:            # 후보 밖 — 저평가가 남긴 까닭(−25% 안 빠짐 · 빠졌지만 이익 못 지킴 · … · 재지 못함)
+                dip = dict(vout.get(code) or {"out": "univ"})
+            else:                             # 까닭을 남기기 전 저평가 결과 — 단면 52주 낙폭으로 '안 빠짐'만 가른다(예전엔 후보 밖이 모두 '안 빠짐'이었다)
+                dd = xr.get("dd")
+                dip = {"out": "nodata"} if dd is None else {"out": "up" if dd > KM.TH["dd"] else "?", "dd": dd, "src": "xs"}
+            dk = _druck_read(code)
+            now = None
+            if dk and DRK is not None:        # 값 — 단면 기준일까지 자른 가격 파일 ÷ 원장 마지막 분기 EPS(DRK.now_per, 바깥 호출 없음)
+                try:
+                    now = DRK.now_per(dk.get("points") or [], {k: x for k, x in px.items() if k[:1].isdigit() and (not D or k <= D)},
+                                      dk.get("split_after"), fin=_druck_fin(code))
+                except Exception:
+                    now = None
+            val = KM.val_input((dk or {}).get("points") or [], now)
+            if val.get("q") and val.get("per") is not None:
+                q_val[val["q"]] += 1
             e = exl.get(code)
             item = expo.get(code)
             if e:
                 exp = {"clue": bool((e.get("checks") or {}).get("clue")), "tier": e.get("tier"), "cur": e.get("cur"), "months_label": e.get("months_label"), "cur_q": e.get("cur_q"), "grade": e.get("grade")}
             elif item and item.get("status") == "ok":
-                exp = {"clue": False, "grade": item.get("grade")}
+                if (item.get("signals") or {}).get("state") == "자료 끊김":
+                    exp = {"err": "큰 통로의 통관 자료가 끊김 — 끊긴 달 앞까지만 셌다(수출 선행이 판정하지 않음)"}
+                elif exl_err:
+                    exp = {"err": exl_err}
+                else:
+                    exp = {"clue": False, "grade": item.get("grade")}
+            elif expo_err:
+                exp = {"err": expo_err}
             else:
                 exp = None
             u = univ.get(code) or {}
             sc = smap.get(code.upper()) or smap.get(code) or {}
             kis_bad, _tags = _kis_tags(ks.get(code))
             rk = rcodes.get(code) or {}
+            gap = _beads_gap(code, px, dk or {})
+            if gap and gap.get("label"):
+                q_gap[gap["label"]] += 1
             inp = {"code": code, "name": c["name"], "cap_rank": u.get("rank"),
-                   "exp": exp, "syn": syn.get(code), "earn": judged.get(code), "text": _beads_text(c), "gap": _beads_gap(code, px), "val": val, "dip": dip,
+                   "exp": exp, "syn": syn.get(code), "earn": judged.get(code), "text": _beads_text(c), "gap": gap, "val": val, "dip": dip,
                    "chain": _beads_chain(code, names, xs), "chart": {"has_journal": chart_fresh, "rows": chart_by.get(code) or []} if chart_last else None,
                    "rep": _beads_rep(code, price, since),
                    "risk": {"level": rk.get("level"), "flags": SYN.risk_flags(s12.get(code) or {}) if SYN is not None else [], "kis": kis_bad},
@@ -15968,8 +16122,8 @@ def _run_beads():
             s = KM.string(inp)
             inp["string"] = s
             rows.append({"code": code, "name": c["name"], "market": u.get("market"), "cap_rank": u.get("rank"), "sector": sc.get("sector"), "industry": sc.get("industry"),
-                         "themes": (sc.get("themes") or [])[:6], "px": {k: xr.get(k) for k in ("d", "px", "dd", "r1", "r3", "r6", "p1", "p3")},
-                         "per": (val or {}).get("per"), "per_pct": (val or {}).get("pct"),
+                         "themes": (sc.get("themes") or [])[:6], "px": {k: xr.get(k) for k in ("d", "px", "dd", "r1", "r3", "r6", "p1", "p3", "stale")},
+                         "per": val.get("per"), "per_pct": val.get("pct"),
                          "beads": s["beads"], "k": s["k"], "k_ref": s["k_ref"], "n_known": s["n_known"], "gates": s["gates"], "gated": s["gated"],
                          "mine": mine.get(code) or {}, "why": KM.explain(inp), "_rk": list(s["rank_key"])})
             flow.append({"code": code, "sector": sc.get("sector"), "industry": sc.get("industry"), "themes": sc.get("themes") or [], "elig": True,
@@ -15979,8 +16133,28 @@ def _run_beads():
             r.pop("_rk", None)
         counts = KM.counts([{"string": {"beads": r["beads"], "gates": r["gates"], "k": r["k"]}} for r in rows])
         groups = TOP.flow_groups(flow) if TOP is not None else None
-        out = {"v": KM.VERSION, "at": time.time(), "asof": xs_d.get("date"), "n": len(rows), "rows": rows, "counts": counts, "groups": groups, "src": src,
-               "chart_last": chart_last, "secs": round(time.time() - t0, 1)}
+        # 재료 날짜 줄(2026-12-16) — 결론 줄 바로 밑, 묵은 재료는 빨강(신호판.material: 매일 재료 4일 · 분기 재료 = 보고 기한 지난 분기보다 앞)
+        today, M, md = dt.date.today(), KM.material, (lambda d8: "%s-%s" % (d8[4:6], d8[6:8]) if d8 else "—")
+        n_txt = sum(1 for r in rows if r["beads"]["text"]["known"])
+        n_txt_old = sum(1 for r in rows if r["beads"]["text"].get("why"))
+        xm = src["xs_meta"]
+        mats = [M("xs", "주가 단면", D, "day", today, "%d곳 — 그날 봉 없는 곳 %d(하루 정지 · 늦은 파일, 마지막 종가로) · 7일 넘게 끊긴 곳 %d(수익률 자리 없음)"
+                  % (xm.get("n") or 0, (xm.get("n_late") or 0) - (xm.get("n_stale") or 0), xm.get("n_stale") or 0)),
+                M("val", "값", (q_val.most_common(1) or [[None]])[0][0], "q", today, "PER = %s 종가 ÷ 가속도 원장 마지막 분기 지배 EPS(4분기 합) · %d곳" % (md(D), sum(q_val.values()))),
+                M("gap", "엇갈림", (q_gap.most_common(1) or [[None]])[0][0], "q", today, "원장 마지막 분기 이익률 1년 변화 · 그 분기 말 주가 1년 변화"),
+                M("value", "저평가", _beads_d8(src.get("value")), "day", today, None if vout is not None else "후보 밖 까닭이 없는 옛 결과 — 다음 저평가 계산부터 까닭이 붙는다"),
+                M("syn", "수주", _beads_d8(syn_at), "day", today, "시너지 %s" % (syn_src or "없음")),
+                M("exlead", "수출 선행", _beads_d8(src.get("exlead")), "day", today, exl_err or expo_err),
+                M("swept", "덩달아 하락", _beads_d8(src.get("swept")), "day", today, None),
+                M("toppick", "탑픽 판정", _beads_d8(src.get("toppick")), "day", today, None),
+                M("risk", "공시 위험", _beads_d8(src.get("risk")), "day", today, None),
+                M("kis", "증권사 상태", _beads_d8(src.get("kis")), "day", today, None),
+                M("chart", "스캔 일지", chart_last, "day", today, None),
+                M("rep", "리포트", "데워짐" if src.get("reports") else None, "info", today, None if src.get("reports") else "안 데워짐 — 리포트 신호 자료 없음"),
+                M("text", "궤도 요약", "%d곳" % n_txt, "info", today,
+                  "글 신호를 잴 수 있는 곳 %d · 요약이 낡거나 없는 곳 %d(궤도 탭에서 그 회사를 열면 다시 만든다)" % (n_txt, n_txt_old))]
+        out = {"v": KM.VERSION, "at": time.time(), "asof": D, "n": len(rows), "rows": rows, "counts": counts, "groups": groups, "src": src,
+               "materials": mats, "chart_last": chart_last, "secs": round(time.time() - t0, 1)}
         os.makedirs(BEADS_DIR, exist_ok=True)
         _atomic_json(_beads_path("_result.json"), out)
         with BEADS_LOCK:
@@ -16003,21 +16177,28 @@ def beads_kick():
     with BEADS_LOCK:
         if BEADS["running"]:
             return False
-        BEADS["running"] = True
+        BEADS.update(running=True, tried=time.time())
     threading.Thread(target=_run_beads, daemon=True).start()
     return True
 
 
 def beads_view(force=False):
-    """탭이 읽는 것 — 저장한 결과(_result.json) · 검증(bt.json) · 신호 정의 · 실행 상태. 결과가 없거나 BEADS_MAX_AGE 넘게 묵었으면 뒤에서 다시(조회 전용은 저장분만)."""
+    """탭이 읽는 것 — 저장한 결과(_result.json) · 검증(bt.json) · 신호 정의 · 실행 상태. 결과가 없거나 BEADS_MAX_AGE 넘게 묵었으면 뒤에서 다시(조회 전용은 저장분만).
+    재료 파일(저평가 · 수출 · 덩달아 하락 · 탑픽 · 공시 위험)이 결과보다 새것이어도 다시 — 마지막 계산 시작에서 BEADS_SRC_GAP 안이면 기다린다(2026-12-16)."""
     res = _ind_file("beads_result", _beads_path("_result.json"))
-    if force or (not READONLY and (not res or _age_stale(res.get("at") or 0, BEADS_MAX_AGE))):
+    newer = _beads_src_newer(res) if (res and not READONLY) else []
+    kick = force or (not READONLY and (not res or _age_stale(res.get("at") or 0, BEADS_MAX_AGE)))
+    if not kick and newer:
+        with BEADS_LOCK:
+            last = max(BEADS.get("tried") or 0, BEADS.get("at") or 0, res.get("at") or 0)
+        kick = time.time() - last >= BEADS_SRC_GAP
+    if kick:
         beads_kick()
     with BEADS_LOCK:
         run = dict(BEADS)
     out = {"result": res, "bt": _ind_file("beads_bt", _beads_path("bt.json")), "run": run, "beads_def": KM.BEADS if KM is not None else [],
            "gates_def": KM.GATES if KM is not None else [], "base_keys": KM.BASE_KEYS if KM is not None else [], "th": dict(KM.TH) if KM is not None else {},
-           "readonly": READONLY}
+           "readonly": READONLY, "src_newer": newer}
     return out
 
 

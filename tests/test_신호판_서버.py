@@ -102,4 +102,98 @@ def test_chart_journal_latest_day_only_and_stage_filter(monkeypatch, tmp_path):
 
 def test_route_and_nightly_hook_present():
     src = open(os.path.join(BASE, "서버.py"), encoding="utf-8").read()
-    assert 'if path == "/api/beads":' in src and "beads_kick()" in src.split("def _val_auto_loop")[1].split("def ")[0]
+    assert 'if path == "/api/beads":' in src and "_beads_after_value()" in src.split("def _val_auto_loop")[1].split("def ")[0]
+    assert "beads_kick()" in src.split("def _beads_after_value")[1].split("def ")[0]
+
+
+# ---------------------------------------------------------------- 재료 고침(2026-12-16)
+def test_after_value_waits_for_value_then_synergy_then_beads(monkeypatch):
+    """06:30 사슬 — 저평가가 끝나길 기다린 뒤 시너지(수주 재료) → 신호판. 전엔 저평가를 띄우자마자 신호판을 띄워 앞 판 저평가를 읽었다."""
+    calls, n = [], {"v": 0}
+    monkeypatch.setattr(SRV, "READONLY", False)
+    monkeypatch.setattr(SRV, "VAL", dict(SRV.VAL, running=True))
+    monkeypatch.setattr(SRV, "SYNERGY", dict(SRV.SYNERGY, running=False))
+
+    def fake_sleep(s):
+        n["v"] += 1
+        if n["v"] >= 2:
+            SRV.VAL["running"] = False
+    monkeypatch.setattr(SRV.time, "sleep", fake_sleep)
+    monkeypatch.setattr(SRV, "synergy_view", lambda force=False: calls.append(("syn", force, SRV.VAL["running"])))
+    monkeypatch.setattr(SRV, "beads_kick", lambda: calls.append(("beads",)) or True)
+    SRV._beads_after_value()
+    assert calls == [("syn", True, False), ("beads",)] and n["v"] == 2
+    monkeypatch.setattr(SRV, "READONLY", True)
+    calls.clear()
+    SRV._beads_after_value()
+    assert calls == []                                       # 조회 전용은 아무것도 안 한다
+
+
+def test_view_recounts_when_sources_newer_but_not_back_to_back(monkeypatch, tmp_path):
+    _dir(monkeypatch, tmp_path)
+    kicks = []
+    monkeypatch.setattr(SRV, "beads_kick", lambda: kicks.append(1) or True)
+    now = time.time()
+    (tmp_path / "_result.json").write_text(json.dumps({"at": now - 3600, "rows": []}), encoding="utf-8")
+    monkeypatch.setattr(SRV, "_beads_src_newer", lambda res: ["저평가"])
+    v = SRV.beads_view()
+    assert kicks == [1] and v["src_newer"] == ["저평가"]          # 결과 1시간 전 · 저평가가 그 뒤 — 다시
+    monkeypatch.setattr(SRV, "BEADS", {"running": False, "at": 0, "secs": None, "error": None, "tried": now - 60})
+    SRV.beads_view()
+    assert kicks == [1]                                          # 1분 전에 시작한 계산이 있으면 30분까지 기다린다
+    monkeypatch.setattr(SRV, "_beads_src_newer", lambda res: [])
+    monkeypatch.setattr(SRV, "BEADS", {"running": False, "at": 0, "secs": None, "error": None})
+    SRV.beads_view()
+    assert kicks == [1]                                          # 새 재료 없고 6시간 안 — 그대로
+
+
+def test_src_newer_lists_material_files_written_after_result(monkeypatch, tmp_path):
+    monkeypatch.setattr(SRV, "VAL_DIR", str(tmp_path / "value"))
+    monkeypatch.setattr(SRV, "CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr(SRV, "SWEPT_DIR", str(tmp_path / "휩쓸림"))
+    monkeypatch.setattr(SRV, "_toppick_path", lambda name: str(tmp_path / "탑픽" / name))
+    for sub, f in (("value", "_result.json"), ("수출추적", "result.json"), ("휩쓸림", "result.json")):
+        (tmp_path / sub).mkdir(parents=True, exist_ok=True)
+        (tmp_path / sub / f).write_text("{}", encoding="utf-8")
+    os.utime(tmp_path / "value" / "_result.json", (100, 100))
+    assert SRV._beads_src_newer({"at": 1000}) == ["수출", "덩달아 하락"]
+
+
+def test_val_out_of_names_why_not_candidate():
+    """저평가 후보 밖 까닭 — 신호판 눌림 줄이 '−25% 안 빠짐'과 '빠졌지만 후보 밖'을 가르게."""
+    f = SRV._val_out_of
+    assert f(None) == {"out": "nodata"} and f({"fell": False, "dd": -12.3}) == {"out": "up", "dd": -12.3}
+    assert f({"fell": True, "dd": -40.0}) == {"out": "fin", "dd": -40.0}
+    assert f({"fell": True, "stale": "2025Q4", "dd": -30.0}) == {"out": "stale", "lab": "2025Q4", "dd": -30.0}
+    row = {"fell": True, "code": "000001", "dd": -59.04, "lab": "2026Q3"}
+    assert f(dict(row, per=None, ni_yoy=-50.0))["out"] == "loss"
+    assert f(dict(row, per=8.0, ni_yoy=-40.04)) == {"out": "ni", "dd": -59.0, "lab": "2026Q3", "ni_yoy": -40.0, "per": 8.0}
+    assert f(dict(row, per=8.0, ni_yoy=None))["out"] == "ni?"
+    assert f(dict(row, per=250.0, ni_yoy=3.0))["out"] == "per"
+    assert set(SRV.KM.DIP_OUT_KNOWN) >= {"up", "ni", "ni?", "loss", "per"} and set(SRV.KM.DIP_OUT_UNKNOWN) >= {"fin", "stale", "nodata"}
+
+
+def test_text_why_separates_stale_summary_from_none(monkeypatch, tmp_path):
+    monkeypatch.setattr(SRV, "_orbit_sum_path", lambda code: str(tmp_path / (code + ".json")))
+    c = {"code": "000001", "reports": [{"rcept": "1"}, {"rcept": "2"}, {"rcept": "3"}]}
+    assert SRV._beads_text(c)["why"].startswith("궤도 요약 없음")
+    (tmp_path / "000001.json").write_text(json.dumps({"v": SRV.ORBIT_SUM_V, "sig": "%d|%d|2|x" % (SRV.ORBIT_SUM_V, SRV.GIST_V), "rows": [{}, {}]}), encoding="utf-8")
+    assert SRV._beads_text(c)["why"].startswith("그 뒤 보고서 1건이 궤도 요약에 없음")
+    (tmp_path / "000001.json").write_text(json.dumps({"v": SRV.ORBIT_SUM_V, "sig": "%d|%d|3|x" % (SRV.ORBIT_SUM_V, SRV.GIST_V - 1), "rows": [{}, {}, {}]}), encoding="utf-8")
+    assert SRV._beads_text(c)["why"].startswith("궤도 요약이 옛 판")
+    assert SRV.KM.bead_text(SRV._beads_text(c))["known"] is False
+
+
+def test_beads_xs_aligns_one_day_from_price_files(monkeypatch):
+    """단면 — 가격 파일(_px_file)을 한 날에 맞춘다: 거의 모두가 가진 날을 고르고, 그날 봉이 없는 회사도 마지막 종가로 자리를 받는다."""
+    today = SRV.dt.date.today()
+    d = lambda k: (today - SRV.dt.timedelta(days=k)).strftime("%Y%m%d")
+    files = {"A": {d(200): 10.0, d(1): 12.0, d(0): 13.0}, "B": {d(200): 10.0, d(1): 11.0}, "C": {d(200): 10.0, d(3): 9.0}}
+    for i in range(20):
+        files["Z%02d" % i] = {d(200): 10.0, d(1): 10.0 + i * 0.1}
+    monkeypatch.setattr(SRV, "_px_file", lambda cd: dict(files.get(cd) or {}))
+    monkeypatch.setattr(SRV, "_score_universe", lambda: sorted(files))
+    monkeypatch.setattr(SRV, "INDEX", {"companies": [{"code": "A"}]})
+    xs = SRV._beads_xs()
+    assert xs["date"] == d(1) and xs["rows"]["A"]["px"] == 12.0                  # 오늘 봉은 한 곳뿐 — 어제가 기준일
+    assert xs["rows"]["C"]["late"] and not xs["rows"]["C"]["stale"] and xs["rows"]["C"]["p3"] is not None
