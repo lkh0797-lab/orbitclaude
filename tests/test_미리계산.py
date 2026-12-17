@@ -474,6 +474,21 @@ def test_prebuild_should_resume_rules():
     assert R({"phase": "done", "land": {"deferred": 9, "stop": "cap"}, "dart": {"date": "2026-10-12"}}, now) is False
     assert R({"phase": "land", "stopped": "error", "at": "2026-10-12T08:30:00"}, now) is False
     assert R({"phase": "land", "stopped": "error", "at": "2026-10-12T05:00:00"}, now) is True
+    # 끝난 판도 색인에 새 보고서가 오면 다시(2026-12-17) — idx 없는 옛 판도. 색인을 모르면(None) 예전대로
+    done = {"phase": "done", "land": {"deferred": 0}, "idx": "20261114000001:500"}
+    assert R(done, now, "20261114000001:500") is False
+    assert R(done, now, "20261116000009:501") is True
+    assert R({"phase": "done", "land": {"deferred": 0}}, now, "20261116000009:501") is True
+    assert R(done, now, None) is False
+    assert R(dict(done, stopped="user"), now, "x:1") is False                # 사용자가 멈춘 판은 그대로
+    assert R(dict(done, codes=["005930"]), now, "x:1") is False              # 골라 돌린 판도
+
+
+def test_prebuild_idx_sig():
+    comps = [{"code": "A", "reports": [{"rcept": "20260101000001"}, {"rcept": "20261114000003"}]},
+             {"code": "B", "reports": [{"rcept": "20261116000002"}]}, {"code": "C", "reports": []}]
+    assert SRV._prebuild_idx_sig({"companies": comps}) == "20261116000002:3"
+    assert SRV._prebuild_idx_sig({"companies": []}) is None
 
 
 def _handler(path, host, **hdr):
@@ -720,7 +735,7 @@ def _run(S, **kw):
 
 def test_tool_full_run_skips_done_and_writes_state(fake):
     S = fake
-    _put(S._land_path("A"), {"v": S.LAND_V, "code": "A", "sig": "old:2:2026-10-09:9"})          # 날짜 지난 판 — 건너뜀
+    _put(S._land_path("A"), {"v": S.LAND_V, "code": "A", "sig": "2025A0002:2:2026-10-09:9"})    # 날짜 지난 판(보고서 같음) — 건너뜀
     _put(S._land_path("B"), {"v": S.LAND_V, "error": "연간 재무가 4년 치도 안 됩니다.", "nsig": "2025B0003:3:9"})   # 부정 캐시
     rc, st, pb = _run(S, dart_cap=10)
     assert rc == 0 and st["phase"] == "done" and st["stopped"] is None and st["pid"] == os.getpid()
@@ -734,6 +749,32 @@ def test_tool_full_run_skips_done_and_writes_state(fake):
     rc, st, pb = _run(S, dart_cap=10)
     assert S.built == [] and S.brief_calls == [] and st["orbit"]["fresh"] == 3 and st["land"]["fresh"] == 2
     assert st["dart"]["used"] == 2                                      # 같은 날 — 이어 센다
+
+
+def test_tool_land_new_report_rebuilds_and_records_idx(fake, monkeypatch):
+    S = fake
+    monkeypatch.setattr(S, "_prebuild_idx_sig", lambda idx: "IDX:%d" % len(idx["companies"]), raising=False)
+    _put(S._land_path("A"), {"v": S.LAND_V, "code": "A", "sig": "2025A0001:1:2026-10-09:9"})    # 보고서 하나 전 판 — 다시
+    _put(S._land_path("B"), {"v": S.LAND_V, "code": "B", "sig": "2025B0003:3:2026-10-09:9"})    # 보고서 같음 — 건너뜀
+    rc, st, pb = _run(S, dart_cap=10)
+    assert rc == 0 and st["phase"] == "done"
+    assert sorted(S.built) == ["A", "C"] and st["land"]["fresh"] == 1 and st["land"]["built"] == 2
+    assert st["idx"] == "IDX:3"
+    rc, st, pb = _run(S, dart_cap=10, codes=["A"])                          # 골라 돌린 판은 색인 잣대를 남기지 않는다
+    assert st["idx"] is None
+
+
+def test_tool_land_status_reads_sig_from_tail(fake):
+    S = fake
+    pb = TOOL.Prebuild(S, S.PREBUILD_DIR, echo=False, anytime=True)
+    c = {"code": "A", "reports": [{"rcept": "2025A0001"}, {"rcept": "2025A0002"}]}
+    big = {"v": S.LAND_V, "code": "A", "rows": ["x" * 50] * 200}              # 꼬리 400바이트 밖의 본문 — 진짜 풍경처럼 sig 가 맨 끝
+    _put(S._land_path("A"), dict(big, sig="2025A0002:2:2026-10-09:%d" % S.LAND_V))
+    assert pb.land_status(c) == "fresh"
+    _put(S._land_path("A"), dict(big, sig="2025A0001:1:2026-10-09:%d" % S.LAND_V))
+    assert pb.land_status(c) == "need"
+    _put(S._land_path("A"), dict(big, v=S.LAND_V - 1, sig="2025A0002:2:2026-10-09:%d" % (S.LAND_V - 1)))
+    assert pb.land_status(c) == "need"
 
 
 def test_tool_orbit_order_fewest_reports_first(fake):

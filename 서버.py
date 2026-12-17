@@ -2173,15 +2173,32 @@ def prebuild_stop():
     return prebuild_status()
 
 
-def _prebuild_should_resume(stt, now):
+def _prebuild_idx_sig(idx=None):
+    """색인의 보고서 판 — '가장 늦은 접수번호:보고서 수 합'(회사가 없으면 None). 미리 계산은 끝날 때 이 값을 state.idx 에 남기고,
+    뷰어는 지금 색인과 다르면(새 보고서가 들어왔다) 다시 띄운다(2026-12-17 — 10-22 판이 끝난 뒤 3분기 보고서가 와도 안 돌았다)."""
+    comps = (INDEX if idx is None else idx).get("companies") or []
+    n, last = 0, ""
+    for c in comps:
+        reps = c.get("reports") or []
+        n += len(reps)
+        r = str(reps[-1].get("rcept") or "") if reps else ""
+        if r > last:
+            last = r
+    return "%s:%d" % (last, n) if n else None
+
+
+def _prebuild_should_resume(stt, now, idx_sig=None):
     """자동 이어 하기 — 끝나지 않았고(phase != done) 사용자가 멈춘 게 아니면. DART 상한으로 미룬 풍경(land.deferred)은 날짜가 바뀐 뒤에,
     07:00–23:30 밖이라 미룬 풍경(land.stop "time" — 도구가 창 밖에서는 DART 를 안 쓴다)은 창 안이면 같은 날에도.
+    끝난 판이라도 idx_sig(지금 색인의 _prebuild_idx_sig)가 그 판의 state.idx 와 다르면(새 보고서 · idx 없는 옛 판) 다시 — 도구가 이미 된 회사는 건너뛴다.
     회사를 골라 돌린 판(codes) · state 가 없는 경우(한 번도 안 누름)는 띄우지 않는다. 오류로 끝난 판은 PREBUILD_ERR_WAIT 뒤에."""
     if not stt or stt.get("codes") or stt.get("stopped") == "user":
         return False
     if stt.get("stopped") == "error" and now.timestamp() - (_iso_ts(stt.get("at")) or 0) < PREBUILD_ERR_WAIT:
         return False
     if stt.get("phase") != "done":
+        return True
+    if idx_sig and stt.get("idx") != idx_sig:
         return True
     L = stt.get("land") or {}
     return bool(L.get("deferred")) and (L.get("stop") == "time" or (stt.get("dart") or {}).get("date") != now.date().isoformat())
@@ -2195,7 +2212,7 @@ def _prebuild_auto_loop():
             now = dt.datetime.now()
             if PREBUILD_AUTO_FROM <= (now.hour, now.minute) < PREBUILD_AUTO_TO:
                 stt = _prebuild_state()
-                if _prebuild_should_resume(stt, now) and not _prebuild_alive(stt):
+                if _prebuild_should_resume(stt, now, _prebuild_idx_sig()) and not _prebuild_alive(stt):
                     prebuild_run(auto=True)
         except Exception as e:
             print("전 종목 미리 계산 자동 이어 하기: %s" % e, flush=True)

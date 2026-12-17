@@ -227,30 +227,48 @@ class Prebuild:
                       "py": "%d비트 %s" % (struct.calcsize("P") * 8, sys.version.split()[0]),
                       "started": self.now().isoformat(timespec="seconds"), "at": None,
                       "phase": "land" if self.phase in ("all", "land") else "orbit", "code": None,
-                      "codes": self.codes, "stopped": None, "error": None,
+                      "codes": self.codes, "stopped": None, "error": None, "idx": None,
                       "land": {"total": 0, "done": 0, "fresh": 0, "built": 0, "short": 0, "failed": 0, "deferred": 0},
                       "orbit": {"total": 0, "done": 0, "reports": 0, "gists": 0, "fresh": 0, "written": 0, "failed": 0},
                       "dart": {"date": today, "used": used, "cap": self.cap, "halt": None}}
         self.write_state()
 
     # ------------------------------------------------------------ 1단계 풍경
+    @staticmethod
+    def same_reports(c, sig):
+        """풍경 sig('접수번호:보고서 수:날:판')의 보고서 몫이 지금 색인과 같나 — 날은 안 본다(날마다 DART 로 다시 그리지 않게, 날 몫은
+        뷰어가 열 때 뒤에서 새로 그린다). sig 를 못 읽으면 같다고 본다(예전처럼 판 번호만)."""
+        parts = str(sig or "").split(":")
+        if len(parts) < 4 or not parts[1].isdigit():
+            return True
+        reps = c.get("reports") or []
+        return parts[0] == (reps[-1]["rcept"] if reps else "") and int(parts[1]) == len(reps)
+
     def land_status(self, c):
-        """fresh(LAND_V 같은 판 — 날짜 지난 판도) · short(부정 캐시, 새 보고서 없음) · need. 머리 몇백 바이트만 읽는다."""
+        """fresh(LAND_V 같은 판 · 보고서 몫 같음 — 날짜 지난 판도) · short(부정 캐시, 새 보고서 없음) · need. 머리 · 꼬리 몇백 바이트만 읽는다.
+        2026-12-17 — 전엔 판 번호만 봐서 새 분기 보고서가 와도 10-22 판 950곳을 '이미'로 건너뛰었다."""
         S = self.S
         try:
             with open(S._land_path(c["code"]), "rb") as fh:
                 head = fh.read(400).decode("utf-8", errors="replace")
+                fh.seek(0, 2)
+                fh.seek(max(0, fh.tell() - 400))
+                tail = fh.read().decode("utf-8", errors="replace")
         except OSError:
             return "need"
         m = re.match(r'\{"v":\s*(\d+),\s*("error")?', head)
         if m and not m.group(2):
-            return "fresh" if int(m.group(1)) == S.LAND_V else "need"
+            if int(m.group(1)) != S.LAND_V:
+                return "need"
+            t = re.search(r'"sig":\s*"([^"]*)"\s*\}\s*$', tail)       # land_build 가 sig 를 맨 끝에 붙인다
+            if t:
+                return "fresh" if self.same_reports(c, t.group(1)) else "need"
         d = S._land_read(c["code"])
         if not d:
             return "need"
         if d.get("error"):
             return "short" if (d.get("v") == S.LAND_V and d.get("nsig") == S._land_nsig(c)) else "need"
-        return "fresh" if S._land_v(d) == S.LAND_V else "need"
+        return "fresh" if S._land_v(d) == S.LAND_V and self.same_reports(c, d.get("sig")) else "need"
 
     def land_open(self):
         """풍경(DART 쓰는 단계)을 해도 되는 때인가 — 뷰어 자동 이어 하기와 같은 창(07:00–23:30). 띄울 때만 보던 것을 돌 때도 본다:
@@ -438,6 +456,8 @@ class Prebuild:
             idx = load_index(S)
             S.INDEX = idx
             comps = [c for c in idx["companies"] if c.get("code")]
+            fn = getattr(S, "_prebuild_idx_sig", None)          # 이 판이 본 색인 — 뷰어가 새 보고서가 오면 다시 띄우는 잣대
+            self.state["idx"] = fn(idx) if fn and not self.codes else None
             if self.codes:
                 want = set(self.codes)
                 comps = [c for c in comps if c["code"] in want]
