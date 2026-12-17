@@ -17,13 +17,16 @@ VERSION 2(2026-12-16, docs/superpowers/specs/2026-12-16-beads-fit-design.md — 
   세 겹 판정(fit_of) — ① 본질(빨간불 위험 · 둔화 · 흑자 · 순이익 1년 −5% 이내) · ② 근거(수주 북투빌 ≥1 · 업황 동료 + 자기 매출 4분기 연속 ↑ ·
   업종 안 경쟁력 상위 10%) · ③ 시장 탓 낙폭(덩달아 하락 갈래) → 묶음 A · B · C · D. 순위 = 묶음 → 빨간불 → K → 참고 수 → 시총.
   근거 신호 = 수주 · 엇갈림 · 눌림 · 사슬(값은 참고로 내림). 엇갈림 · 자홍의 주가 다리 = 판단일 종가의 1년 변화(전엔 분기 말 종가).
+VERSION 3(2026-12-17 사용자 결정, 설계 1절 끝 — 0396072 로 먼저 등록): 엇갈림 파랑(근거 K)의 주가 다리 = 이익률을 잰 마지막 분기의 분기 말 종가 1년 변화(v1 정의),
+  자홍 빨간불의 주가 다리 = 판정일 종가 1년 변화 그대로. 입력 gap 에 dp(분기 말) · dp_day(판정일)를 함께 준다 — dp_day 가 없으면 dp 하나로 둘 다 본다(옛 입력).
+  V3 의 엇갈림 숫자는 결과를 본 뒤 고른 판이라 새 근거가 아니다. 세 겹 · 묶음 · 문턱 · K 구성은 그대로.
 """
 import bisect
 import datetime as dt
 import math
 import re
 
-VERSION = 2
+VERSION = 3
 
 # ---------------------------------------------------------------- 문턱(그 탭 것을 복사 — tests/test_신호판.py 가 같음을 고정한다)
 TH = {
@@ -67,9 +70,9 @@ BEADS = [
      "rule": "최근 정기보고서가 평소 대비 1.5×↑ 새로 씀(큼 · 격변)",
      "ev": "선행 점수 표본 밖 실패(Q5−Q1 3개월 −1.9%p) · 문장 변화량 우리 표본 확인 안 됨"},
     {"key": "gap", "name": "엇갈림", "tab": "druck", "tab_name": "가속도", "kind": "base",
-     "plain": "수익성은 좋아졌는데 주가는 빠졌다 — 영업이익률이 1년 새 올랐는데(매출이 늘었다는 뜻은 아님) 주가는 1년 동안 내린 회사. 시장이 아직 안 알아봤을 수 있는 쪽이다. 주가는 판단일(지금 판 = 주가 단면 기준일) 종가로 잰다 — 전엔 분기 말 종가라 그 뒤 빠진 회사가 '안 빠짐'으로 보였다.",
-     "rule": "TTM 영업이익률 1년 변화 ≥ +0.5%p 이고 1년 주가 ≤ −5%(판단일 종가 — 지금 판 = 단면 기준일, 2026-12-16 전엔 분기 말 종가)",
-     "ev": "파랑 +2.6 [+1.1, +4.7] (3,537번, 이긴 53.5%) · 생존 맞춤 +2.3 (앞 기간 +0.2 약함) — 엇갈림 탭 검증(분기 말 주가로 잰 값)"},
+     "plain": "수익성은 좋아졌는데 주가는 빠졌다 — 영업이익률이 1년 새 올랐는데(매출이 늘었다는 뜻은 아님) 주가는 1년 동안 내린 회사. 시장이 아직 안 알아봤을 수 있는 쪽이다. 주가는 이익률을 잰 그 분기의 분기 말 종가로 잰다(VERSION 3 — 엇갈림 탭 검증과 같은 정의). 그 분기 말 뒤에 빠진 것은 이 칩이 아니라 ③ 낙폭과 주가 칸(판정일 주가)이 보여 준다.",
+     "rule": "TTM 영업이익률 1년 변화 ≥ +0.5%p 이고 1년 주가 ≤ −5%(그 분기 말 종가 — VERSION 3, 2026-12-16~17 판은 판정일 종가)",
+     "ev": "파랑 +2.6 [+1.1, +4.7] (3,537번, 이긴 53.5%) · 생존 맞춤 +2.3 (앞 기간 +0.2 약함) — 엇갈림 탭 검증(분기 말 주가로 잰 값). 판정일 다리로 재면 보태는 몫이 0 을 품어(+0.8 → −0.9) 분기 말로 되돌렸다 — 결과를 본 뒤 고른 판이라 새 근거가 아니다"},
     {"key": "val", "name": "값", "tab": "druck", "tab_name": "가속도", "kind": "ref",
      "plain": "자기 과거에 견줘 싸다 — 지금 PER 이 이 회사가 여태 받아 온 PER 가운데 낮은 쪽(흑자일 때만 잰다). 수주와 같이 켜졌을 때는 좋았지만 다른 근거 신호 위에 겹치면 보탬이 없거나 오히려 뒤져(신호판 v1 검증 −4.4) 2026-12-16 부터 참고로 센다(K 밖).",
      "rule": "PER 자기 역사 하위 30%(가속도 원장 PER_TTM 최근 40분기 — 검증과 같은 창) · 표본 8분기↑ · 흑자. 지금 PER = 단면 기준일 종가 ÷ 원장 마지막 분기 지배 EPS(4분기 합, DRK.now_per)",
@@ -101,7 +104,7 @@ GATES = [
      "rule": "시너지 단계 둔화(잔고 감소 또는 북투빌 < 1)", "ev": "과거에 유일하게 뒤처진 무리 −1.4"},
     {"key": "magenta", "name": "자홍", "tab": "druck",
      "plain": "수익성은 나빠지는데 주가만 올랐다 — 영업이익률은 내렸는데 지난 1년 주가는 오른 회사. 엇갈림의 반대로, 과거에 뚜렷하게 뒤처졌다. 주가 조건이라 ① 본질 판정에는 쓰지 않는다.",
-     "rule": "TTM 영업이익률 1년 −0.5%p↓ 이고 1년 주가 +5%↑(판단일 종가)", "ev": "−3.5 [−4.5, −2.3] · 생존 맞춤 −3.0 [−4.4, −1.2]"},
+     "rule": "TTM 영업이익률 1년 −0.5%p↓ 이고 1년 주가 +5%↑(판정일 종가 — 엇갈림 파랑의 분기 말 다리와 다르다, VERSION 3)", "ev": "−3.5 [−4.5, −2.3] · 생존 맞춤 −3.0 [−4.4, −1.2]"},
 ]
 BASE_KEYS = [b["key"] for b in BEADS if b["kind"] == "base"]
 REF_KEYS = [b["key"] for b in BEADS if b["kind"] == "ref"]
@@ -176,14 +179,21 @@ def gap_of(dm, dp):
     return None
 
 
+def _dp_day(x):
+    """자홍 다리 — 판정일 종가 1년(VERSION 3). dp_day 가 없는 옛 입력은 dp 하나로 둘 다 본다."""
+    return x.get("dp_day") if "dp_day" in x else x.get("dp")
+
+
 def bead_gap(x):
-    """엇갈림 — x = {dm, dp, label, d}. 둘 중 하나라도 없으면 자료 없음. 자홍은 빨간불(gates)에서 같은 재료로 본다."""
+    """엇갈림 — x = {dm, dp, label, d, pd[, dp_day, pd_day]}. 파랑 = (dm, dp 분기 말 다리) · 자홍 색은 (dm, dp_day 판정일 다리).
+    dm 또는 dp 가 없으면 자료 없음. 자홍 빨간불은 gates_of 가 같은 재료로 본다."""
     if not x:
         return _bead(False, False)
-    c = gap_of(x.get("dm"), x.get("dp"))
     if _f(x.get("dm")) is None or _f(x.get("dp")) is None:
         return _bead(False, False)
-    return _bead(c == "blue", True, dm=_f(x["dm"]), dp=_f(x["dp"]), color=c, label=x.get("label"), d=x.get("d"))
+    blue = gap_of(x["dm"], x["dp"]) == "blue"
+    c = "blue" if blue else ("magenta" if gap_of(x["dm"], _dp_day(x)) == "magenta" else None)
+    return _bead(blue, True, dm=_f(x["dm"]), dp=_f(x["dp"]), dp_day=_f(_dp_day(x)), color=c, label=x.get("label"), d=x.get("d"))
 
 
 def bead_val(x):
@@ -255,8 +265,9 @@ def gates_of(inp):
     if syn.get("reliable") and syn.get("stage") == STAGE_SLOW:
         out.append({"key": "slow", "name": "둔화", "why": "시너지 단계 둔화 — 잔고가 줄거나 들어오는 수주가 매출보다 적다"})
     g = inp.get("gap") or {}
-    if gap_of(g.get("dm"), g.get("dp")) == "magenta":
-        out.append({"key": "magenta", "name": "자홍", "why": "이익률 1년 %+.1f%%p 인데 주가 1년 %+.0f%%" % (_f(g["dm"]), _f(g["dp"]))})
+    if gap_of(g.get("dm"), _dp_day(g)) == "magenta":                 # 자홍 = 판정일 다리(VERSION 3 — 파랑만 분기 말)
+        out.append({"key": "magenta", "name": "자홍", "why": "이익률 1년 %+.1f%%p 인데 주가 1년 %+.0f%%%s" % (
+            _f(g["dm"]), _f(_dp_day(g)), ("(판정일 %s 종가)" % _md(g["pd_day"])) if g.get("pd_day") else "")})
     return out
 
 
@@ -655,8 +666,11 @@ def _line(key, b, inp):
         if not b["known"]:
             body = "TTM 이익률 1년 변화 또는 1년 주가를 모른다"
         else:
+            g_ = inp.get("gap") or {}
             body = "이익률 1년 %+.1f%%p · 주가 1년 %+.0f%% (%s%s)" % (b["dm"], b["dp"], b.get("label") or "",
-                                                                 (" · 주가 %s 종가까지" % _md((inp.get("gap") or {}).get("pd"))) if (inp.get("gap") or {}).get("pd") else "")
+                                                                 (" · 분기 말 %s 종가" % _md(g_["pd"])) if g_.get("pd") else "")
+            if g_.get("pd_day") and b.get("dp_day") is not None:     # 자홍 다리(VERSION 3) — 판정일 종가
+                body += " · 판정일 %s 종가 1년 %+.0f%%" % (_md(g_["pd_day"]), b["dp_day"])
             body += {"blue": " — 파랑(이익률↑ · 주가↓)", "magenta": " — 자홍(이익률↓ · 주가↑, 빨간불)"}.get(b.get("color"), " — 엇갈리지 않음")
     elif key == "val":
         if not b["known"]:
@@ -822,7 +836,7 @@ def xs_stats(series, D):
     lo = min(bisect.bisect_left(ds, _shift8(D, 365)), len(ds) - 1)     # 마지막 봉이 1년 넘게 앞이면 그 봉 하나
     hi_i = max(range(lo, len(cs)), key=lambda k: cs[k])
     out = {"d": ds[-1], "px": cs[-1], "hi": cs[hi_i], "hd": ds[hi_i], "dd": round((cs[-1] / cs[hi_i] - 1) * 100, 1) if cs[hi_i] else None}
-    for n, k in (("r1", 30), ("r3", 91), ("r6", 182), ("r12", 365)):    # r12 = 엇갈림 · 자홍 주가 다리(판단일 1년, VERSION 2)
+    for n, k in (("r1", 30), ("r3", 91), ("r6", 182), ("r12", 365)):    # r12 = 판정일 1년(VERSION 3 에선 자홍 다리 · 주가 칸 — 파랑은 분기 말)
         j = bisect.bisect_right(ds, _shift8(D, k)) - 1
         out[n] = round((cs[-1] / cs[j] - 1) * 100, 1) if j >= 0 and cs[j] else None
     return out

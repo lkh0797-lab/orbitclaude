@@ -42,7 +42,7 @@ def test_thresholds_match_their_tabs():
 def test_bead_kinds_and_order():
     assert [b["key"] for b in KM.BEADS] == ["exp", "su", "earn", "text", "gap", "val", "dip", "chain", "chart", "rep"]
     assert KM.BASE_KEYS == ["su", "gap", "dip", "chain"] and KM.REF_KEYS == ["exp", "earn", "text", "val", "chart", "rep"]     # VERSION 2 — 값은 참고(G-5)
-    assert KM.VERSION == 2
+    assert KM.VERSION == 3      # 2026-12-17 V3 — 엇갈림 파랑 = 분기 말 다리 · 자홍 = 판정일 다리
     assert all(b["rule"] and b["ev"] and b["tab"] and b["plain"] for b in KM.BEADS)
     assert all(g["rule"] and g["ev"] and g["plain"] for g in KM.GATES)           # 화면 상자 첫 줄(뜻) — 숫자는 '자세히 보기'로
 
@@ -493,4 +493,23 @@ def test_string_ranks_tier_first_and_explains_three_layers():
                        risk={"level": None, "flags": ["희석 — CB 발행 (12개월, 마지막 2026-08-12)"], "kis": []}))
     er = dict(KM.explain({"string": r}))
     assert r["fit"]["body"]["v"] == "no" and er["① 본질 아니다"] == "빨간불 위험 · 둔화 [저평가 · 호재기업]"
-    assert KM._line("gap", KM.bead_gap({"dm": 1.0, "dp": -9.0, "label": "2026Q3"}), {"gap": {"pd": "20261215"}})[1].startswith("이익률 1년 +1.0%p · 주가 1년 -9% (2026Q3 · 주가 12-15 종가까지)")
+    assert KM._line("gap", KM.bead_gap({"dm": 1.0, "dp": -9.0, "label": "2026Q3"}), {"gap": {"pd": "20261215"}})[1].startswith("이익률 1년 +1.0%p · 주가 1년 -9% (2026Q3 · 분기 말 12-15 종가)")
+
+
+def test_v3_blue_quarter_end_leg_magenta_judge_day_leg():
+    """VERSION 3 — 파랑(근거 K)은 분기 말 다리(dp), 자홍 빨간불은 판정일 다리(dp_day). dp_day 없는 옛 입력은 dp 하나로 둘 다."""
+    g = {"dm": 1.0, "dp": -12.0, "dp_day": 3.0, "label": "2026Q3", "pd": "20260930", "pd_day": "20261216"}
+    b = KM.bead_gap(g)
+    assert b["on"] and b["color"] == "blue" and b["dp_day"] == 3.0          # 판정일엔 올랐어도 분기 말 다리로 파랑
+    b2 = KM.bead_gap(dict(g, dp=2.0, dp_day=-12.0))
+    assert b2["known"] and not b2["on"] and b2["color"] is None             # 분기 말 뒤에 빠졌어도 파랑 아님(③ · 주가 칸이 보여 준다)
+    m = dict(g, dm=-1.0, dp=-2.0, dp_day=9.0)                               # 분기 말엔 안 올랐는데 판정일엔 +9% — 자홍
+    assert [x["key"] for x in KM.gates_of({"gap": m, "risk": {}, "syn": None})] == ["magenta"]
+    assert KM.bead_gap(m)["color"] == "magenta"
+    assert KM.gates_of({"gap": m, "risk": {}, "syn": None})[0]["why"] == "이익률 1년 -1.0%p 인데 주가 1년 +9%(판정일 12-16 종가)"
+    assert not KM.gates_of({"gap": dict(m, dp=9.0, dp_day=-2.0), "risk": {}, "syn": None})   # 분기 말 다리는 자홍을 켜지 않는다
+    assert KM.gates_of({"gap": {"dm": -1.0, "dp": 9.0}, "risk": {}, "syn": None})[0]["key"] == "magenta"   # 옛 입력(dp_day 없음)
+    s = KM.string(_inp(gap=g))
+    assert s["beads"]["gap"]["on"] and not s["gated"]
+    t = KM._line("gap", s["beads"]["gap"], {"gap": g})[1]
+    assert "분기 말 09-30 종가" in t and "판정일 12-16 종가 1년 +3%" in t, t

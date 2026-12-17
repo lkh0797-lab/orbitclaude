@@ -469,9 +469,11 @@ def md(rep):
 #   본질 · 업황 · 경쟁력 = 가속도 원장 기준일 ≤ 그날 · KSIC = 서버와 같은 induty.json(_ksic_of) · 수주 = 시너지 월말 패널 45일 안(v1 과 같음)
 #   낙폭 = 그날 이하 마지막 KOSPI 거래일에서 덩달아 하락 지금 판(도구/휩쓸림_백테스트.panel_day 창 120)과 같은 계산 — Ctx · 휩쓸림.py 함수는 읽기만
 #   엇갈림 · 자홍 주가 다리 = 그날 종가의 1년 변화(G-5) — 보조로 v1 분기 말 판도 나란히 잰다
+#   v3(2026-12-17, 설계 1절 끝 VERSION 3 — 0396072 로 먼저 등록): 파랑 = 분기 말 다리 · 자홍 = 그날 다리, 보조로 VERSION 2 판(둘 다 그날)을 나란히. 결과 bt_v3.*
 SEEDS = (7, 11, 13, 17, 19)
 FELL = ("yes", "half", "no")
 OUT_V2 = ("bt_v2.json", "bt_v2_rows.json", "bt_v2.md")
+OUT_V3 = ("bt_v3.json", "bt_v3_rows.json", "bt_v3.md")      # VERSION 3 — bt_v2.* 는 VERSION 2 판 숫자로 남긴다(화면 상자가 어느 판인지 가르게)
 
 
 def _swept_ctx():
@@ -570,7 +572,8 @@ class FitMat:
         return self.day[t]
 
 
-def build_v2(limit=None):
+def build_v2(limit=None, ver=2):
+    """ver 2 = 엇갈림 · 자홍 둘 다 그날 다리(보조 = v1 분기 말 판) · ver 3 = 파랑 분기 말 · 자홍 그날(보조 = VERSION 2 판)."""
     t0 = time.time()
     HB, C = _swept_ctx()
     SWm = HB.SW
@@ -609,6 +612,7 @@ def build_v2(limit=None):
             dm_ = dk["dm"] if (dk.get("win") and dk["win"] <= cut_) else None
             gap = {"dm": dm_, "dp": W.ret(code, W.shift(date, -365), date), "label": lab}      # 그날 종가 1년(G-5)
             gap_q = {"dm": dm_, "dp": dk["dp"], "label": lab}                                     # v1 — 분기 말 종가 1년
+        gap_v3 = dict(gap_q, dp_day=gap["dp"]) if gap_q else None                                  # VERSION 3 — 파랑 분기 말 · 자홍 그날
         val = {"per": r.get("per"), "pct": r.get("per_pct"), "n": None}
         tier, score, red = _val_tier(r, spec, fin)
         dip = None if tier is None else {"tier": tier, "score": score, "dd": r.get("dd"), "ni_yoy": r.get("ni_yoy"), "red": red, "fell": True}
@@ -643,11 +647,11 @@ def build_v2(limit=None):
             drop_cache[p_t] = drop_day(C, SWm, p_t) if p_t >= 0 else ({}, {})
         drows, rwin = drop_cache[p_t]
         fsums, tots, ranks = FM.at(date)
-        inp = {"code": code, "syn": syn, "gap": gap, "val": val, "dip": dip, "chain": chain, "earn": earn, "exp": exp, "text": text,
+        inp = {"code": code, "syn": syn, "gap": gap_v3 if ver >= 3 else gap, "val": val, "dip": dip, "chain": chain, "earn": earn, "exp": exp, "text": text,
                "risk": {"level": None, "flags": flags, "kis": []}}
         inp.update(KM.fit_inputs(code, fsums.get(code), FM.sec.get(code), tots, ranks, drows.get(code), rwin.get(code)))
         s = KM.string(inp)
-        sq = KM.string(dict(inp, gap=gap_q))
+        sq = KM.string(dict(inp, gap=gap if ver >= 3 else gap_q))          # 나란히 잰 다른 판(v2: v1 분기 말 · v3: VERSION 2 그날)
         f = s["fit"]
         g = f["ground"]
         rw = rwin.get(code)
@@ -656,7 +660,7 @@ def build_v2(limit=None):
                      "gated": s["gated"], "gates": [x["key"] for x in s["gates"]],
                      "tier": s["tier"], "body": f["body"]["v"], "ground": g["v"], "su": g["su"]["v"], "ind": g["ind"]["v"], "top": g["top"]["v"],
                      "drop": f["drop"]["v"], "rwin": rw, "fell": rw is not None and rw <= KM.FIT_DROP,
-                     "k_q": sq["k"], "gap_q_on": sq["beads"]["gap"]["on"], "gap_q_known": sq["beads"]["gap"]["known"], "gated_q": sq["gated"]})
+                     "k_alt": sq["k"], "gap_alt_on": sq["beads"]["gap"]["on"], "gap_alt_known": sq["beads"]["gap"]["known"], "gated_alt": sq["gated"]})
         if i % 3000 == 0:
             print("  %d/%d — %.0f초" % (i, len(VP), time.time() - t0), flush=True)
     print("세 겹 줄 %d행 · 회사 %d곳 — %.0f초" % (len(rows), len({r["code"] for r in rows}), time.time() - t0), flush=True)
@@ -691,12 +695,12 @@ def test_env(rows, fa, fb):
             "label": lab, "seeds": {"seeds": list(SEEDS), "ci": cs, "ci_year": ys}}
 
 
-def report_v2(rows):
+def report_v2(rows, ver=2):
     fell = [r for r in rows if r["drop"] in FELL]
     clear = [r for r in rows if not r["gated"]]
     rep = {"v": KM.VERSION, "at": dt.datetime.now().isoformat(timespec="seconds"), "grid": "value/bt_panel.json 보고서 접수일",
            "dates": [min(r["date"] for r in rows), max(r["date"] for r in rows)], "n": len(rows), "firms": len({r["code"] for r in rows}),
-           "n_fell": sum(1 for r in rows if r["fell"]), "n_drop": len(fell), "risk_from": SB._RISK_FROM, "spec": "docs/superpowers/specs/2026-12-16-beads-fit-design.md (0efa22f)",
+           "n_fell": sum(1 for r in rows if r["fell"]), "n_drop": len(fell), "risk_from": SB._RISK_FROM, "spec": "docs/superpowers/specs/2026-12-16-beads-fit-design.md (0efa22f%s)" % (" · VERSION 3 0396072" if ver >= 3 else ""),
            "base_keys": KM.BASE_KEYS, "ref_keys": KM.REF_KEYS,
            "primary_def": "120거래일 −20%↓ 빠져 ③ 갈래가 매겨진 행(시장 · 업종 탓 · 반반 · 회사 탓)만 놓고, 세 겹 모두(A: ① 본질 맞다 · ② 근거 맞다 · ③ 시장 · 업종 탓) 행의 "
                           "12개월 초과수익 중앙 − 빠진 나머지 행의 중앙. 회사 재표본 · 해 재표본 90% 를 씨앗 5개로 — 다섯 가운데 바깥 끝. "
@@ -707,11 +711,18 @@ def report_v2(rows):
     b_yes = [r for r in fell if r["body"] == "yes"]
     bg_yes = [r for r in b_yes if r["ground"] == "yes"]
     gap_day = [r for r in clear if r["known"]["gap"] and (r["k"] - (1 if r["on"]["gap"] else 0)) >= 1]
-    gap_q = [r for r in rows if not r["gated_q"] and r["gap_q_known"] and (r["k_q"] - (1 if r["gap_q_on"] else 0)) >= 1]
+    rep["v"] = ver
+    gap_alt = [r for r in rows if not r["gated_alt"] and r["gap_alt_known"] and (r["k_alt"] - (1 if r["gap_alt_on"] else 0)) >= 1]
+    if ver >= 3:
+        nm = ("새 K M1 — 빨간불 없는 행 근거 2개↑ − 1개(v1 과 같은 표본 · 엇갈림 다리는 결과를 본 뒤 골랐다 — 새 근거가 아니다)",
+              "엇갈림 보태는 몫 — 분기 말 종가 1년 판(VERSION 3 · 결과를 본 뒤 고른 판 — 새 근거 아님)", "엇갈림 보태는 몫 — 그날 종가 1년 판(VERSION 2 정의, 나란히)")
+    else:
+        nm = ("새 K M1 — 빨간불 없는 행 근거 2개↑ − 1개(v1 과 같은 표본이라 새 근거가 아니다)",
+              "엇갈림 보태는 몫 — 그날 종가 1년 판(VERSION 2)", "엇갈림 보태는 몫 — 분기 말 종가 1년 판(v1 정의, 나란히)")
     sup = [
-        ["새 K M1 — 빨간불 없는 행 근거 2개↑ − 1개(v1 과 같은 표본이라 새 근거가 아니다)", test(clear, lambda r: r["k"] >= 2, lambda r: r["k"] == 1, label=False)],
-        ["엇갈림 보태는 몫 — 그날 종가 1년 판(VERSION 2)", test(gap_day, lambda r: r["on"]["gap"], lambda r: not r["on"]["gap"], label=False)],
-        ["엇갈림 보태는 몫 — 분기 말 종가 1년 판(v1 정의, 나란히)", test(gap_q, lambda r: r["gap_q_on"], lambda r: not r["gap_q_on"], label=False)],
+        [nm[0], test(clear, lambda r: r["k"] >= 2, lambda r: r["k"] == 1, label=False)],
+        [nm[1], test(gap_day, lambda r: r["on"]["gap"], lambda r: not r["on"]["gap"], label=False)],
+        [nm[2], test(gap_alt, lambda r: r["gap_alt_on"], lambda r: not r["gap_alt_on"], label=False)],
         ["빠진 행 안 A + B − 나머지", test(fell, lambda r: r["tier"] in ("A", "B"), lambda r: r["tier"] not in ("A", "B"), label=False)],
         ["층 ① — 빠진 행 안 본질 맞다 − 아니다", test(fell, y_("body"), n_("body"), label=False)],
         ["층 ② — 빠진 행 · ① 맞다 안 근거 맞다 − 아니다", test(b_yes, y_("ground"), n_("ground"), label=False)],
@@ -742,11 +753,13 @@ def report_v2(rows):
         "보고서 접수일 격자라 같은 회사가 해마다 4번 겹친다 — 회사 · 해 재표본으로 감안",
         "근거 하나 — 수주 줄이 빈 것은 구조상이다: 수주 아니다 = 북투빌 < 1 = 잔고 감소 = 둔화 빨간불이라 ① 에서 먼저 걸러진다 — 구조상 빈칸",
     ]
+    if ver >= 3:
+        rep["limits"].append("엇갈림 파랑 다리(분기 말)는 그날 다리 결과(+0.8 → −0.9)와 v1 숫자(+6.4)를 본 뒤 사용자가 고른 판이다 — 이 표의 엇갈림 · 새 K 숫자는 새 근거가 아니다(자홍은 그날 다리)")
     return rep
 
 
 def md_v2(rep):
-    o = ["# 신호판 세 겹 검증(VERSION 2) — %s\n\n" % rep["at"][:16].replace("T", " "),
+    o = ["# 신호판 세 겹 검증(VERSION %d) — %s\n\n" % (rep["v"], rep["at"][:16].replace("T", " ")),
          "설계 %s. 격자 %s %s~%s · %d행 · %d곳 · 120거래일 −20%%↓ 빠진 행 %d · 갈래 매긴 행 %d.\n\n주 지표: %s\n\n"
          % (rep["spec"], rep["grid"], rep["dates"][0], rep["dates"][1], rep["n"], rep["firms"], rep["n_fell"], rep["n_drop"], rep["primary_def"]),
          "| 비교 | 차이(%p) | 90% 회사 | 90% 해 | ~2019 | 2020~ | 행 a / b | 라벨 |\n|---|---|---|---|---|---|---|---|\n",
@@ -765,10 +778,11 @@ def md_v2(rep):
 
 
 def main_v2(a):
-    rows = build_v2(a.limit)
-    rep = report_v2(rows)
+    ver = 3 if a.mode == "v3" else 2
+    rows = build_v2(a.limit, ver)
+    rep = report_v2(rows, ver)
     os.makedirs(a.out, exist_ok=True)
-    fj, fr, fm = (os.path.join(a.out, x) for x in OUT_V2)
+    fj, fr, fm = (os.path.join(a.out, x) for x in (OUT_V3 if ver >= 3 else OUT_V2))
     with open(fj, "w", encoding="utf-8") as fh:
         json.dump(rep, fh, ensure_ascii=False)
     with open(fr, "w", encoding="utf-8") as fh:
@@ -782,13 +796,14 @@ def main_v2(a):
 def main():
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=("v1", "v2"), help="v1 = 근거 신호 켜진 수(bt.json) · v2 = 세 겹 주 지표 M3(bt_v2.json) — 꼭 적는다(2026-12-17)")
+    ap.add_argument("mode", choices=("v1", "v2", "v3"), help="v1 = 근거 신호 켜진 수(bt.json) · v2 = 세 겹 주 지표 M3(bt_v2.json) · "
+                    "v3 = 같은 M3, 엇갈림 파랑 분기 말 · 자홍 그날(bt_v3.json) — 꼭 적는다(2026-12-17)")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--out", default=OUT)
     a = ap.parse_args()
     if a.mode == "v1" and KM.VERSION >= 2 and os.path.abspath(a.out) == os.path.abspath(OUT):
         ap.error("VERSION %d 에서 v1 을 기본 폴더에 쓰면 화면의 v1 검증(값이 근거이던 판) bt.json 이 새 K 결과로 덮인다 — --out 으로 다른 폴더를 준다" % KM.VERSION)
-    if a.mode == "v2":
+    if a.mode in ("v2", "v3"):
         return main_v2(a)
     rows = build(a.limit)
     rep = report(rows)

@@ -15775,7 +15775,8 @@ def _beads_qend(label):
 
 def _beads_gap(code, px, d=None, D=None, qend=False):
     """가속도 캐시 마지막 분기 점 → 엇갈림 재료 {dm, dp, label, d, pd} — TTM 영업이익률 − 4분기 전 · 날 pd 종가의 1년 변화(가격 파일 원 종가, _beads_r12).
-    pd = D — 신호판은 주가 단면 기준일(VERSION 2, G-5 — 전엔 분기 말 종가라 그 뒤 빠진 회사가 '주가만 올랐다'로 가려졌다, 진단 B5),
+    pd = D — 신호판 자홍 다리는 주가 단면 기준일(VERSION 2, G-5 — 분기 말 종가라면 그 뒤 빠진 회사가 '주가만 올랐다'로 가려진다, 진단 B5),
+    신호판 파랑 다리는 VERSION 3(2026-12-17)부터 qend=True — _run_beads 가 둘을 함께 재 dp(분기 말) · dp_day(판정일)로 넘긴다.
     qend=True 면 pd = 이익률을 잰 그 마지막 점의 분기 말(궤도 v2 — 엇갈림 탭 검증과 같은 정의, 문장의 '과거 +2.6%p' 가 그 숫자) ·
     분기 말을 못 만들면 dp 없음(가격 파일 마지막 날로 떨어지지 않는다). D · qend 둘 다 없으면 가격 파일 마지막 날.
     없으면 None. d = 이미 읽은 가속도 캐시(없으면 읽는다)."""
@@ -16184,11 +16185,14 @@ def _run_beads():
                 sc = smap.get(code.upper()) or smap.get(code) or {}
                 kis_bad, _tags = _kis_tags(ks.get(code))
                 rk = rcodes.get(code) or {}
-                gap = _beads_gap(code, px, dk or {}, D)    # 주가 다리 = 단면 기준일 1년, 가격 파일 원 종가(VERSION 2 — 전엔 분기 말 · 2026-12-17 전엔 단면 보정 시세)
+                # 주가 다리 둘(VERSION 3, 2026-12-17 사용자 결정) — 파랑(근거 K) = 그 분기 말 종가 1년 · 자홍 빨간불 = 단면 기준일 종가 1년. 가격 파일 원 종가
+                gap_d = _beads_gap(code, px, dk or {}, D)
+                gap_q = _beads_gap(code, px, dk or {}, qend=True) if gap_d else None
+                gap = dict(gap_d, dp=(gap_q or {}).get("dp"), pd=(gap_q or {}).get("pd"), dp_day=gap_d.get("dp"), pd_day=gap_d.get("pd")) if gap_d else None
                 if gap and gap.get("label"):
                     q_gap[gap["label"]] += 1
                 if xr:                            # 화면 '주가 1년'도 엇갈림 다리와 같은 원 종가 값(단면 r12 는 보정 시세)
-                    xr = dict(xr, r12=gap.get("dp") if gap else _beads_r12(px, D))
+                    xr = dict(xr, r12=gap.get("dp_day") if gap else _beads_r12(px, D))
                 fs_why, r_win = None, None
                 try:                              # 세 겹 재료 — 그날(단면 기준일) 알던 원장 숫자 · KSIC 2자리(덩달아 하락과 같은 induty.json). 오류면 이 회사만 모름
                     ksic = _ksic_of(corp_code_of(code) or "")
@@ -16270,7 +16274,7 @@ def _run_beads():
         mats = [M("xs", "주가 단면", D, "day", today, "%d곳 — 그날 봉 없는 곳 %d(하루 정지 · 늦은 파일, 마지막 종가로) · 7일 넘게 끊긴 곳 %d(수익률 자리 없음)"
                   % (xm.get("n") or 0, (xm.get("n_late") or 0) - (xm.get("n_stale") or 0), xm.get("n_stale") or 0)),
                 M("val", "값", (q_val.most_common(1) or [[None]])[0][0], "q", today, "PER = %s 종가 ÷ 가속도 원장 마지막 분기 지배 EPS(4분기 합) · %d곳" % (md(D), sum(q_val.values()))),
-                M("gap", "엇갈림", (q_gap.most_common(1) or [[None]])[0][0], "q", today, "원장 마지막 분기 이익률 1년 변화 · 주가 = %s 종가의 1년 변화(2026-12-16 전엔 분기 말 종가)" % md(D)),
+                M("gap", "엇갈림", (q_gap.most_common(1) or [[None]])[0][0], "q", today, "원장 마지막 분기 이익률 1년 변화 · 파랑 주가 = 그 분기 말 종가 1년 · 자홍 주가 = 판정일 %s 종가 1년(VERSION 3 — 12-16~17 판은 둘 다 판정일)" % md(D)),
                 M("value", "저평가", _beads_d8(src.get("value")), "day", today, None if vout is not None else "후보 밖 까닭이 없는 옛 결과 — 다음 저평가 계산부터 까닭이 붙는다"),
                 M("syn", "수주", _beads_d8(syn_at), "day", today, "시너지 %s" % (syn_src or "없음")),
                 M("exlead", "수출 통관", src.get("exlead_basis"), "m", today,
@@ -16354,6 +16358,7 @@ def beads_view(force=False):
            "readonly": READONLY, "src_newer": newer,
            # VERSION 2(2026-12-16) — 세 겹 과거 검증(bt_v2.json, 주 지표 M3) · 묶음 글. bt.json 은 v1 검증 그대로 둔다
            "bt2": _ind_file("beads_bt2", _beads_path("bt_v2.json")), "version": KM.VERSION if KM is not None else None,
+           "bt3": _ind_file("beads_bt3", _beads_path("bt_v3.json")),     # VERSION 3(2026-12-17) — 파랑 분기 말 다리로 다시 잰 것. bt_v2 는 VERSION 2 판 숫자로 남김
            "tier_txt": getattr(KM, "TIER_TXT", {}), "fit_word": getattr(KM, "FIT_WORD", {}), "drop_word": getattr(KM, "DROP_WORD", {})}
     return out
 

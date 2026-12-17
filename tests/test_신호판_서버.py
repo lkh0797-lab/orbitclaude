@@ -27,7 +27,7 @@ def test_view_without_files_kicks_once_and_has_definitions(monkeypatch, tmp_path
     assert v["result"] is None and v["bt"] is None and kicks == [1]
     assert [b["key"] for b in v["beads_def"]] == ["exp", "su", "earn", "text", "gap", "val", "dip", "chain", "chart", "rep"]
     assert v["base_keys"] == ["su", "gap", "dip", "chain"] and v["th"]["val_pct"] == 30 and len(v["gates_def"]) == 3     # VERSION 2 — 값은 참고
-    assert v["version"] == 2 and v["bt2"] is None and set(v["tier_txt"]) == {"A", "B", "C", "D"} and v["drop_word"]["yes"] == "시장 · 업종 탓"
+    assert v["version"] == 3 and v["bt2"] is None and v["bt3"] is None and set(v["tier_txt"]) == {"A", "B", "C", "D"} and v["drop_word"]["yes"] == "시장 · 업종 탓"
 
 
 def test_view_reads_result_and_does_not_kick_when_fresh(monkeypatch, tmp_path):
@@ -405,20 +405,39 @@ def _md(d8):
     return "%s-%s" % (d8[4:6], d8[6:8])
 
 
-def test_run_beads_gap_leg_is_judge_day_raw_close(monkeypatch, tmp_path):
-    """부르는 곳 고정(2026-12-17 검토) — 엇갈림 · 자홍 주가 다리 = 판정일 D 의 원 종가 1년. 가격 파일 마지막 날(D 뒤 999 봉)이나 단면 보정 값을 넘기면 깨진다."""
-    pts = [{"n": 8100 + i, "label": "%dQ%d" % ((8100 + i) // 4, (8100 + i) % 4 + 1), "영업이익_TTM": 100.0 + i * 5, "매출_TTM": 1000.0, "기준일": "20250814"} for i in range(6)]
+def test_run_beads_gap_legs_v3_blue_quarter_end_magenta_judge_day(monkeypatch, tmp_path):
+    """부르는 곳 고정(VERSION 3, 2026-12-17) — 파랑(근거 K) 다리 = 이익률 마지막 분기의 분기 말 원 종가 1년, 자홍 빨간불 다리 = 판정일 D 원 종가 1년.
+    가격: 2025-07-01 전 100 · 그 뒤 2026-06-30 까지 80 · 그 뒤 110 → 분기 말(06-30) 다리 −20% · 판정일 다리 +37.5%.
+    A = 이익률↑(파랑은 분기 말로만 켜진다) · B = 이익률↓(자홍은 판정일로만 켜진다). 두 다리를 바꿔 넘기면 둘 다 깨진다."""
+    labs = ["2025Q1", "2025Q2", "2025Q3", "2025Q4", "2026Q1", "2026Q2"]
+    up = [{"n": 8100 + i, "label": l, "영업이익_TTM": 100.0 + i * 5, "매출_TTM": 1000.0, "기준일": "20260814"} for i, l in enumerate(labs)]
+    down = [dict(p, 영업이익_TTM=200.0 - p["n"] % 100 * 5) for p in up]
+    today = SRV.dt.date.today()
+    ser = {}
+    for k in range(1, 800):
+        dd = (today - SRV.dt.timedelta(days=k)).strftime("%Y%m%d")
+        ser[dd] = 100.0 if dd < "20250701" else (80.0 if dd <= "20260630" else 110.0)
 
     def before():
-        monkeypatch.setattr(SRV, "_druck_read", lambda cd: {"points": pts if cd == "A00001" else [], "basis": "매출"})
+        orig = SRV._px_file
+        monkeypatch.setattr(SRV, "_druck_read", lambda cd: {"points": up if cd == "A00001" else down if cd == "B00002" else [], "basis": "매출"})
+        monkeypatch.setattr(SRV, "_px_file", lambda cd: dict(ser) if cd in ("A00001", "B00002") else orig(cd))
     res, D, seen = _bead_env(monkeypatch, tmp_path, {"rows": [], "at": 5.0, "basis": "202611"}, before=before)
-    a = {r["code"]: r for r in res["rows"]}["A00001"]
-    pa = seen["px"]["A00001"]
-    want, last = SRV._beads_r12(pa, D), SRV._beads_r12(pa, max(k for k in pa if k[:1].isdigit()))
-    assert want is not None and abs(want - last) > 50                       # 마지막 날(999)이면 크게 다르다
-    assert a["px"]["r12"] == want and a["beads"]["gap"]["known"] and abs(a["beads"]["gap"]["dp"] - want) < 1e-9
-    assert any(("주가 %s 종가까지" % _md(D)) in t for _, t in a["why"])
-    assert {m["key"]: m for m in res["materials"]}["gap"]["val"] == pts[-1]["label"]
+    rows = {r["code"]: r for r in res["rows"]}
+    a, b = rows["A00001"], rows["B00002"]
+    q, j = SRV._beads_r12(ser, "20260630"), SRV._beads_r12(ser, D)
+    assert abs(q + 20.0) < 1e-9 and abs(j - 37.5) < 1e-9
+    ga = a["beads"]["gap"]
+    assert ga["on"] and ga["color"] == "blue" and abs(ga["dp"] - q) < 1e-9 and abs(ga["dp_day"] - j) < 1e-9     # 파랑 = 분기 말 다리
+    assert a["px"]["r12"] == j and not any(g["key"] == "magenta" for g in a["gates"])                            # 주가 칸 = 판정일
+    gb = b["beads"]["gap"]
+    assert gb["known"] and not gb["on"] and gb["color"] == "magenta"                                            # 분기 말 −20% 로는 자홍 아님
+    mg = [g for g in b["gates"] if g["key"] == "magenta"]
+    assert mg and mg[0]["why"].endswith("(판정일 %s 종가)" % _md(D))                                             # 자홍 = 판정일 다리
+    ta = dict(a["why"])
+    assert any(("분기 말 06-30 종가" in t and ("판정일 %s 종가 1년 +38%%" % _md(D)) in t) for _, t in a["why"]), a["why"]
+    m = {x["key"]: x for x in res["materials"]}["gap"]
+    assert m["val"] == "2026Q2" and "파랑 주가 = 그 분기 말 종가" in m["note"] and _md(D) in m["note"]
 
 
 def test_run_beads_isolates_first_loop_outer_and_fit_inputs(monkeypatch, tmp_path):
