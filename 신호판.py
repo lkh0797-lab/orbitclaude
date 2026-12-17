@@ -491,10 +491,10 @@ def drop_of(row, r_win=None):
             v = {"swept": "yes", "mixed": "half", "own": "no"}[cls]
             mkt, sec, own, sh = _f(row.get("mkt_p")), _f(row.get("sec_p")), _f(row.get("own_p")), _f(row.get("share"))
             why = "120거래일 %s = 시장 %s · 업종 %s · 회사 %s" % (_pct_txt(r), _pct_txt(mkt), _pct_txt(sec), _pct_txt(own))
-            if sh is not None:                # 갈래와 어긋나지 않게 — 반반은 26~74%(0.747 이 '75%' 로 찍혀 회사 탓처럼 읽혔다, 2026-12-17)
-                pc_ = int(round(sh * 100))
-                pc_ = min(25, pc_) if cls == "swept" else max(75, pc_) if cls == "own" else min(74, max(26, pc_))
-                why += " — 회사 몫 %d%%" % pc_
+            if sh is not None:                # 갈래와 어긋나지 않게 소수 한 자리 — 반반은 25.1~74.9%(0.747 이 '75%' 로 찍혀 회사 탓처럼 읽혔다, 2026-12-17)
+                pc_ = round(sh * 100, 1)
+                pc_ = min(25.0, pc_) if cls == "swept" else max(75.0, pc_) if cls == "own" else min(74.9, max(25.1, pc_))
+                why += " — 회사 몫 %.1f%%" % pc_
             return {"v": v, "cls": cls, "r": r, "mkt": mkt, "sec": sec, "own": own, "share": sh, "why": why + "(¼ 이하 시장 · 업종 탓 · ¾ 이상 회사 탓)"}
         if r is not None and r > FIT_DROP:
             return {"v": "up", "r": r, "why": "120거래일 %s — −20%% 안" % _pct_txt(r)}
@@ -512,7 +512,7 @@ def fit_inputs(code, fs, sec2, tots, ranks, drop_row=None, r_win=None, fs_why=No
 
 
 def body_of(fs, gates, why=None):
-    """① 본질 — 아니다: 빨간불(위험 · 둔화 — G-1) · 지배순이익 4분기 합 ≤ 0 · 영업이익 4분기 합 ≤ 0(매출 줄이 있는 회사 = 금융 아님) · 지배순이익 4분기 합 1년 −5% 넘게 줄었다.
+    """① 본질 — 아니다: 빨간불(위험 · 둔화 — G-1) · 지배순이익 4분기 합 ≤ 0 · 영업이익 4분기 합 ≤ 0(매출 줄이 있는 회사 = 금융 아님 또는 매출 4분기 합을 앎) · 지배순이익 4분기 합 1년 −5% 넘게 줄었다.
     모름: 원장 없음 · 마지막 분기가 200일 넘게 앞 · 4분기 합(매출 줄이 있으면 영업이익도) 또는 1년 전 4분기 합을 모름. 맞다: 그 밖.
     why = fs 가 None 일 때 까닭(fs_none_why). −5% 는 맞다(경계 — 부동소수로 −5.000000000000004 가 되지 않게 6자리로 견준다)."""
     red = [g for g in gates or () if g.get("key") in BODY_GATES]
@@ -527,9 +527,12 @@ def body_of(fs, gates, why=None):
         return _unk("지배순이익 4분기 합을 모름(%s)" % (fs.get("lab") or "—"))
     if ni <= 0:
         return {"v": "no", "why": "지배순이익 4분기 합 적자(%s)" % fs.get("lab")}
-    if op is None and not fs.get("fin"):              # 등록 글: 4분기 합을 모르면 모름(전엔 건너뛰어 지배순이익만으로 맞다가 날 수 있었다)
+    # 매출 줄이 있는 회사 = 금융 아님(매출 합이 None 이어도 — 매출 0 · 빠진 분기) 또는 매출 4분기 합을 앎(금융 분류 지주 · 증권 · 창투도) — 2026-12-17
+    # 판정 순서: 이 '모름' 가지가 뒤의 '−5% 넘게 줄었다 → 아니다' 보다 먼저 끝난다(설계 문서 §1 덧글).
+    rev_line = not fs.get("fin") or fs.get("rev") is not None
+    if op is None and rev_line:                       # 등록 글: 4분기 합을 모르면 모름(전엔 건너뛰어 지배순이익만으로 맞다가 날 수 있었다)
         return _unk("흑자 · 영업이익 4분기 합을 모름(%s)" % fs.get("lab"))
-    if op is not None and not fs.get("fin") and op <= 0:     # 매출 줄이 있는 회사 = 금융 아님(매출 합이 None 이어도 — 매출 0 · 빠진 분기, 2026-12-17)
+    if op is not None and rev_line and op <= 0:
         return {"v": "no", "why": "영업이익 4분기 합 적자(%s)" % fs.get("lab")}
     if ni4 is None:
         return _unk("흑자 · 1년 전 지배순이익 4분기 합을 모름(%s)" % fs.get("lab"))

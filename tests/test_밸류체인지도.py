@@ -440,6 +440,7 @@ def srv(SRV, monkeypatch, tmp_path):
     monkeypatch.setattr(SRV, "company_by_code", lambda c: co if c == CO else None)
     monkeypatch.setattr(SRV, "CACHE_DIR", str(tmp_path))
     monkeypatch.setattr(SRV, "VCMAP_DIR", str(tmp_path / "vcmap"))
+    monkeypatch.setattr(SRV, "VCMAP_LOG", str(tmp_path / "vcmap" / "_log.jsonl"))     # import 때 굳은 진짜 기록에 시험 줄이 붙지 않게(2026-12-17)
     monkeypatch.setattr(SRV, "OWN_DIR", str(tmp_path / "own"))
     monkeypatch.setattr(SRV, "STORY_DISC_DIR", str(tmp_path / "공시목록"))
     monkeypatch.setattr(SRV, "VCMAP", {"running": False, "code": None, "step": "", "want": {}, "err": {}, "memo": {}, "xs_fail": 0.0, "force": set()})

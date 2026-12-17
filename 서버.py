@@ -15972,7 +15972,9 @@ def _beads_d8(x):
 
 def _beads_xs():
     """주가 단면(신호판.xs_build) — 가격 파일(.cache/price 전부 ∪ 색인 회사, _px_file 규칙 그대로)을 하나씩 읽어 최근 420일만 남기고, 기준일(xs_date —
-    거의 모든 회사가 봉을 가진 가장 늦은 날)에서 잘라 내러티브.adjusted 로 보정한다(밸류체인 지도 단면과 같은 보정 · 같은 식, 닻만 한 날). 바깥 호출 없음."""
+    거의 모든 회사가 봉을 가진 가장 늦은 날)에서 자른 원 종가로 잰다(과거 검증 W.ret 과 같은 정의). 바깥 호출 없음.
+    2026-12-17 전엔 내러티브.adjusted 로 한 번 더 보정했는데, 가격 파일은 이미 수정주가라 상한가 · 하한가 날(통합 종가 ±31~34%)을 분할로 읽어
+    r1 · r3 · r6 · dd · p1 · p3 가 틀어졌다(코오롱티슈진 1개월 +36.7 ↔ 원 종가 −6.9 · 아이씨티케이 52주 낙폭 −30.8 ↔ −14.9)."""
     lo = (dt.date.today() - dt.timedelta(days=420)).strftime("%Y%m%d")
     tails = {}
     for cd in sorted(set(_score_universe()) | {c["code"] for c in INDEX["companies"]}):
@@ -15986,7 +15988,7 @@ def _beads_xs():
         if not cut:
             continue
         try:
-            ser[cd] = NAR.adjusted(cut) if NAR is not None else sorted((k, float(v)) for k, v in cut.items() if float(v) > 0)
+            ser[cd] = sorted((k, float(v)) for k, v in cut.items() if float(v) > 0)
         except Exception:
             continue
     return KM.xs_build(ser, D)
@@ -16078,13 +16080,18 @@ def _run_beads():
         if swj is not None:
             try:
                 src["swept"] = swj.get("asof")
-                sw_rows = {r["code"]: {k: r.get(k) for k in ("cls", "r", "mkt_p", "sec_p", "own_p", "share", "sec2", "n_peers")}
-                           for r in swj.get("rows") or [] if isinstance(r, dict) and r.get("code")}
+                rws = swj.get("rows")
+                if not isinstance(rws, list):     # 목록이 아니면(코드로 묶은 dict 등) 조용히 0곳이 되지 않게(2026-12-17)
+                    raise TypeError("rows 가 목록이 아님")
+                sw_rows = {r["code"]: {k: r.get(k) for k in ("cls", "r", "mkt_p", "sec_p", "own_p", "share", "sec2", "n_peers", "px")}
+                           for r in rws if isinstance(r, dict) and r.get("code")}
                 sw_win = (swj.get("win_from"), swj.get("asof"))
                 diff = KM.swept_rules_diff(swj)
                 src["swept_rules"] = {"v": swj.get("v"), "hash": (swj.get("rules") or {}).get("hash"), "diff": diff}
                 if diff:                      # 규칙판이 다르면 조용히 옛 갈래를 쓰지 않고 재료 칸에 적는다(판정은 그대로 — 표를 읽는다)
                     sw_bad = "표 규칙판이 신호판과 다름 — " + " · ".join(diff)
+                elif not sw_rows:             # 표 0곳(행에 code 없음 등) — ③ 이 모두 모름 · 안 빠짐으로 조용히 저장되지 않게 빨강
+                    sw_bad = "표 0곳 — ③ 을 표 없이 셌다"
             except (AttributeError, TypeError):
                 sw_rows, sw_win, sw_bad = {}, (None, None), "표 꼴이 어긋남 — ③ 을 표 없이 셌다"
             swj = None
@@ -16124,10 +16131,18 @@ def _run_beads():
         skipped, fit_err = {}, {}             # 계산 오류 — 줄에서 빠진 회사 · 세 겹만 모름이 된 회사(2026-12-17)
         pre, fsums, secs = [], {}, {}         # 첫 돌기 — 회사마다 재료(세 겹은 업종 합 · 순위가 다 모인 뒤 둘째 돌기에서)
         tday = D or dt.date.today().strftime("%Y%m%d")
+        if not INDEX["companies"]:            # 켜진 직후 색인이 아직 없다 — 빈 결과로 앞 결과를 덮지 않는다(_run_value 와 같은 식, 2026-12-17)
+            raise RuntimeError("색인이 비어 있음 — 저장하지 않고 앞 결과를 둔다")
+        sw_nobar = 0                          # 덩달아 하락 표 행 가운데 표 기준일 봉 없이 계산된 행(가격 파일에 그날 봉이 없거나 표의 종가가 그날 종가와 다름)
         for c in INDEX["companies"]:
             code = c["code"]
             try:                              # 한 회사의 예외가 전 종목 계산을 버리지 않게(2026-12-17) — 그 회사는 줄에서 빠지고 skipped 에 까닭
                 px = _px_file(code) or {}
+                swr = sw_rows.get(code)
+                if swr and sw_win[1]:
+                    cl, tp_ = px.get(sw_win[1]), KM._f(swr.get("px"))
+                    if cl is None or (tp_ is not None and cl and abs(tp_ / float(cl) - 1) > 1e-3):
+                        sw_nobar += 1
                 xr = xs.get(code) or {}
                 price = xr.get("px") or (_beads_px_at(px, D or dt.date.today().strftime("%Y%m%d"), 30) if px else None)
                 v = vrows.get(code)
@@ -16244,12 +16259,14 @@ def _run_beads():
         if err_codes:
             fc = next(c_["code"] for c_ in INDEX["companies"] if c_["code"] in err_codes)
             first_err = "%s(%s) %s" % ((company_by_code(fc) or {}).get("name") or fc, fc, skipped.get(fc) or fit_err.get(fc))
-        if n_co and (len(err_codes) > BEADS_ERR_MAX * n_co or not rows):   # 같은 까닭으로 다수가 실패 — 덮지 않고 앞 결과를 둔다
+        if not rows or len(err_codes) > BEADS_ERR_MAX * n_co:   # 같은 까닭으로 다수가 실패 · 줄 0곳 — 덮지 않고 앞 결과를 둔다(색인 수와 관계없이)
             raise RuntimeError("계산 오류 %d곳 / %d(줄 빠짐 %d · 세 겹만 모름 %d) — 저장하지 않고 앞 결과를 둔다 · 첫 오류 %s"
                                % (len(err_codes), n_co, len(skipped), len(fit_err), first_err))
         n_sec_co, n_fs = sum(1 for v in secs.values() if v), sum(1 for v in fsums.values() if v)
         sw_off = ("표 기준일 %s ≠ 판정일 %s — ③ 만 다른 날 창으로 판정" % (md(sw_win[1]), md(D))) if (sw_win[1] and D and sw_win[1] != D) else None
         sw_day = (" · " + sw_off) if sw_off else ""
+        sw_stale = ("표 %d행은 %s 봉 없이 계산" % (sw_nobar, md(sw_win[1]))) if sw_nobar else None   # 이름표 날짜만 견주면 06:30 뒤 판정일이 따라와 풀린다(2026-12-17)
+        sw_why = " · ".join(x for x in (sw_bad, sw_off, sw_stale) if x) or None
         mats = [M("xs", "주가 단면", D, "day", today, "%d곳 — 그날 봉 없는 곳 %d(하루 정지 · 늦은 파일, 마지막 종가로) · 7일 넘게 끊긴 곳 %d(수익률 자리 없음)"
                   % (xm.get("n") or 0, (xm.get("n_late") or 0) - (xm.get("n_stale") or 0), xm.get("n_stale") or 0)),
                 M("val", "값", (q_val.most_common(1) or [[None]])[0][0], "q", today, "PER = %s 종가 ÷ 가속도 원장 마지막 분기 지배 EPS(4분기 합) · %d곳" % (md(D), sum(q_val.values()))),
@@ -16259,8 +16276,9 @@ def _run_beads():
                 M("exlead", "수출 통관", src.get("exlead_basis"), "m", today,
                   exl_err or expo_err or "수출 선행 표의 통관 달 — 이달 %d일부터 지난달 치가 없으면 빨강" % KM.MAT_MONTH_READY),
                 M("swept", "덩달아 하락", _beads_d8(src.get("swept")), "day", today,
-                  "③ 왜 빠졌나 — 120거래일 창 %s~%s · 표 %d곳(−20%%↓ 빠진 회사만 갈래를 매긴다)%s" % (md(sw_win[0]), md(sw_win[1]), len(sw_rows), sw_day),
-                  " · ".join(x for x in (sw_bad, sw_off) if x) or None),
+                  "③ 왜 빠졌나 — 120거래일 창 %s~%s · 표 %d곳(−20%%↓ 빠진 회사만 갈래를 매긴다)%s%s%s" % (
+                      md(sw_win[0]), md(sw_win[1]), len(sw_rows), sw_day, (" · " + sw_bad) if sw_bad else "", (" · " + sw_stale) if sw_stale else ""),
+                  sw_why),
                 M("ksic", "업종 코드", ("%d곳" % n_sec_co) if n_sec_co else None, "info", today,
                   "② 업황 · 경쟁력 재료 — 업종 코드 %d곳 · 그날 원장 %d곳 · 업황 업종 %d · 순위 업종 %d" % (n_sec_co, n_fs, len(tots), len(ranks)),
                   None if (n_fs and len(ranks)) else "원장 또는 업종 순위가 비었음 — 업황 · 경쟁력이 모두 모름"),
@@ -16275,7 +16293,7 @@ def _run_beads():
                   "줄 빠짐 %d · 세 겹만 모름 %d" % (len(skipped), len(fit_err)) + (" — 첫 오류 %s" % first_err if first_err else ""),
                   ("계산 오류 %d곳" % len(err_codes)) if err_codes else None)]
         fit_meta = {"win": list(sw_win), "n_fs": n_fs, "n_sec": len(tots), "n_rank": len(ranks), "day": tday,
-                    "judge_day": D, "swept_asof": sw_win[1], "swept_rules": src.get("swept_rules"), "swept_bad": sw_bad,
+                    "judge_day": D, "swept_asof": sw_win[1], "swept_rules": src.get("swept_rules"), "swept_bad": sw_bad, "swept_nobar": sw_nobar,
                     "n_skipped": len(skipped), "n_fit_err": len(fit_err),
                     "tier_txt": KM.TIER_TXT, "word": KM.FIT_WORD, "drop_word": KM.DROP_WORD}
         if skipped or fit_err:
@@ -16316,11 +16334,15 @@ def beads_view(force=False):
     res = _ind_file("beads_result", _beads_path("_result.json"))
     newer = _beads_src_newer(res) if (res and not READONLY) else []
     old = bool(res) and KM is not None and (res.get("v") != KM.VERSION or not res.get("materials"))   # 옛 코드가 만든 결과 — 재시작 뒤 첫 조회에서 다시(2026-12-17)
-    kick = force or (not READONLY and (not res or _age_stale(res.get("at") or 0, BEADS_MAX_AGE)))
-    if not kick and (newer or (old and not READONLY)):     # 새 재료 · 옛 판 — 마지막 시도에서 BEADS_SRC_GAP 안이면 기다린다(계산이 실패해도 폴링마다 띄우지 않게)
+    stale = not READONLY and (not res or _age_stale(res.get("at") or 0, BEADS_MAX_AGE))
+    kick = force
+    if not force and (stale or newer or (old and not READONLY)):
+        # 새 재료 · 옛 판 — 마지막 시도에서 BEADS_SRC_GAP 안이면 기다린다(계산이 실패해도 폴링마다 띄우지 않게).
+        # 묵음(없음 · 6시간)은 바로 띄우되, 마지막 시도가 실패했으면 같이 기다린다(2026-12-17 — 전엔 5초 폴링마다 다시 띄우고 화면엔 오류가 끝내 안 보였다)
         with BEADS_LOCK:
-            last = max(BEADS.get("tried") or 0, BEADS.get("at") or 0, res.get("at") or 0)
-        kick = time.time() - last >= BEADS_SRC_GAP
+            failed = bool(BEADS.get("error"))
+            last = max(BEADS.get("tried") or 0, BEADS.get("at") or 0, (res or {}).get("at") or 0)
+        kick = (stale and not failed) or time.time() - last >= BEADS_SRC_GAP
     if kick:
         beads_kick()
     with BEADS_LOCK:
@@ -16658,6 +16680,11 @@ def orbit2_view(code):
     zone = O2.val_zone((val or {}).get("pct"))
     cells = _orb2_cells()
     vd = O2.verdict(biz, zone, gap, gates)
+    _md = lambda d8: "%s-%s" % (d8[4:6], d8[6:8]) if d8 else "—"
+    if vd.get("gate_line") and bres.get("asof"):      # 두 다리를 날짜로 가른다(한 다리로 맞추는 일은 사용자 결정 대기 — 2026-12-17)
+        vd["gate_line"] += " (신호판 판정일 %s 종가 기준)" % _md(bres["asof"])
+    if vd.get("gap_line") and (gp or {}).get("pd"):
+        vd["gap_line"] += " (분기 말 %s 종가 기준)" % _md(gp["pd"])
     vd["biz"], vd["zone"] = biz, zone
     vd["base"] = O2.base_line(cells, vd["cell"])
     qt = O2.quarters_table(pts, bl_by, text_by, n=8)

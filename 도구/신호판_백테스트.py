@@ -94,7 +94,8 @@ _DRK = {}
 
 
 def _druck(code):
-    """{label: {dm, dp, ttm_hi, op_yoy_f, rev_yoy_f, known, n}} — 분기마다 엇갈림 재료 · TTM 신고점 여부."""
+    """{label: {dm, dp, ttm_hi, op_yoy_f, rev_yoy_f, known, win, n}} — 분기마다 엇갈림 재료 · TTM 신고점 여부.
+    win = 이익률 창 8분기(n−7..n, 원장에 있는 점) 기준일 가운데 가장 늦은 날 — v2 는 그날 이 날까지 알았을 때만 dm 을 쓴다(2026-12-17)."""
     if code in _DRK:
         return _DRK[code]
     d = S._druck_read(code)
@@ -115,7 +116,8 @@ def _druck(code):
         dp = W.ret(code, W.shift(qe, -365), qe)
         prev = [q.get("영업이익_TTM") for q in pts if q["n"] < n and q.get("영업이익_TTM") is not None]
         ttm = p.get("영업이익_TTM")
-        out[lab] = {"dm": (m0 - m4) if (m0 is not None and m4 is not None) else None, "dp": dp, "known": str(p.get("기준일") or ""),
+        win = max((str(by_n[j].get("기준일") or "") for j in range(n - 7, n + 1) if j in by_n), default="")
+        out[lab] = {"dm": (m0 - m4) if (m0 is not None and m4 is not None) else None, "dp": dp, "known": str(p.get("기준일") or ""), "win": win,
                     "B": bool(ttm is not None and len(prev) >= 12 and ttm > max(prev)), "label": lab}
     _DRK[code] = out
     return out
@@ -599,9 +601,12 @@ def build_v2(limit=None):
             syn = {"reliable": bool(sr.get("reliable")), "p_su": (sr.get("parts") or {}).get("수주"), "stage": sr.get("stage"), "btb": sr.get("btb"), "cover_chg": sr.get("cover_chg")}
         dk = _druck(code).get(lab)
         gap = gap_q = None
-        if dk and dk["known"] and dk["known"] <= W.shift(date, DRK_LAG):
-            gap = {"dm": dk["dm"], "dp": W.ret(code, W.shift(date, -365), date), "label": lab}      # 그날 종가 1년(G-5)
-            gap_q = {"dm": dk["dm"], "dp": dk["dp"], "label": lab}                                     # v1 — 분기 말 종가 1년
+        cut_ = W.shift(date, DRK_LAG)
+        if dk and dk["known"] and dk["known"] <= cut_:
+            # 이익률 다리도 그날 알던 분기만 — 창 8분기에 그날 모르던 분기(뒤에 정정된 앞 분기)가 끼면 dm 없음(2026-12-17, fin_summary 와 같은 생각)
+            dm_ = dk["dm"] if (dk.get("win") and dk["win"] <= cut_) else None
+            gap = {"dm": dm_, "dp": W.ret(code, W.shift(date, -365), date), "label": lab}      # 그날 종가 1년(G-5)
+            gap_q = {"dm": dm_, "dp": dk["dp"], "label": lab}                                     # v1 — 분기 말 종가 1년
         val = {"per": r.get("per"), "pct": r.get("per_pct"), "n": None}
         tier, score, red = _val_tier(r, spec, fin)
         dip = None if tier is None else {"tier": tier, "score": score, "dd": r.get("dd"), "ni_yoy": r.get("ni_yoy"), "red": red, "fell": True}

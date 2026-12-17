@@ -311,7 +311,9 @@ def test_fin_summary_point_in_time_ttm_and_stale():
     assert abs(fs["opm"] - 8.0) < 1e-9 and abs(fs["roe"] - fs["ni"] / 400 * 100) < 1e-9 and fs["revs"] == [100.0] * 7 + [None]   # L−7 창은 L−10(원장 밖)부터
     earlier = KM.fin_summary(pts, KM._shift8(t, 1))                    # 하루 앞 — 마지막 분기를 아직 몰랐다
     assert earlier["lab"] == "2026Q1" and earlier["ni"] == 15 + 16 + 17 + 18
-    assert KM.fin_summary(_ledger(8096, 10, stub=(8,)), t)["ni"] is None             # 분할 신설 첫 기간이 끼면 4분기 합 없음
+    sb = KM.fin_summary(_ledger(8096, 10, stub=(8,)), t)
+    assert sb["ni"] is None and sb["rev"] is None and sb["op"] is None    # 분할 신설 첫 기간이 끼면 4분기 합 없음(매출 · 영업이익도)
+    assert sb["revs"][:2] == [None, None] and sb["revs"][2] == 100.0      # stub 분기(L−1)가 든 창만 모름
     assert KM.fin_summary(pts, "20271231")["stale"] and KM.fin_summary(pts, "20230101") is None
     big = KM.fin_summary(_ledger(8096, 10, op=-613.6), t)
     assert abs(big["opm"] + 613.6) < 1e-9                               # ±100% 상한 없음 — 등록 글(G-3)에 없던 규칙(2026-12-17 뺌)
@@ -323,7 +325,9 @@ def test_fin_summary_point_in_time_ttm_and_stale():
     assert fa["revs"][0] is None and fa["revs"][4] == 100.0           # L−4 창(2024Q4~2025Q3)은 다 안다
     zero = _ledger(8096, 10)
     zero[9]["매출액"] = 0.0
-    assert KM.fin_summary(zero, t)["rev"] is None                       # 원장 매출_TTM 과 같은 규칙 — 매출 0 분기가 끼면 없음
+    fz = KM.fin_summary(zero, t)
+    assert fz["rev"] is None and fz["op"] == 8.0                         # 원장 매출_TTM 과 같은 규칙 — 매출 0 분기가 끼면 없음(영업이익 합은 그대로)
+    assert fz["revs"][0] is None and fz["revs"][1] == 100.0              # 업황 8분기도 매출 0 분기가 든 창만 모름
     assert KM.fin_summary(_ledger(8096, 10, eq=-5.0), t)["roe"] is None
 
 
@@ -358,7 +362,13 @@ def test_body_rules_and_magenta_is_not_body():
     nr = dict(fs, rev=None, op=-678.0)
     assert KM.body_of(nr, [])["why"].startswith("영업이익 4분기 합 적자")
     assert KM.body_of(dict(fs, rev=None, op=None), [])["v"] == "unk"
-    assert KM.body_of(dict(fs, rev=None, op=-5.0, fin=True), [])["v"] == "yes" and KM.body_of(dict(fs, rev=None, op=None, fin=True), [])["v"] == "yes"   # 금융은 영업이익 조건 안 봄
+    # 금융 분류라도 매출 4분기 합을 알면(지주 · 증권 · 창투) 매출 줄이 있는 회사 — 영업이익 조건을 본다(한진칼 2022-11 꼴)
+    assert KM.body_of(dict(fs, op=-676.0, fin=True), [])["why"].startswith("영업이익 4분기 합 적자")
+    assert KM.body_of(dict(fs, op=None, fin=True), [])["v"] == "unk"
+    # 금융이면서 매출 합도 모르면(은행 · 보험 — 매출 줄 없음) 영업이익 조건을 안 본다
+    assert KM.body_of(dict(fs, rev=None, op=-5.0, fin=True), [])["v"] == "yes" and KM.body_of(dict(fs, rev=None, op=None, fin=True), [])["v"] == "yes"
+    # 판정 순서: 영업이익 합 모름이 −5% 넘게 준 '아니다' 보다 먼저 끝난다(설계 문서 §1 덧글 — 묶음 영향 없음)
+    assert KM.body_of(dict(fs, op=None, ni=90.0, ni4=100.0), [])["v"] == "unk"
 
 
 def test_fs_none_why_splits_no_ledger_and_no_data_quarters():
@@ -428,15 +438,21 @@ def test_top_is_both_opm_and_roe_top_ten_percent():
     vals = [float(i) for i in range(1, 75)]                                # 74곳 안 67 = 가운데 자리 89.86(동진쎄미켐 꼴) — 반올림이면 '상위 10%'
     near = KM.top_of(_fs([1.0] * 8, opm=67.0, roe=74.0), "26", {"26": {"opm": vals, "roe": vals}})
     assert near["v"] == "no" and 89.8 < near["opm_p"] < 89.9 and "영업이익률 67.0%(74곳 가운데 상위 11%)" in near["why"]
+    # 올림의 −1e-9 — 백분위 58(25곳 가운데 가운데 자리 14.5)이 부동소수로 57.99999999999999 → 100 − pc = 42.00000000000001 이 '43%' 로 안 찍히게
+    eq25 = list(range(25))
+    tp = KM.top_of({"stale": False, "fin": False, "opm": 14.0, "roe": 14.0}, "26", {"26": {"opm": eq25, "roe": eq25}})
+    assert "(25곳 가운데 상위 42%)" in tp["why"] and "상위 43%" not in tp["why"]
 
 
 def test_drop_reads_swept_row_and_does_not_assume_up():
     row = {"cls": "swept", "r": -30.5, "mkt_p": -26.6, "sec_p": -2.0, "own_p": -1.9, "share": 0.062}
     d = KM.drop_of(row)
-    assert d["v"] == "yes" and d["share"] == 0.062 and "회사 몫 6%" in d["why"]
-    # 반반인데 '회사 몫 75%' 로 찍히지 않게(ISC 0.747 · 진성티이씨 표에 0.75) — 26~74% 로 자른다
-    assert "회사 몫 74%" in KM.drop_of(dict(row, cls="mixed", share=0.747))["why"] and "회사 몫 74%" in KM.drop_of(dict(row, cls="mixed", share=0.75))["why"]
-    assert "회사 몫 26%" in KM.drop_of(dict(row, cls="mixed", share=0.252))["why"] and "회사 몫 75%" in KM.drop_of(dict(row, cls="own", share=0.75))["why"]
+    assert d["v"] == "yes" and d["share"] == 0.062 and "회사 몫 6.2%" in d["why"]
+    # 반반인데 '회사 몫 75%' 로 찍히지 않게(ISC 0.747 · 진성티이씨 표에 0.75) — 소수 한 자리 · 25.1~74.9% 로 자른다(실제 값과 어긋나지 않게)
+    dm = lambda c, s: KM.drop_of(dict(row, cls=c, share=s))["why"]
+    assert "회사 몫 74.7%" in dm("mixed", 0.747) and "회사 몫 74.9%" in dm("mixed", 0.75) and "회사 몫 25.1%" in dm("mixed", 0.25)
+    assert "회사 몫 25.2%" in dm("mixed", 0.252) and "회사 몫 75.0%" in dm("own", 0.75) and "회사 몫 75.0%" in dm("own", 0.749)
+    assert "회사 몫 25.0%" in dm("swept", 0.251) and "회사 몫 12.0%" in dm("swept", 0.12) and "회사 몫 90.0%" in dm("own", 0.9)   # 시장 탓 25 쪽 · 회사 탓 75 쪽 자르기
     assert KM.drop_of(dict(row, cls="mixed"))["v"] == "half" and KM.drop_of(dict(row, cls="own"))["v"] == "no"
     assert KM.drop_of(None, -8.0)["v"] == "up" and KM.drop_of(None, -20.0)["v"] == "unk"           # 표에 없는데 −20% 넘게 빠짐 — 모름
     assert KM.drop_of(None, None)["v"] == "unk" and KM.drop_of({"cls": None, "r": -5.0})["v"] == "up"
