@@ -13,8 +13,9 @@
 주 지표 M1 = 빨간불 없는 행에서 K ≥ 2 중앙 − K = 1 중앙. 회사 재표본 90%(W.boot) · 해 재표본 90%(boot_year) · ~2019 / 2020~.
   라벨: 넷(회사 하한 · 해 하한 · 앞 · 뒤) 모두 > 0 '근거 있음' · 모두 < 0 '반대' · 그 밖 '근거 약함'.
 보조(결론엔 안 씀): K 묶음표 · M2(눌림 켜진 행 안 둘째 신호) · 수주 관측 가능한 행 안 M1 · 신호 쌍 10 · 참고 보태는 몫 · 빨간불 확인 · 겹침(자카드) · 덮임.
-실행: py -3.13 도구/신호판_백테스트.py        결과: .cache/신호판/bt.json(화면이 읽는다) · bt.md
+실행: py -3.13 도구/신호판_백테스트.py v1 --out <다른 폴더>        결과: bt.json · bt_rows.json · bt.md
   주의(2026-12-16): 신호판 VERSION 2 부터 근거 신호에서 값이 빠졌다 — 지금 v1 을 다시 돌리면 새 K 로 잰다(bt.json 의 base_keys 가 그 판을 적는다).
+  그래서 VERSION 2 이상에서 v1 을 기본 폴더(.cache/신호판 — 화면이 읽는 v1 검증 bt.json)에 쓰려 하면 멈춘다(2026-12-17). 모드는 꼭 적는다.
 VERSION 2 세 겹(설계 docs/superpowers/specs/2026-12-16-beads-fit-design.md 2절, 사전 등록 0efa22f):
   py -3.13 도구/신호판_백테스트.py v2     결과: .cache/신호판/bt_v2.json(화면) · bt_v2_rows.json · bt_v2.md — 주 지표 M3(빠진 행 안 A − 나머지, 씨앗 5개)
 """
@@ -369,7 +370,8 @@ def report(rows):
     rep = {"v": KM.VERSION, "at": dt.datetime.now().isoformat(timespec="seconds"), "grid": "value/bt_panel.json 보고서 접수일",
            "dates": [min(r["date"] for r in rows), max(r["date"] for r in rows)], "n": len(rows), "firms": len({r["code"] for r in rows}),
            "n_clear": len(clear), "risk_from": SB._RISK_FROM, "base_keys": KM.BASE_KEYS, "ref_keys": KM.REF_KEYS,
-           "primary_def": "빨간불(12개월 희석 · 부실 · 둔화 · 자홍) 없는 행에서 근거 신호(수주 · 엇갈림 · 값 · 눌림 · 사슬) 2개↑ 켜진 묶음의 12개월 초과수익 중앙 − 1개 켜진 묶음의 중앙. "
+           "primary_def": "빨간불(12개월 희석 · 부실 · 둔화 · 자홍) 없는 행에서 근거 신호(%s) 2개↑ 켜진 묶음의 12개월 초과수익 중앙 − 1개 켜진 묶음의 중앙. "
+                          % " · ".join(KM.BEAD_BY[k]["name"] for k in KM.BASE_KEYS) +
                           "회사 · 해 재표본 90% 하한 > 0 이고 ~2019 · 2020~ 둘 다 > 0 이면 '근거 있음', 넷 다 < 0 이면 '반대', 그 밖은 '근거 약함'. 자료 없는 신호는 꺼짐으로 센다."}
     k2, k1, k0 = (lambda r: r["k"] >= 2), (lambda r: r["k"] == 1), (lambda r: r["k"] == 0)
     rep["primary"] = test(clear, k2, k1)
@@ -411,7 +413,7 @@ def report(rows):
     rep["coverage"] = cov
     rep["gates_n"] = {g["key"]: sum(1 for r in rows if g["key"] in r["gates"]) for g in KM.GATES}
     rep["limits"] = [
-        "지금 상장된 회사만(생존 편향) — 수준이 부풀어 있다. 묶음끼리 차이로만 읽는다",
+        "표본 = 2026-10-01 시가총액 상위 1,000곳 가운데 수집된 곳 — 상장폐지뿐 아니라 그 뒤 작아진 회사도 없다 · 견주는 전 종목 중앙도 지금 상장 종목 · 묶음끼리 차이도 이 선택에서 자유롭지 않다",
         "눌림 점수 분포(value/score.json)와 시너지 수주 부분은 표본 전체에서 고른 것 — 표본 안 재현",
         "작전주 꼴 · KIS 상태 · 차트 · 리포트는 과거 시점 재현이 없어 빨간불 · 참고에 못 넣었다(빨간불은 12개월 희석 · 부실 · 둔화 · 자홍만)",
         "값 신호는 2017년 전 거의 빈칸(PER 자기 역사 8분기↑), 수출은 2022-08 뒤만, 사슬은 지금 파서 · 지금 이름 잇기(영문 별명 없음)",
@@ -732,12 +734,13 @@ def report_v2(rows):
     rep["coverage"], rep["coverage_cols"] = cov, cols
     rep["drop_n"] = {k: sum(1 for r in rows if r["drop"] == k) for k in ("yes", "half", "no", "up", "unk")}
     rep["limits"] = [
-        "지금 상장된 회사만(생존 편향) — 수준이 부풀어 있다. 묶음끼리 차이로만 읽는다",
+        "표본 = 2026-10-01 시가총액 상위 1,000곳 가운데 수집된 곳 — 상장폐지뿐 아니라 그 뒤 작아진 회사도 없다 · 견주는 전 종목 중앙도 지금 상장 종목 · 묶음끼리 차이도 이 선택에서 자유롭지 않다",
         "KSIC 는 지금 분류를 과거에 쓴다 · 수주 패널은 171곳 월말뿐 · 자본총계는 비지배 포함 · 원장 값은 마지막으로 받은 것(정정은 기준일로만 거름)",
         "업황(동료 합 4분기 연속 · 자기 4분기 연속) · 경쟁력(영업이익률과 ROE 둘 다 업종 상위 10%) 문턱 둘은 이번에 새로 정했다(외부 검증 없음)",
         "낙폭 갈래는 덩달아 하락 탭과 같은 함수로 그날 다시 쪼갰다 — 그 탭 검증에서 급락 국면(지수 −15%↓) 안에서는 거의 못 갈랐다",
         "작전주 꼴 · KIS 상태는 과거 재현이 없어 빨간불에 못 넣었다(빨간불은 12개월 희석 · 부실 · 둔화 · 자홍) — ① 본질은 그중 위험 · 둔화만 본다",
         "보고서 접수일 격자라 같은 회사가 해마다 4번 겹친다 — 회사 · 해 재표본으로 감안",
+        "근거 하나 — 수주 줄이 빈 것은 구조상이다: 수주 아니다 = 북투빌 < 1 = 잔고 감소 = 둔화 빨간불이라 ① 에서 먼저 걸러진다 — 구조상 빈칸",
     ]
     return rep
 
@@ -779,10 +782,12 @@ def main_v2(a):
 def main():
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", nargs="?", default="v1", choices=("v1", "v2"), help="v1 = 근거 신호 켜진 수(bt.json) · v2 = 세 겹 주 지표 M3(bt_v2.json)")
+    ap.add_argument("mode", choices=("v1", "v2"), help="v1 = 근거 신호 켜진 수(bt.json) · v2 = 세 겹 주 지표 M3(bt_v2.json) — 꼭 적는다(2026-12-17)")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--out", default=OUT)
     a = ap.parse_args()
+    if a.mode == "v1" and KM.VERSION >= 2 and os.path.abspath(a.out) == os.path.abspath(OUT):
+        ap.error("VERSION %d 에서 v1 을 기본 폴더에 쓰면 화면의 v1 검증(값이 근거이던 판) bt.json 이 새 K 결과로 덮인다 — --out 으로 다른 폴더를 준다" % KM.VERSION)
     if a.mode == "v2":
         return main_v2(a)
     rows = build(a.limit)

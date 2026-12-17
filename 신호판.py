@@ -277,9 +277,11 @@ HOLD_KSIC = ("649", "715")
 # ③ 이 읽는 덩달아 하락 표의 규칙판 — 표 result.json 의 v · th 가 이와 다르면 재료 칸이 빨강(2026-12-17, 시험이 휩쓸림.py 상수와 맞댄다)
 SWEPT_RULES = {"v": 1, "w": 120, "drop": -20.0, "share": [0.25, 0.75], "peers_min": 5, "fin_stale": 200}
 BODY_GATES = ("risk", "slow")      # ① 본질이 보는 빨간불(G-1 — 자홍은 주가 조건이라 뺀다)
+GATE_TAB = {"risk": "저평가", "slow": "호재기업", "magenta": "가속도"}   # 빨간불 정의가 있는 탭(explain 꼬리표)
 TIER_ORDER = {"A": 0, "B": 1, "C": 2, "D": 3}
-TIER_TXT = {"A": "세 겹 모두 — 본질 그대로 · 근거 있음 · 시장 · 업종 몫으로 빠짐",
-            "B": "세 겹(반반) — 본질 그대로 · 근거 있음 · 빠진 몫의 ¼~¾ 가 회사 몫",
+# '② 근거 맞다' — 과거 검증 판정 말 '근거 있음' · '근거 약함'과 글자가 겹치지 않게(2026-12-17 검토 ui-02, 이름 · 규칙 그대로)
+TIER_TXT = {"A": "세 겹 모두 — 본질 그대로 · ② 근거 맞다 · 시장 · 업종 몫으로 빠짐",
+            "B": "세 겹(반반) — 본질 그대로 · ② 근거 맞다 · 빠진 몫의 ¼~¾ 가 회사 몫",
             "C": "본질 · 근거만 — 시장 탓 낙폭은 아님(안 빠짐 · 회사 탓 · 모름)",
             "D": "그 밖 — 본질 · 근거 가운데 하나라도 아니다 또는 모름"}
 FIT_WORD = {"yes": "맞다", "no": "아니다", "unk": "모름", "half": "반반", "up": "안 빠짐"}
@@ -725,7 +727,9 @@ def explain(row):
     f = s.get("fit")
     if f:                                 # 세 겹(VERSION 2) — 묶음 · ① 본질 · ② 근거 셋 · ③ 왜 빠졌나
         out.append(["묶음 " + f["tier"], TIER_TXT[f["tier"]]])
-        out.append(["① 본질 " + FIT_WORD[f["body"]["v"]], f["body"]["why"] + " [가속도]"])
+        bw = f["body"]["why"]           # 빨간불이 까닭이면 그 빨간불의 탭(위험 = 저평가 · 둔화 = 호재기업), 아니면 가속도 원장(2026-12-17 검토 ui-07)
+        bt = [GATE_TAB[g["key"]] for g in s["gates"] if g["key"] in BODY_GATES] if bw.startswith("빨간불") else ["가속도"]
+        out.append(["① 본질 " + FIT_WORD[f["body"]["v"]], bw + (" [%s]" % " · ".join(bt) if bt else "")])
         g = f["ground"]
         for key, nm, tab in (("su", "수주", "호재기업"), ("ind", "업황", "가속도"), ("top", "경쟁력", "가속도")):
             out.append(["② %s %s" % (nm, FIT_WORD[g[key]["v"]]), g[key]["why"] + " [%s]" % tab])

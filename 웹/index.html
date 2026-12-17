@@ -3079,15 +3079,17 @@ details.infclockwrap{margin-top:12px}details.infclockwrap>summary{cursor:pointer
 .ovlFrame{display:block;width:100%;height:max(760px,calc(100vh - 210px));border:1px solid var(--line);border-radius:var(--r-md);background:var(--panel)}
 .ovlOpen{text-align:right;font-size:var(--fs-3);margin-top:4px}.ovlOpen a{color:var(--accent)}
 .bdChip{display:inline-block;min-width:30px;padding:0 6px;border-radius:9px;font-size:var(--fs-2);line-height:17px;text-align:center;border:1px solid var(--line);color:var(--faint);background:transparent;white-space:nowrap}
-.bdChip.base.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.bdChip.base.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .bdChip.ref.on{color:var(--accent);border-color:var(--accent);font-weight:600}
 .bdChip.off{color:var(--dim)}
 .bdChip.unk{border-style:dashed;color:var(--faint)}
-.bdChip.gate{background:var(--del);color:#fff;border-color:var(--del)}
+.bdChip.gate{background:var(--del);color:var(--on-solid);border-color:var(--del)}
 .bdTbl td.bdK{font-weight:700;color:var(--accent)}
-.bdFit{display:inline-flex;gap:3px;align-items:center;white-space:nowrap}
-.bdTier{display:inline-block;min-width:20px;padding:0 4px;text-align:center;border-radius:4px;font:700 var(--fs-2) var(--mono);line-height:17px;color:#fff;background:var(--dim);cursor:help}
-.bdTier.tA{background:var(--accent)}.bdTier.tB{background:var(--accent);opacity:.72}.bdTier.tD{background:transparent;color:var(--faint);border:1px solid var(--line);line-height:15px}
+/* 세 겹 칸은 줄바꿈한다(2026-12-17 — 1,440px 아래에서 신호 줄 칸이 87px 로 눌려 한 줄이 142px) · 칩 하나하나는 안 끊는다 */
+.bdFit{display:inline-flex;flex-wrap:wrap;gap:3px;align-items:center;max-width:170px}.bdFit>*{white-space:nowrap}
+.bdTbl td.bdcStr{min-width:160px}table.tpTbl.bdTbl td:first-child{min-width:220px}   /* 1,280px 에서 가로 스크롤 없이 한 줄 77px(전 142px) */
+.bdTier{display:inline-block;min-width:20px;padding:0 4px;text-align:center;border-radius:4px;font:700 var(--fs-2) var(--mono);line-height:17px;color:var(--on-solid);background:var(--dim);cursor:help}
+.bdTier.tA{background:var(--accent);color:var(--accent-ink)}.bdTier.tB{background:transparent;color:var(--accent);border:1.5px solid var(--accent);line-height:14px}.bdTier.tD{background:transparent;color:var(--faint);border:1px solid var(--line);line-height:15px}
 .bdF{display:inline-block;padding:0 5px;border-radius:9px;font-size:var(--fs-2);line-height:17px;border:1px solid var(--line);color:var(--dim);cursor:help}
 .bdF.yes{color:var(--add);border-color:var(--add);font-weight:600}.bdF.half{color:var(--accent);border-color:var(--accent)}.bdF.no{color:var(--del);border-color:var(--del)}.bdF.unk,.bdF.up{border-style:dashed;color:var(--faint)}
 .bdCaveat{font-size:var(--fs-3);color:var(--dim);line-height:1.6;margin:-2px 0 8px}
@@ -10664,7 +10666,7 @@ function bdFit(r, D){
   const chip=(v,txt,tip)=>{ const c=el('span','bdF '+v,txt); c.title=tip; w.appendChild(c); };
   chip(b.v,'① '+(fw[b.v]||'—'),'① 본질 '+(fw[b.v]||'')+' — '+(b.why||''));
   const on=Object.keys(BD_GN).filter(k=>(g[k]||{}).v==='yes');
-  chip(g.v,'② '+(on.length?on.map(k=>BD_GN[k]).join(' · '):(fw[g.v]||'—')),'② 근거 '+(fw[g.v]||'')+' — 셋 가운데 하나라도 맞으면 맞다\n'+Object.keys(BD_GN).map(k=>BD_GN[k]+' '+(fw[(g[k]||{}).v]||'—')+' — '+((g[k]||{}).why||'')).join('\n'));
+  chip(g.v,'② '+(on.length?on.map(k=>BD_GN[k]).join(' · '):(fw[g.v]||'—')),'② 근거 '+(fw[g.v]||'')+' — 셋 가운데 하나라도 맞으면 맞다(세 겹의 둘째 겹 — 신호 줄의 근거 신호와 다른 셈: ② 수주 = 수주 잔고가 쌓임 · 북투빌 1↑, 신호 \'수주\' = 호재기업 수주 점수)\n'+Object.keys(BD_GN).map(k=>BD_GN[k]+' '+(fw[(g[k]||{}).v]||'—')+' — '+((g[k]||{}).why||'')).join('\n'));
   chip(dr.v,'③ '+(dw[dr.v]||'—'),'③ 왜 빠졌나 — '+(dw[dr.v]||'')+'\n'+(dr.why||''));
   return w;
 }
@@ -10672,7 +10674,7 @@ const bdState=b=>!b||!b.known?'unk':b.on?'on':'off';
 const bdLabel={'근거 있음':'켜진 신호가 많을수록 나았다(근거 있음)','근거 약함':'켜진 수가 많다고 더 나았다고 확신할 수 없다(근거 약함)','반대':'많이 켜진 쪽이 오히려 못했다(반대)'};
 function bdChip(def, b, line){
   const st=bdState(b), c=el('span','bdChip '+st+(def.kind==='ref'?' ref':' base'),def.name);
-  c.title=def.name+' ['+def.tab_name+'] — '+(st==='on'?'켜짐':st==='off'?'꺼짐':'자료 없음')+(def.plain?'\n'+def.plain:'')+'\n문턱: '+def.rule+(line?'\n지금: '+line:'')+'\n과거: '+def.ev;
+  c.title=def.name+' ['+def.tab_name+'] — '+(st==='on'?'켜짐':st==='off'?'꺼짐':'자료 없음')+(def.kind==='ref'?' · 참고 신호(세지 않음)':' · 근거 신호(켜진 수 = 근거/관측 칸 — 세 겹의 ② 근거와 다르다)')+(def.plain?'\n'+def.plain:'')+'\n문턱: '+def.rule+(line?'\n지금: '+line:'')+'\n과거: '+def.ev;
   return c;
 }
 function bdString(r, D){
@@ -10681,8 +10683,11 @@ function bdString(r, D){
   (r.gates||[]).forEach(g=>{ const c=el('span','bdChip gate',g.name); c.title='빨간불 '+g.name+' — '+g.why; w.appendChild(c); });
   return w;
 }
+const bdHasUnk=r=>!!r.fit&&[(r.fit.body||{}).v,(r.fit.ground||{}).v,(r.fit.drop||{}).v].includes('unk');
 function bdRowOk(r,o,pick){
-  if(r.tier&&o.view&&o.view!=='all'&&!o.view.includes(r.tier)) return false;     // 보기 'A' · 'AB' · 'ABC' · 'all'(옛 결과는 묶음이 없어 거르지 않는다)
+  // 보기 'A' · 'AB' · 'ABC' · 'C' · 'D' · 'U'(세 겹 가운데 모름 있음) · 'all'(옛 결과는 묶음이 없어 거르지 않는다).
+  // 찾기 글이 있으면 보기를 건너뛴다(2026-12-17 검토 ui-05 — 기본 보기에서 SK하이닉스(D)를 찾으면 '0곳'이었다)
+  if(r.tier&&o.view&&o.view!=='all'&&!o.q){ if(o.view==='U'?!bdHasUnk(r):!o.view.includes(r.tier)) return false; }
   if(o.gate&&r.gated) return false;
   if(r.k<o.minK) return false;
   if(!o.unk&&r.n_known<(S.bdBase||5)) return false;
@@ -10712,7 +10717,8 @@ function bdMineTd(m){
 function bdTable(rows, D){
   const w=el('div','tpWrap'), t=el('table','tbl dipTbl tpTbl bdTbl'), v2=rows.some(r=>r.fit);
   const cols=[...(v2?[['fit','세 겹 — 묶음 · ① 본질 · ② 근거 · ③ 왜 빠졌나']]:[]),['str','신호 줄 — 수출 · 수주 · 실적 · 글 · 엇갈림 · 값 · 눌림 · 사슬 · 차트 · 리포트 (+ 빨간불)'],['k','근거/관측'],['px','주가'],['dd','52주'],['r3','3개월(자리)'],['per','PER(자리)'],['cap','시총 순위'],['mine','내 기록']];
-  const hr=el('tr'); hr.appendChild(el('th',null,'회사')); cols.forEach(([k,n])=>hr.appendChild(el('th',k==='str'||k==='fit'?null:'r',n))); t.appendChild(hr);
+  const thTip={fit:'세 겹 — ① 본질 · ② 근거(수주 잔고 · 업황 · 경쟁력 가운데 하나) · ③ 시장 탓 낙폭. 여기 \'② 근거\'는 신호 줄의 근거 신호(켜진 수)와 다른 셈이다',k:'근거 신호(수주 · 엇갈림 · 눌림 · 사슬 칩) 켜진 수 / 관측 가능한 수 — 세 겹의 ② 근거와 다르다. 과거 검증 판정 말 \'근거 있음 · 근거 약함\'은 또 다른 뜻(검증 결과)'};
+  const hr=el('tr'); hr.appendChild(el('th',null,'회사')); cols.forEach(([k,n])=>{ const th=el('th',k==='str'||k==='fit'?null:'r',n); if(thTip[k]) th.title=thTip[k]; hr.appendChild(th); }); t.appendChild(hr);
   S.bdOpen=S.bdOpen||new Set();
   rows.forEach(r=>{
     const tr=el('tr','dipRow'+(r.gated?' bdGated':'')); const nm=el('td');
@@ -10722,8 +10728,8 @@ function bdTable(rows, D){
     const px=r.px||{};
     cols.forEach(([k])=>{ let v='—', cls='num', tip='';
       if(k==='fit'){ const td=el('td','bdc'); td.appendChild(bdFit(r,D)); tr.appendChild(td); return; }
-      if(k==='str'){ const td=el('td','bdc'); td.appendChild(bdString(r,D)); tr.appendChild(td); return; }
-      if(k==='k'){ v=r.k+'/'+r.n_known; cls='num bdK'; tip='근거 신호 켜진 수 / 관측 가능한 수('+(S.bdBase||5)+'개 중) · 참고 켜짐 '+r.k_ref; }
+      if(k==='str'){ const td=el('td','bdc bdcStr'); td.appendChild(bdString(r,D)); tr.appendChild(td); return; }
+      if(k==='k'){ v=r.k+'/'+r.n_known; cls='num bdK'; tip='근거 신호 켜진 수 / 관측 가능한 수('+(S.bdBase||5)+'개 중) · 참고 켜짐 '+r.k_ref+(r.fit?' — 세 겹의 ② 근거와 다른 셈':''); }
       else if(k==='px'){ v=px.px==null?'—':Math.round(px.px).toLocaleString('ko-KR'); tip='종가 '+tpD(px.d); }
       else if(k==='dd'){ v=tpP(px.dd); cls='num '+tpTone(px.dd); tip='52주 고점 대비'; }
       else if(k==='r3'){ v=tpP(px.r3)+(px.p3==null?'':' ('+Math.round(px.p3)+')'); cls='num '+tpTone(px.r3); tip='3개월 수익률 · 괄호 = 전 종목 가운데 자리(백분위)'+(px.stale?' — 마지막 종가 '+tpD(px.d)+', 7일 넘게 거래가 끊겨 자리를 매기지 않는다':''); }
@@ -10756,9 +10762,9 @@ function bdExpand(r, D, span){
 function bdLegend(D, C, v2){
   const wrap=el('div','bdLgWrap'), detail=!!lsGet('bdLgDetail',false);
   const hd=el('div','bdLgHead');
-  hd.appendChild(el('span',null,v2?'신호 열 개와 빨간불 셋. 초록 이름의 근거 신호(수주 · 엇갈림 · 눌림 · 사슬)는 그 탭의 과거 검증에서 주가를 앞섰던 것이라 같은 묶음 안에서 켜진 수로 줄을 세운다. 값은 2026-12-16 참고로 내렸다(신호판 v1 검증에서 보태는 몫 −4.4). 참고 신호는 보이기만 하고 세지 않는다. 빨간불은 같은 묶음 안에서 뒤로 보낸다(고르기에서 가릴 수 있다) — ① 본질 판정에는 위험 · 둔화만 쓰고 자홍(주가 조건)은 쓰지 않는다. 켜진 수가 많다는 건 여러 탭이 같은 회사를 가리킨다는 뜻이지 오른다는 뜻은 아니다.'
+  hd.appendChild(el('span',null,v2?'\'근거\'는 이 탭에서 세 뜻이다 — ② 근거(세 겹 칸: 수주 잔고 · 업황 · 경쟁력 가운데 하나) · 근거 신호(아래 초록 칩, 켜진 수 = 근거/관측 칸) · 검증 판정 말(근거 있음 · 근거 약함 = 과거 검증 결과). 신호 열 개와 빨간불 셋. 초록 이름의 근거 신호(수주 · 엇갈림 · 눌림 · 사슬)는 그 탭의 과거 검증에서 주가를 앞섰던 것이라 같은 묶음 안에서 켜진 수로 줄을 세운다. 값은 2026-12-16 참고로 내렸다(신호판 v1 검증에서 보태는 몫 −4.4). 참고 신호는 보이기만 하고 세지 않는다. 빨간불은 같은 묶음 안에서 뒤로 보낸다(고르기에서 가릴 수 있다) — ① 본질 판정에는 위험 · 둔화만 쓰고 자홍(주가 조건)은 쓰지 않는다. 켜진 수가 많다는 건 여러 탭이 같은 회사를 가리킨다는 뜻이지 오른다는 뜻은 아니다.'
     :'신호 열 개와 빨간불 셋. 초록 이름의 근거 신호는 그 탭의 과거 검증에서 주가를 앞섰던 것이라 켜진 수를 세어 줄을 세운다(위 결론 줄의 \'2개↑\'). 참고 신호는 보이기만 하고 세지 않는다. 빨간불은 하나라도 있으면 기본 보기에서 가린다(고르기에서 끄면 보인다). 켜진 수가 많다는 건 여러 탭이 같은 회사를 가리킨다는 뜻이지 오른다는 뜻은 아니다.'));
-  const btn=el('button','ghost'+(detail?' on':''),detail?'간단히 보기':'자세히 보기'); btn.title='상자마다 문턱(그 탭 규칙 그대로)과 과거 검증 숫자를 펼친다 / 접는다';
+  const btn=el('button','ghost'+(detail?' on':''),detail?'간단히 보기':'자세히 보기'); btn.title='상자마다 문턱과 과거 검증 숫자를 펼친다 / 접는다 — 문턱은 그 탭 규칙 그대로'+(v2?'(엇갈림 · 자홍의 주가 날은 이 탭에서 정해 그 탭 화면과 다를 수 있다)':'');
   hd.appendChild(btn); wrap.appendChild(hd);
   const box=el('div','bdLegend'+(detail?' detail':'')); wrap.appendChild(box);
   btn.onclick=()=>{ const on=!box.classList.contains('detail'); box.classList.toggle('detail',on); btn.classList.toggle('on',on); btn.textContent=on?'간단히 보기':'자세히 보기'; lsSet('bdLgDetail',on); };
@@ -10767,7 +10773,8 @@ function bdLegend(D, C, v2){
     g.appendChild(el('div','p',def.plain||def.rule)); g.appendChild(el('div','r','문턱 — '+def.rule)); g.appendChild(el('div','e','과거 — '+def.ev)); box.appendChild(g); };
   (D.beads_def||[]).forEach(def=>{ const c=(C.beads||{})[def.key]||{};
     card(def.kind,def.name,(def.kind==='base'?'근거':'참고')+' · '+def.tab_name,'지금 '+(c.on||0)+'곳 / 자료 있는 '+(c.known||0)+'곳',def); });
-  (D.gates_def||[]).forEach(def=>card('gate','빨간불 '+def.name,'거른다',((C.gates||{})[def.key]||0)+'곳',def));
+  // v2 기본 보기는 빨간불을 거르지 않고 같은 묶음 안에서 뒤로 보낸다 — 위험 · 둔화는 ① 본질도 아니다로(2026-12-17 검토 ui-07)
+  (D.gates_def||[]).forEach(def=>card('gate','빨간불 '+def.name,v2?(['risk','slow'].includes(def.key)?'① 아니다 · 뒤로':'뒤로 보낸다'):'거른다',((C.gates||{})[def.key]||0)+'곳',def));
   return wrap;
 }
 const bdT=t=>t?tpPp(t.diff,1)+' '+tpCI(t.ci)+' · 해 '+tpCI(t.ci_year)+' · ~2019 '+tpPp(t.early,1)+' · 2020~ '+tpPp(t.late,1)+' · 행 '+t.a.n+' / '+t.b.n:'— (표본 부족)';
@@ -10781,7 +10788,8 @@ function bdEvidence(B, D){
   const det=el('details','tpEvd'); det.open=!!lsGet('bdEvdOpen',false); det.addEventListener('toggle',()=>lsSet('bdEvdOpen',det.open));
   const pp=B.primary||null;
   det.appendChild(el('summary',null,(S.bdV===2&&(B.base_keys||[]).includes('val')?'v1 과거 검증(값이 근거이던 판) — ':'과거 검증 — ')+(pp&&pp.label?bdLabel[pp.label]||pp.label:'표본 부족')+(pp?' (주 지표: 근거 신호 2개↑ − 1개 = '+tpPp(pp.diff,1)+' 90% 구간 '+tpCI(pp.ci)+')':'')));
-  det.appendChild(el('p',null,'사전 등록 주 지표(돌리기 전에 정함): '+(B.primary_def||'')+' 나머지 표는 보조다.'));
+  const newK=S.bdV===2&&B.base_keys&&!B.base_keys.includes('val');      // v1 모드를 새 K 로 다시 돌린 bt.json — 사전 등록 아님(G절)
+  det.appendChild(el('p',null,(newK?'새 K 로 다시 잰 값 — 같은 표본이라 새 근거가 아니다(사전 등록 주 지표는 세 겹 검증의 M3 하나). 정의: ':'사전 등록 주 지표(돌리기 전에 정함): ')+(B.primary_def||'')+' 나머지 표는 보조다.'));
   det.appendChild(el('p',null,(B.dates||['',''])[0].slice(0,4)+'~'+(B.dates||['',''])[1].slice(0,4)+' '+B.grid+' 격자 '+B.n+'행 · '+B.firms+'곳 · 빨간불 없는 행 '+B.n_clear+'. 신호는 서버와 같은 함수로 그날 알 수 있던 재료에서 다시 모으고, 결과는 다음 거래일 진입 12개월 초과수익(전 종목 중앙 대비).'));
   det.appendChild(el('h5',null,'묶음 비교(12개월 초과수익 중앙 차이, %p)'));
   det.appendChild(bdStat([['M1 근거 2개↑ − 1개 (빨간불 없음)',B.primary],['2개↑ − 0개',B.k2_vs_k0],['1개 − 0개',B.k1_vs_k0],['M2 눌림 켜진 행 안 2개↑ − 1개 (저평가에 둘째 신호가 보태나)',B.m2_dip_second],['수주 관측 가능한 행 안 2개↑ − 1개',B.su_known],['넷↑ 관측 가능한 행 안 2개↑ − 1개',B.all_known]]));
@@ -10789,7 +10797,8 @@ function bdEvidence(B, D){
   Object.entries(B.k_groups||{}).forEach(([k,g])=>{ const tr=el('tr'); tr.appendChild(el('td',null,k)); [String(g.n),String(g.firms),tpP(g.med,1),tpPc(g.hit),tpPc(g.crash),tpP(g.early,1),tpP(g.late,1)].forEach(v=>tr.appendChild(el('td','num',v))); kg.appendChild(tr); });
   det.appendChild(el('h5',null,'켜진 수 묶음(빨간불 없음)')); det.appendChild(kg);
   det.appendChild(el('h5',null,'신호 하나가 보태는 몫 — 다른 근거 신호 1개↑ 켜진 행 안에서 켜짐 − 꺼짐(관측 가능한 행만)'));
-  const nm=Object.fromEntries((D.beads_def||[]).map(d=>[d.key,d.name+(d.kind==='ref'?' (참고)':'')]));
+  const bk=B.base_keys;                  // 이름의 '(참고)'는 그 검증의 근거 목록으로(v1 상자에서 값은 근거였다 — 검토 ui-08)
+  const nm=Object.fromEntries((D.beads_def||[]).map(d=>[d.key,d.name+((bk?!bk.includes(d.key):d.kind==='ref')?' (참고)':'')]));
   det.appendChild(bdStat([...Object.entries(B.base_addon||{}),...Object.entries(B.ref_addon||{})].map(([k,x])=>[nm[k]||k,x])));
   det.appendChild(el('h5',null,'신호 쌍 — 둘 다 켜짐 − 하나만 켜짐 · 자카드(겹침)'));
   const pt=el('table','tbl dipTbl mini'); const ph=el('tr'); ['쌍','둘 다 행','차이','90% 회사','~2019','2020~','자카드'].forEach((n,i)=>ph.appendChild(el('th',i?'r':null,n))); pt.appendChild(ph);
@@ -10825,8 +10834,8 @@ async function viewBeads(p, run){
   p.innerHTML='';
   const box=el('div','valBox'); p.appendChild(box);
   const hd=el('div','dipHead'); hd.appendChild(el('b',null,'신호판'));
-  hd.appendChild(el('span',null,'흩어진 탭의 신호를 회사마다 한 줄로 — 세 겹(본질 · 근거 · 시장 탓 낙폭)으로 묶고, 근거 신호(수주 · 엇갈림 · 눌림 · 사슬)가 몇 개 켜졌나, 빨간불(작전주 꼴 · 희석 · 부실 · 둔화 · 자홍)은 없나'));
-  const b1=el('button','ghost','다시 계산'); b1.style.marginLeft='auto'; b1.title='캐시만 읽어 전 종목을 다시 계산한다(1~3분) — 새 수집 없음'; b1.onclick=()=>viewBeads(p,'1');
+  const hs=el('span',null,'흩어진 탭의 신호를 회사마다 한 줄로 — 근거 신호(수주 · 엇갈림 · 눌림 · 사슬)가 몇 개 켜졌나, 빨간불(작전주 꼴 · 희석 · 부실 · 둔화 · 자홍)은 없나'); hd.appendChild(hs);
+  const b1=el('button','ghost','다시 계산'); b1.style.marginLeft='auto'; b1.title='캐시만 읽어 전 종목을 다시 계산한다(6~8분) — 새 수집 없음'; b1.onclick=()=>viewBeads(p,'1');
   hd.appendChild(b1); box.appendChild(hd);
   const body=el('div'); box.appendChild(body);
   let d;
@@ -10835,34 +10844,46 @@ async function viewBeads(p, run){
   if(d.error){ body.appendChild(el('div','err',d.error)); return; }
   const R=d.result, B=d.bt, RUN=d.run||{};
   S.bdBase=(d.base_keys||[]).length||5;
-  if(RUN.running){ const pr=el('div','prog'); pr.appendChild(el('span',null,'신호를 모으는 중 — 저평가 · 시너지 · 수출 · 가속도 · 탑픽 · 궤도 · 밸류체인 · 스캔 일지 · 리포트 · 공시 위험 캐시와 가격 파일(주가 단면)을 읽는다(네트워크 없음, 2~7분)'));
+  if(RUN.running){ const pr=el('div','prog'); const ptx='신호를 모으는 중 — 저평가 · 시너지 · 수출 · 가속도 · 탑픽 · 궤도 · 밸류체인 · 스캔 일지 · 리포트 · 공시 위험 캐시와 가격 파일(주가 단면)을 읽는다(네트워크 없음, 6~8분)';
+    const pt=el('span',null,ptx); pr.appendChild(pt);
     const bar=el('div','bar'); const i=el('i'); i.style.width='30%'; bar.appendChild(i); pr.appendChild(bar); body.appendChild(pr);
-    setTimeout(()=>{ if(box.isConnected&&S.tab==='beads') viewBeads(p,false); },5000); }
+    // 도는 동안엔 진행 줄만 고치고 표는 그대로 둔다 — 끝났을 때 한 번만 다시 그린다(2026-12-17 검토 ui-09: 5초마다 통째로 다시 그려 스크롤 · 찾기 글이 날아갔다)
+    const el_=t=>{ const m=t?Math.floor((Date.now()/1000-t)/60):null; pt.textContent=ptx+(m!=null&&m>=0?' — 시작한 지 '+m+'분':''); };
+    el_(RUN.tried); const poll=async()=>{ if(!box.isConnected||S.tab!=='beads') return; let x=null;
+      try{ x=await (await fetch('/api/beads')).json(); }catch(e){}
+      if(!box.isConnected||S.tab!=='beads') return;
+      if(x&&x.run&&x.run.running){ el_(x.run.tried); setTimeout(poll,5000); return; }
+      const m=p.closest('main'), y=m?m.scrollTop:0; viewBeads(p,false).then(()=>{ if(m) m.scrollTop=y; }); };      // 끝난 뒤 한 번 — 읽던 자리로
+    setTimeout(poll,5000); }
   else if(RUN.error) body.appendChild(el('div','err','마지막 계산이 실패했다: '+RUN.error));
-  if(!R){ body.appendChild(el('div','tpLine',d.readonly?'아직 꿴 결과가 없다 — 메인 PC 가 06:30 저평가 갱신 뒤 계산한다.':'아직 꿴 결과가 없다 — 곧 뒤에서 계산한다(1~3분).')); return; }
+  if(!R){ body.appendChild(el('div','tpLine',d.readonly?'아직 꿴 결과가 없다 — 메인 PC 가 06:30 저평가 갱신 뒤 계산한다.':'아직 꿴 결과가 없다 — 곧 뒤에서 계산한다(6~8분).')); return; }
   S.bdOldVal=!R.materials;              // 1단계(2026-12-16) 전 결과 — 값은 풍경 캐시 PER 이었다: 값 칩 · PER 풍선말을 옛 글로(2026-12-17)
   if(S.bdOldVal) d.beads_def=(d.beads_def||[]).map(x=>x.key==='val'?Object.assign({},x,{tab:'land',tab_name:'풍경',rule:'옛 판 — 풍경 캐시 PER 자기 역사 하위 30% · 표본 8분기↑ · 흑자'}):x);
   const rows=R.rows||[], C=R.counts||{}, v2=(R.v||1)>=2&&rows.some(r=>r.tier);
   if(S.bdV!==(v2?2:1)){ S.bdV=v2?2:1; S.bdOpt=null; }      // 옛 결과(서버 재시작 전) ↔ 새 결과 — 고르기 기본값 · 저장 열쇠가 다르다
+  if(!v2&&(d.beads_def||[]).some(x=>x.key==='val'&&x.kind==='ref')){      // 옛 판(v1) 결과 — 그 판은 값이 근거였다: 근거 칸 · 값 칩 · 'N개 중'을 그 판으로(검토 ui-06)
+    d.beads_def=d.beads_def.map(x=>x.key==='val'?Object.assign({},x,{kind:'base'}):x); S.bdBase=d.beads_def.filter(x=>x.kind==='base').length; }
+  if(v2) hs.textContent='흩어진 탭의 신호를 회사마다 한 줄로 — 세 겹(본질 · 근거 · 시장 탓 낙폭)으로 묶고, 근거 신호(수주 · 엇갈림 · 눌림 · 사슬)가 몇 개 켜졌나, 빨간불(작전주 꼴 · 희석 · 부실 · 둔화 · 자홍)은 없나';
   const o=bdOpt();
   const nTop=rows.filter(r=>!r.gated&&r.k>=2).length, nTop3=rows.filter(r=>!r.gated&&r.k>=3).length, nG=rows.filter(r=>r.gated).length;
-  const when=' 주가 단면 '+tpD(R.asof)+' · 계산한 때 '+new Date(R.at*1000).toLocaleString('ko-KR',{hour12:false}).slice(0,-3)+(R.secs?' ('+R.secs+'초)':'')+'.';
+  const fm=R.fit_meta||{}, jd=fm.judge_day||R.asof, sa=fm.swept_asof;     // 11 — 판정일(주가 단면) · ③ 표 기준일(덩달아 하락 표)을 결론 줄에(2026-12-17)
+  const when=(v2?' 판정일 '+tpD(jd)+'(주가 단면) · ③ 표 기준일 '+(sa?tpD(sa):'없음')+'(덩달아 하락 표)'+(sa&&jd&&sa!==jd?' — 두 날이 다르다: ③ 만 표 날 창으로 판정':''):' 주가 단면 '+tpD(R.asof))+' · 계산한 때 '+new Date(R.at*1000).toLocaleString('ko-KR',{hour12:false}).slice(0,-3)+(R.secs?' ('+R.secs+'초)':'')+'.';
   const l1=el('div','tpLine');
   if(v2){ const T=C.tier||{};
     l1.appendChild(el('b',null,'지금 세 겹 A '+(T.A||0)+'곳 · B '+(T.B||0)+'곳'));
     l1.appendChild(document.createTextNode(' — ① 본질 그대로(흑자 · 지배순이익 4분기 합 1년 −5% 안 · 빨간불 위험 · 둔화 없음) · ② 근거(수주 잔고가 쌓임 · 업종 동료와 자기 매출이 4분기 연속 늚 · 업종 안 영업이익률과 ROE 둘 다 상위 10% — 셋 가운데 하나) · ③ 120거래일 −20%↓ 빠졌는데 빠진 몫 가운데 회사 몫이 ¼ 이하(A) · ¼~¾(B), 나머지는 시장 · 업종 몫. 본질 · 근거만 맞는 C '+(T.C||0)+'곳. 근거 신호 2개↑ · 빨간불 없음 '+nTop+'곳. 수집한 '+R.n+'곳 가운데.'+when));
   } else {
     l1.appendChild(el('b',null,'지금 근거 신호 2개↑ · 빨간불 없음 '+nTop+'곳'+(nTop3?' (3개↑ '+nTop3+')':'')));
-    l1.appendChild(document.createTextNode(' — 수집한 '+R.n+'곳 가운데. 빨간불이 있는 회사 '+nG+'곳.'+when+(d.readonly?'':' 이 결과는 옛 판(세 겹 묶음 없음)이다 — 뷰어를 다시 띄운 뒤 첫 계산부터 묶음이 붙는다.')));
+    l1.appendChild(document.createTextNode(' — 수집한 '+R.n+'곳 가운데. 빨간불이 있는 회사 '+nG+'곳.'+when+' 이 결과는 옛 판(세 겹 묶음 없음)이다 — '+(d.readonly?'메인 PC 가 다시 계산한 뒤 묶음이 붙는다.':'다시 계산이 끝나면 묶음이 붙는다.')));
   }
   body.appendChild(l1);
-  if(v2) body.appendChild(el('div','bdCaveat','세 겹은 목적(본질은 그대로인데 시장 흔들림으로 빠진 회사)에 맞는 모양일 뿐 오른다는 뜻이 아니다. 덩달아 하락 갈래는 급락 국면(지수 −15%↓) 안에서 거의 못 갈랐다(덩달아 하락 13.7 대 회사 탓 10.1 — 덩달아 하락 탭 검증). 아래 세 겹 과거 검증이 그 몫을 잰다.'));
+  if(v2) body.appendChild(el('div','bdCaveat','세 겹은 목적(본질은 그대로인데 시장 흔들림으로 빠진 회사)에 맞는 모양일 뿐 오른다는 뜻이 아니다. 덩달아 하락 갈래는 급락 국면(지수 −15%↓) 안에서 거의 못 갈랐다(숫자는 덩달아 하락 탭 검증 상자). 아래 세 겹 과거 검증이 그 몫을 잰다.'));
   if(R.materials) body.appendChild(bdMaterials(R.materials, d.src_newer, RUN));
   const B2=d.bt2, m3=B2&&B2.primary;
   if(v2){ const l3=el('div','tpLine sub');
     if(m3){ l3.appendChild(el('b',null,'세 겹 과거 검증: '+(BD_M3[m3.label]||m3.label||'표본 부족')));
       l3.appendChild(document.createTextNode(' — '+(B2.dates||['',''])[0].slice(0,4)+'~'+(B2.dates||['',''])[1].slice(0,4)+' 보고서 접수일마다 그날 재료로 세 겹을 다시 매겨, 120거래일 −20%↓ 빠진 행 가운데 A 묶음이 나머지보다 12개월 초과수익 중앙이 '+tpPp(m3.diff,1)+' (회사 90% '+tpCI(m3.ci)+' · 해 '+tpCI(m3.ci_year)+' · ~2019 '+tpPp(m3.early,1)+' · 2020~ '+tpPp(m3.late,1)+' · 씨앗 5개 바깥 끝 · A '+((m3.a||{}).n||0)+'행 / 나머지 '+((m3.b||{}).n||0)+'행). 사전 등록 주 지표 M3 하나로만 판정한다 — 아래 세 겹 검증 상자.')); }
-    else l3.appendChild(document.createTextNode('세 겹 과거 검증 전 — py -3.13 도구/신호판_백테스트.py v2 를 돌리면 검증 상자가 생긴다.'));
+    else l3.appendChild(document.createTextNode('세 겹 과거 검증을 못 받았다 — bt_v2.json 이 없거나 뷰어가 옛 판이다(py -3.13 도구/신호판_백테스트.py v2 · 뷰어 다시 띄움).'));
     body.appendChild(l3); }
   const l2=el('div','tpLine sub'); const pp=B&&B.primary;
   if(pp){ l2.appendChild(el('b',null,(v2?((B.base_keys||[]).includes('val')?'v1 검증(근거 신호 켜진 수 — 값이 근거이던 판): ':'근거 신호 켜진 수 검증(새 K): '):'과거 검증: ')+(bdLabel[pp.label]||pp.label||'표본 부족'))); l2.appendChild(document.createTextNode(' — '+B.dates[0].slice(0,4)+'~'+B.dates[1].slice(0,4)+' 보고서 접수일마다 그날 재료로 신호를 다시 세어, 빨간불 없는 회사 가운데 근거 신호 2개↑ 켜진 묶음이 1개 켜진 묶음보다 12개월 초과수익 중앙이 '+tpPp(pp.diff,1)+' (회사 90% '+tpCI(pp.ci)+' · 해 '+tpCI(pp.ci_year)+' · ~2019 '+tpPp(pp.early,1)+' · 2020~ '+tpPp(pp.late,1)+'). 탭 하나하나는 그 탭에서 이미 쟀고 여기서 잰 건 겹침이 보태는 몫이다.'));
@@ -10871,20 +10892,20 @@ async function viewBeads(p, run){
     const neg=Object.entries(add).filter(([,x])=>x&&x.ci&&x.ci[1]!=null&&x.ci[1]<0).map(([k,x])=>nmB[k]+' '+tpPp(x.diff,1)+' '+tpCI(x.ci));
     const pos=Object.entries(add).filter(([,x])=>x&&x.ci&&x.ci[0]!=null&&x.ci[0]>0).map(([k,x])=>nmB[k]+' '+tpPp(x.diff,1)+' '+tpCI(x.ci));
     l2.appendChild(document.createTextNode(' 다만 자료가 다 있는 회사끼리만 보면('+(sk?'수주 관측 행 '+tpPp(sk.diff,1)+' '+tpCI(sk.ci):'')+(ak?' · 넷↑ 관측 행 '+tpPp(ak.diff,1)+' '+tpCI(ak.ci):'')+') 차이가 '+((sk&&sk.ci&&sk.ci[0]>0)||(ak&&ak.ci&&ak.ci[0]>0)?'남는다':'사라진다 — 자료 없는 신호(꺼짐으로 센다) 몫이 섞여 있다')+'. 신호 하나가 보태는 몫: '+(pos.length?'뚜렷한 쪽 '+pos.join(' · '):'뚜렷한 것 없음')+(neg.length?' · 오히려 음인 쪽 '+neg.join(' · '):'')+'. 지금 상장사만이라 수준은 부풀어 있다 — 아래 검증 상자.')); }
-  else l2.appendChild(document.createTextNode('과거 검증 전 — py -3.13 도구/신호판_백테스트.py 를 돌리면 검증 상자가 생긴다.'));
+  else l2.appendChild(document.createTextNode(v2?'v1 검증(bt.json — 값이 근거이던 판의 기록)이 없다. VERSION 2 에선 다시 만들지 않는다(도구가 기본 폴더 쓰기를 막는다).':'과거 검증 전 — py -3.13 도구/신호판_백테스트.py v1 을 돌리면 검증 상자가 생긴다.'));
   body.appendChild(l2);
   body.appendChild(bdLegend(d, C, v2));
   // 고르기
   const op=el('div','bdOpts');
   const mk=(lab,key)=>{ const l=el('label'); const c=el('input'); c.type='checkbox'; c.checked=!!o[key]; c.onchange=()=>{ bdSetOpt(key,c.checked); viewBeads(p,false); }; l.appendChild(c); l.appendChild(document.createTextNode(' '+lab)); return l; };
   if(v2){ const vl=el('label'); vl.appendChild(document.createTextNode('보기 ')); const vs=el('select'); const T=C.tier||{};
-    [['AB','A + B (기본)',(T.A||0)+(T.B||0)],['A','A 만',T.A||0],['ABC','A + B + C',(T.A||0)+(T.B||0)+(T.C||0)],['all','전체',R.n]].forEach(([k,n,c])=>{ const x=el('option',null,n+' — '+c+'곳'); x.value=k; if(k===o.view) x.selected=true; vs.appendChild(x); });
-    vs.title='묶음 A = 세 겹 모두 · B = 세 겹(회사 몫 ¼~¾) · C = 본질 · 근거만 · D = 그 밖'; vs.onchange=()=>{ bdSetOpt('view',vs.value); viewBeads(p,false); }; vl.appendChild(vs); op.appendChild(vl); }
+    [['AB','A + B (기본)',(T.A||0)+(T.B||0)],['A','A 만',T.A||0],['ABC','A + B + C',(T.A||0)+(T.B||0)+(T.C||0)],['C','C 만',T.C||0],['D','D 만',T.D||0],['U','세 겹 가운데 모름 있는 회사',rows.filter(bdHasUnk).length],['all','전체',R.n]].forEach(([k,n,c])=>{ const x=el('option',null,n+' — '+c+'곳'); x.value=k; if(k===o.view) x.selected=true; vs.appendChild(x); });
+    vs.title='묶음 A = 세 겹 모두 · B = 세 겹(회사 몫 ¼~¾) · C = 본질 · 근거만 · D = 그 밖 · 모름 있는 회사 = ① · ② · ③ 가운데 하나라도 모름(A · B 가 못 된다). 이름 찾기는 보기와 상관없이 전 종목에서'; vs.onchange=()=>{ bdSetOpt('view',vs.value); viewBeads(p,false); }; vl.appendChild(vs); op.appendChild(vl); }
   op.appendChild(mk('빨간불 있는 회사 뺌','gate'));
   const sl=el('label'); sl.appendChild(document.createTextNode('근거 신호 최소 ')); const sel=el('select'); [0,1,2,3].forEach(k=>{ const x=el('option',null,k+'개'); x.value=k; if(k===o.minK) x.selected=true; sel.appendChild(x); }); sel.onchange=()=>{ bdSetOpt('minK',+sel.value); viewBeads(p,false); }; sl.appendChild(sel); op.appendChild(sl);
   op.appendChild(mk('자료 없는 신호 있는 회사도','unk'));
   if(!d.readonly) op.appendChild(mk('내 기록만(관심 · 보유 · 뽑힌 기록)','mine'));
-  const q=el('input'); q.type='text'; q.placeholder='이름 · 코드 찾기'; q.value=o.q||''; q.onchange=()=>{ bdSetOpt('q',q.value.trim()); viewBeads(p,false); }; op.appendChild(q);
+  const q=el('input'); q.type='text'; q.placeholder=v2?'이름 · 코드 찾기(전 묶음)':'이름 · 코드 찾기'; q.value=o.q||''; q.onchange=()=>{ bdSetOpt('q',q.value.trim()); viewBeads(p,false); }; op.appendChild(q);
   body.appendChild(op);
   const pick=S.bdPick||null;
   if(R.groups) body.appendChild(tpFlowBox({groups:R.groups,counts:{elig:R.n},th:{c1:30},sect_built:null}, np=>{ S.bdPick=np; viewBeads(p,false); },
@@ -10894,14 +10915,16 @@ async function viewBeads(p, run){
   bh.appendChild(el('span',null,(v2?'순서: 묶음(A → B → C → D) → 빨간불 없는 쪽 먼저 → 근거 신호 켜진 수 → 참고 켜진 수 → 시가총액. 세 겹 칸 = 묶음 · ① 본질 · ② 근거(맞는 갈래 이름) · ③ 왜 빠졌나 — 마우스를 올리면 까닭. ':'순서: 근거 신호 켜진 수 → 참고 켜진 수 → 시가총액. ')+'● 켜짐 · ○ 꺼짐 · ◌ 자료 없음 · 빨강 = 빨간불. 회사 이름을 누르면 신호마다 숫자 · 까닭과 그 탭으로 가는 ↗ 가 펼쳐진다. 신호에 마우스를 올리면 문턱 · 지금 값 · 과거 검증. 내 기록의 저평가 · 차트 = 그 목록에 처음 뽑힌 뒤 진입일(다음 거래일) 종가부터 지금까지 주가 변화(기록 채점 계산, 마우스를 올리면 날짜 · 시장 대비).'));
   if(pick){ const x=el('button','ghost','전체 보기'); x.style.marginLeft='auto'; x.onclick=()=>{ S.bdPick=null; viewBeads(p,false); }; bh.appendChild(x); }
   blk.appendChild(bh);
-  if(rowsF.length) blk.appendChild(bdTable(rowsF.slice(0,400),d)); else blk.appendChild(el('div','empty','이 조건에 드는 회사가 없다 — 고르기를 푼다.'));
-  if(rowsF.length>400) blk.appendChild(el('div','finnote','400곳까지만 보인다 — 찾기나 묶음으로 좁힌다.'));
+  const lim=S.bdAll?rowsF.length:400;
+  if(rowsF.length) blk.appendChild(bdTable(rowsF.slice(0,lim),d)); else blk.appendChild(el('div','empty','이 조건에 드는 회사가 없다 — 고르기를 푼다.'));
+  if(rowsF.length>lim){ const nt=el('div','finnote','400곳까지만 그렸다 — 나머지 '+(rowsF.length-lim)+'곳은 '); const mb=el('a',null,'마저 그리기'); mb.href='#'; mb.onclick=e=>{ e.preventDefault(); S.bdAll=true; viewBeads(p,false); };
+    nt.appendChild(mb); nt.appendChild(document.createTextNode(' 또는 찾기 · 보기 · 섹터 칩으로 좁힌다.')); blk.appendChild(nt); }
   body.appendChild(blk);
   if(v2&&B2) body.appendChild(bdEvidence2(B2,d));
   if(B) body.appendChild(bdEvidence(B,d));
   const sr=R.src||{};
   body.appendChild(el('div','finnote',(R.materials?'':'재료 시각 — 저평가 '+(sr.value?new Date(sr.value*1000).toLocaleDateString('ko-KR'):'없음')+' · 시너지 '+(sr.synergy&&sr.synergy.src?sr.synergy.src:'없음(수주 신호 빈)')+' · 수출 선행 '+(sr.exlead?'있음':'없음')+' · 탑픽 판정 '+tpD(sr.toppick)+' · 주가 단면 '+tpD(sr.xs)+' · 공시 위험 '+tpD(sr.risk)+' · 증권사 상태 '+(sr.kis?tpD(sr.kis):'없음')+' · 스캔 일지 '+(sr.chart?tpD(sr.chart):'없음')+' · 리포트 '+(sr.reports?'데워짐':'안 데워짐(자료 없는 신호)')+'. ')+
-    '문턱은 그 탭 것 그대로(바꾸려면 그 탭에서). 점수를 합치지 않는다 — 탭마다 단위 · 표본이 다르다. 개인 자료(관심 · 보유)는 이 PC 에서만 붙는다.'));
+    (v2?'근거 · 참고 신호 문턱은 그 탭 것 그대로(바꾸려면 그 탭에서) — 세 겹 문턱과 엇갈림 · 자홍의 주가 날은 이 탭에서 정해 그 탭 화면과 다를 수 있다. ':'문턱은 그 탭 것 그대로(바꾸려면 그 탭에서). ')+'점수를 합치지 않는다 — 탭마다 단위 · 표본이 다르다. 개인 자료(관심 · 보유)는 이 PC 에서만 붙는다.'));
 }
 // 재료 날짜 줄(2026-12-16) — 결론 줄 바로 밑. 신호가 어느 날 재료로 켜졌는지 한눈에, 묵은 재료(매일 재료 4일 넘게 · 분기 재료 = 보고 기한 지난 분기보다 앞)는 빨강.
 // 칸은 서버(신호판.material)가 판정해 넘긴다 — 화면은 그리기만. 마우스를 올리면 설명(note).
@@ -10909,7 +10932,7 @@ function bdMaterials(M, newer, RUN){
   const w=el('div','bdMat'); w.appendChild(el('b',null,'재료 날짜 — '));
   M.forEach((m,i)=>{ if(i) w.appendChild(document.createTextNode(' · '));
     const v=m.kind==='day'?(m.val?String(m.val).slice(4,6)+'-'+String(m.val).slice(6,8):'없음'):m.kind==='m'?(m.val?String(m.val).slice(0,4)+'-'+String(m.val).slice(4,6):'없음'):(m.val||'없음');
-    const s=el('span',m.stale?'old':null,m.name+' '+v); const tip=(m.stale?'묵었다 — ':'')+(m.note||'');
+    const s=el('span',m.stale?'old':null,m.name+' '+v); const tip=(m.bad?m.bad+' — ':m.stale?'묵었다 — ':'')+(m.note||'');
     if(tip) s.title=tip; w.appendChild(s); });
   const old=M.filter(m=>m.stale).map(m=>m.name);
   w.appendChild(document.createTextNode(old.length?'. 빨강 = 묵은 재료('+old.join(' · ')+') — 그 신호는 그날 재료로 켜고 껐다.':'.'));

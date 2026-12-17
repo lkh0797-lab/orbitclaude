@@ -487,4 +487,10 @@ def test_string_ranks_tier_first_and_explains_three_layers():
     assert not any(w in words for w in ("매수 기회", "바닥 신호", "기대 수익"))
     g = KM.string(_inp(code="G", fs=fs, gap={"dm": -1.0, "dp": 20.0}, ind={"v": "yes", "why": "x"}, drop=KM.drop_of(swept)))
     assert g["gated"] and g["tier"] == "A" and g["fit"]["body"]["v"] == "yes"         # 자홍 — 빨간불이지만 본질 판정엔 안 씀
+    # 2026-12-17 검토 ui-02 · ui-07 — 묶음 글은 검증 판정 말('근거 있음')과 겹치지 않고, ① 의 출처 꼬리표는 그 까닭의 탭
+    assert e["① 본질 맞다"].endswith("[가속도]") and not any("근거 있음" in t for t in KM.TIER_TXT.values())
+    r = KM.string(_inp(code="R", fs=fs, ind={"v": "yes", "why": "x"}, drop=KM.drop_of(swept), syn={"reliable": True, "p_su": 10, "stage": "둔화"},
+                       risk={"level": None, "flags": ["희석 — CB 발행 (12개월, 마지막 2026-08-12)"], "kis": []}))
+    er = dict(KM.explain({"string": r}))
+    assert r["fit"]["body"]["v"] == "no" and er["① 본질 아니다"] == "빨간불 위험 · 둔화 [저평가 · 호재기업]"
     assert KM._line("gap", KM.bead_gap({"dm": 1.0, "dp": -9.0, "label": "2026Q3"}), {"gap": {"pd": "20261215"}})[1].startswith("이익률 1년 +1.0%p · 주가 1년 -9% (2026Q3 · 주가 12-15 종가까지)")
