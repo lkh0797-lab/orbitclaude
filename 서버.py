@@ -3218,6 +3218,10 @@ def export_view():
                     x["signals_old"] = dict(x["signals"])
                     x["signals"].update(y3=al["cur"], y3p=al["prev"], acc=al["acc"], state=al["state"])
                     x["aligned"] = al
+            # 자료 끊김(2026-12-16, 수출추적._cut_doc) — 관세청 응답이 끊긴 통로가 커서 시계열을 끊긴 달 앞에서 자른 회사.
+            # 이번 분기 값이 없어 분기 맞춤이 '보합'으로 나오므로 상태를 따로 둔다(우호 · 경보 상자에서도 빠진다)
+            if (x.get("cut") or {}).get("mode") == "자름" and x.get("signals"):
+                x["signals"]["state"] = "자료 끊김"
         for x in d.get("items", []):     # 같은 (시군구 × 품목)을 쓰는 다른 회사 — 지주·자회사, 같은 동네 경쟁사
             sh = set()
             for ch in (x.get("channels") or [])[:3]:
@@ -3828,6 +3832,8 @@ def _exlead_build(ex, day, key, bt, vrows):
     for x in ex.get("items") or []:
         al = x.get("aligned")
         if x.get("status") != "ok" or not al or x.get("grade") not in ("A", "B"):
+            continue
+        if (x.get("signals") or {}).get("state") == "자료 끊김":    # 큰 통로 자료가 끊겨 끊긴 달 앞까지만 셌다 — 발굴 근거가 낡았다(2026-12-16)
             continue
         code = x["code"]
         pxi = _exl_px(code, day) or {}

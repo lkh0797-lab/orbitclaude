@@ -231,7 +231,7 @@ def test_channel_why_lines():
     pb = X._probe_doc(PROF, list(LOG), "2025")
     assert X.channel_why(PROF, pb) == [HEAD, "가장 큰 조합: 대전광역시 유성구 × 디스플레이 패널(HS 852491) 27만 달러"]
     zero = X._probe_doc(PROF, [dict(x, kusd=0) for x in LOG], "2025")
-    assert X.channel_why(PROF, zero)[1] == "떠본 2조합 모두 0 — 이 주소에선 이 품목 수출이 안 잡힌다(수출자 등록 주소가 다를 수 있다)"
+    assert X.channel_why(PROF, zero)[1] == "떠본 2조합 모두 0 — 이 주소에선 이 품목 수출이 안 잡힌다(신고서의 제조장소가 다른 곳일 수 있다)"
     assert X.channel_why(PROF, None, "2025") == [HEAD, "조합별 값은 이 결과에 없다(관세청 캐시에도 없음) — 다음 갱신부터 남는다"]
     miss = X._probe_doc(PROF, list(LOG[:1]), "2025", miss=1)
     assert X.channel_why(PROF, miss)[1].endswith("27만 달러 · 캐시에 없는 조합 1개는 모름")

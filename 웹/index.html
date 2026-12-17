@@ -2649,6 +2649,7 @@ details.infclockwrap{margin-top:12px}details.infclockwrap>summary{cursor:pointer
 .synsideft{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--line2)}
 .expHead h4{margin:4px 0 4px;font:700 var(--fs-7) var(--f-disp)}.expHead .sub{max-width:1100px}
 .expNote{font-size:var(--fs-3);color:var(--warn);margin:8px 0}
+.expCut{margin:0 0 10px}.expCut .ln{color:var(--dim);line-height:1.55;margin-top:2px}
 .pipeBox{border:1px solid var(--line2);border-left:3px solid var(--accent);border-radius:8px;background:var(--panel);padding:12px 14px;margin:6px 0 14px}
 .pipeHead b{font-size:var(--fs-5);display:block}.pipeHead span{display:block;font-size:var(--fs-3);color:var(--dim);line-height:1.6;margin-top:2px;max-width:80em}
 .pipeCalls{list-style:none;margin:8px 0 10px;padding:0}.pipeCalls li{font-size:var(--fs-4);line-height:1.55;padding:4px 8px;border-radius:6px;margin:3px 0;background:var(--bg)}
@@ -5490,10 +5491,23 @@ const EXP_ST={
   '감소 지속':{c:'dn',d:'최근 3개월과 직전 3개월 모두 −10%↓'},
   '보합':{c:'nu',d:'뚜렷한 방향 없음'},
   '덩어리 수출':{c:'nu',d:'수출이 몇 달에 몰려 나간다(0인 달이 잦거나 한 달이 12개월의 40%↑) — 분기 비교가 선적 시점에 휘둘려 매출을 못 읽는다(과거 검증: 상관 0 근처)'},
+  '자료 끊김':{c:'nu',d:'관세청 자료가 끊긴 통로가 이 회사 통관의 큰 몫이다(행정구역 개편 등) — 가짜 급감을 막으려고 끊긴 달 앞까지만 계산했다. 펼치면 어느 통로인지 나온다'},
 };
 // 모르는 상태가 와도(서버만 새로 바뀐 경우 등) 화면이 멈추지 않게
 const expSt=st=>EXP_ST[st]||{c:'nu',d:''};
-const EXP_ORDER=['급감 변곡','꺾임','가속','고성장 유지','감소 전환','감소 지속','보합','덩어리 수출'];
+const EXP_ORDER=['급감 변곡','꺾임','가속','고성장 유지','감소 전환','감소 지속','보합','덩어리 수출','자료 끊김'];
+// 자료 끊김(2026-12-16, 수출추적._cut_doc) — 관세청 응답이 끊긴 통로. '자름' = 회사 시계열을 끊긴 달 앞에서 잘랐다, '뺌' = 작은 통로라 그것만 뺐다
+function expCutNote(c){
+  const ym=s=>(+s.slice(0,4))+'년 '+(+s.slice(4))+'월', w=el('div','expNote expCut');
+  w.appendChild(el('b',null,'자료 끊김 — '+ym(c.from)+'치부터 '));
+  w.appendChild(document.createTextNode(c.mode==='자름'
+    ?'관세청 자료가 끊긴 통로가 이 회사 통관의 '+Math.round(c.share)+'%라, 가짜 급감이 나지 않게 그 달 앞까지만 계산했다.'
+    :'관세청 자료가 끊긴 작은 통로('+Math.round(c.share)+'%)를 모든 달에서 빼고 계산했다.'));
+  (c.channels||[]).forEach(ch=>w.appendChild(el('div','ln',ch.sgg+' · '+ch.item+' (HS '+ch.hs+') — '+ym(ch.from)+'부터 '
+    +(ch.why==='이름 바뀜'?'시군구 이름이 바뀌었다'+((ch.new||[]).length?'(새 이름 '+ch.new.join(', ')+')':''):'응답이 끊겼다')
+    +(ch.only?' · 이 시도에서 이 품목을 내던 곳이 이 통로뿐이었다 — 진짜로 멈췄을 수도 있다':''))));
+  return w;
+}
 // 분기 맞춤 — '3분기(7·8월)'처럼 그 분기와 나온 달
 const expQ=a=>!a?'':a.cur_q.slice(5)+'분기('+a.months.map(m=>+m.slice(4)).join('·')+'월'+(a.reported?' · 공시됨':'')+')';
 const expEst=a=>a&&a.est!=null?(a.est>=0?'+':'')+a.est.toFixed(0)+'%'+(a.err!=null?' ±'+a.err.toFixed(0):''):'—';
@@ -5794,7 +5808,7 @@ async function viewExport(p){
   const rows=all.filter(x=>okG(x)&&(F.st==='전체'||x.signals.state===F.st)&&(!F.q||(x.name+' '+x.code+' '+(x.industry||'')+' '+(x.channels||[]).map(c=>c.sgg+' '+c.item).join(' ')).includes(F.q)))
     .sort((a,b)=>EXP_ORDER.indexOf(a.signals.state)-EXP_ORDER.indexOf(b.signals.state)||(b.signals.y3||0)-(a.signals.y3||0));
   body.appendChild(expTable(rows));
-  body.appendChild(el('div','finnote','통로 = 관세청 시군구별 품목별 수출 중 이 회사 본사·공장 주소(수출자 등록 주소 기준)에서 찍힌 (시군구 × HS 6단위). 같은 주소에 같은 품목을 수출하는 다른 회사가 있으면 섞인다 — 그래서 신뢰도를 본다. '+
+  body.appendChild(el('div','finnote','통로 = 관세청 시군구별 품목별 수출 중 이 회사 본사·공장 주소에서 찍힌 (시군구 × HS 6단위). 시군구는 수출 신고서의 제조장소 우편번호로 나뉜다(관세청 설명 — 그 칸에 본사 주소를 적는 회사도 있다).같은 주소에 같은 품목을 수출하는 다른 회사가 있으면 섞인다 — 그래서 신뢰도를 본다. '+
     '신뢰도 = 과거 분기(최대 12개) 매출 증가율과 통관 수출 증가율의 상관(A ≥ 0.6 · 8분기↑, B ≥ 0.3). 수출/매출 = 통관 수출(연평균 환율 근사) ÷ 연결 매출. '+
     '매출 기여 추정 = 최근 3개월 수출 증가율 × 수출/매출 — 내수와 해외 법인 매출은 들어 있지 않다. 단가 = 그 품목 전국 수출의 달러/kg, 최근 6개월 vs 전년 같은 6개월. '+
     '계산 '+(d.at||'')+' · 다시: python 수출추적.py 전체'));
@@ -6096,6 +6110,7 @@ function expTable(rows0){
 }
 function expDetail(x){
   const box=el('div','expDetBox');
+  if(x.cut) box.appendChild(expCutNote(x.cut));
   // 월별 수출 막대(왼쪽 눈금) 위에 '3개월 합의 전년 대비 증가율' 선(오른쪽 눈금)을 겹친다 — 최근 36개월
   const ser=x.series_long||x.series||{}, cl=expCls((x.signals||{}).state);
   const ks=expMonths(ser,36), vs=ks.map(k=>ser[k]||0), pts=expRoll(ser,36);

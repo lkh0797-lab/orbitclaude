@@ -74,6 +74,33 @@ def test_exlead_rows_and_tiers(world):
     assert d["rows"][0]["code"] == "000001"                         # 발굴 먼저
 
 
+def test_exlead_skips_cut_company(world, monkeypatch):
+    # 자료 끊김(2026-12-16) — 큰 통로 자료가 끊긴 회사는 끊긴 달 앞 숫자뿐이라 발굴 · 관찰에 올리지 않는다
+    items = [_item(), _item("000002", "비쌈", cur=60.0)]
+    items[0]["signals"]["state"] = "자료 끊김"
+    monkeypatch.setattr(SRV, "export_view", lambda: {"items": copy.deepcopy(items), "month": "202608"})
+    assert [r["code"] for r in SRV.exlead_view()["rows"]] == ["000002"]
+
+
+def test_export_view_marks_cut_company(monkeypatch, tmp_path):
+    # 자름은 분기 맞춤이 상태를 다시 내도 '자료 끊김'으로 둔다(우호 · 경보 상자에서 빠진다). 뺌 · 끊김 없음은 분기 맞춤 상태 그대로
+    items = []
+    for code, mode in (("000001", "자름"), ("000002", "뺌"), ("000003", None)):
+        it = _item(code)
+        it.pop("aligned")
+        if mode:
+            it["cut"] = {"from": "202607", "share": 50.0, "mode": mode, "channels": []}
+        items.append(it)
+    os.makedirs(os.path.join(str(tmp_path), "수출추적"))
+    with open(os.path.join(str(tmp_path), "수출추적", "result.json"), "w", encoding="utf-8") as fh:
+        json.dump({"items": items}, fh, ensure_ascii=False)
+    monkeypatch.setattr(SRV, "CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr(SRV, "sector_map", lambda: {"stocks": {}})
+    monkeypatch.setattr(SRV, "_EXP", {"mt": None, "d": None})
+    st = {x["code"]: x["signals"]["state"] for x in SRV.export_view()["items"]}
+    assert st["000001"] == "자료 끊김" and st["000002"] == st["000003"] != "자료 끊김"
+
+
 def test_exlead_missing_landscape_is_unknown_value(world, monkeypatch):
     monkeypatch.setattr(SRV, "_land_read", lambda code: None)
     SRV._EXL.update(key=None, d=None)

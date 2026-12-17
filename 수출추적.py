@@ -3,8 +3,8 @@
 수출 추적 — 관세청 시군구별 품목별 수출로 회사의 매출 흐름을 공시보다 먼저 읽는다.
 
 1) 거점 — 최근 사업보고서에서 본사 주소와 공장 도시를 뽑아 관세청 시군구 이름에 맞춘다.
-   관세청 시군구 통계는 '수출자(사업장) 등록 주소' 기준이다. 공장이 별도 사업장이면 공장(삼양식품 원주·밀양·익산),
-   아니면 본사(HD현대일렉트릭 → 경기 성남시)로 잡힌다. 그래서 후보를 둘 다 두고, 실제로 수출이 찍히는 곳을 데이터로 고른다.
+   관세청 시군구 통계는 수출 신고서의 '제조장소 우편번호' 기준이다(공공데이터포털 설명). 다만 그 칸에 본사 주소를 적는 회사도 있어
+   공장(삼양식품 원주·밀양·익산)으로도, 본사(HD현대일렉트릭 → 경기 성남시)로도 잡힌다. 그래서 후보를 둘 다 두고, 실제로 수출이 찍히는 곳을 데이터로 고른다.
 2) 품목 — 보고서의 제품 낱말을 HS 6단위로(HS_DICT). 확신하는 코드만 넣었다.
 3) 통로 — (시군구 × HS) 가운데 수출이 찍히는 조합. 전국 품목 통계로 주 수출국과 단가(달러/kg)를 붙인다.
 4) 검증 — 과거 분기 매출 증가율과 통관 수출 증가율의 상관, 통관 수출이 매출의 몇 %를 설명하나(근사 환율).
@@ -18,6 +18,7 @@ import os
 import re
 import json
 import math
+import time
 import datetime as dt
 import statistics as st
 
@@ -32,8 +33,20 @@ SIDO = {"서울특별시": "11", "서울시": "11", "서울": "11", "부산광�
         "인천광역시": "28", "인천": "28", "광주광역시": "29", "대전광역시": "30", "대전": "30", "울산광역시": "31", "울산": "31",
         "세종특별자치시": "36", "세종": "36", "경기도": "41", "경기": "41", "강원특별자치도": "51", "강원도": "51", "강원": "51",
         "충청북도": "43", "충북": "43", "충청남도": "44", "충남": "44", "전북특별자치도": "52", "전라북도": "52", "전북": "52",
+        "전남광주통합특별시": "12", "전남광주": "12",
         "전라남도": "46", "전남": "46", "경상북도": "47", "경북": "47", "경상남도": "48", "경남": "48",
         "제주특별자치도": "50", "제주도": "50", "제주": "50"}
+# 2026-07-01 행정구역 개편 — 관세청 시군구 응답이 그 달 치부터 바뀌었다(관세청 공지, 관세청.py 머리말).
+#  · 광주(29) · 전남(46) → 전남광주통합특별시(12): 옛 코드로 물으면 6월 치까지만 온다 — 7월 치부터는 새 코드로 묻는다(_stitch).
+#  · 인천(28) 서구 → 서해구 · 검단구, 중구 · 동구 → 제물포구 · 영종구: 코드는 그대로, 7월 치부터 새 이름으로 온다(_place).
+# 통로는 옛 이름 그대로 둔다(결과 · 관심 장부 통로 서명이 안 바뀌게) — 새 코드 · 새 이름 줄을 옛 통로에 이어 붙인다.
+# 캐시로 확인(2026-12-16): 인천 통로 품목 20개 합 6월 330,363 → 7월 332,529 천 달러, 한 달에는 옛 이름 · 새 이름 가운데 한쪽만 온다.
+NEW_FROM = "202607"                                   # 이 달 치부터 새 코드 · 새 이름
+SIDO_NEW = {"29": "12", "46": "12"}                   # 옛 시도 코드 → 그 달부터 물을 코드
+SIDO_SPLIT = {"12": ("29", "46")}                     # 새 주소의 시도 → 옛 시도(광주는 구, 전남은 시 · 군 — 끝 낱말이 안 겹친다)
+SGG_GROUPS = (("인천광역시 서구", "인천광역시 서해구", "인천광역시 검단구"),
+              ("인천광역시 중구", "인천광역시 동구", "인천광역시 제물포구", "인천광역시 영종구"))    # 한 묶음 = 같은 땅
+SGG_ALIAS = {"28": {"서해구": "서구", "검단구": "서구", "제물포구": "중구", "영종구": "중구"}}   # 새 주소의 구 → 옛 통로 이름
 # 연평균 원/달러(근사) — '통관 수출이 매출의 몇 %인가'를 어림할 때만 쓴다
 USDKRW = {2021: 1144, 2022: 1292, 2023: 1306, 2024: 1364, 2025: 1420, 2026: 1440}
 
@@ -167,22 +180,24 @@ def _sgg():
 
 
 def _norm_addr(addr):
-    """'경기도 성남시 분당구 …' → ('41', '경기도 성남시'). 관세청 이름표에 없으면 None."""
+    """'경기도 성남시 분당구 …' → ('41', '경기도 성남시'). 관세청 이름표에 없으면 None.
+    개편(2026-07) 뒤 새 주소는 옛 통로 이름으로 — '전남광주통합특별시 광산구' → ('29', '광주광역시 광산구'),
+    '인천광역시 서해구' → ('28', '인천광역시 서구'). 그 달 뒤 치는 _stitch · _place 가 옛 통로에 이어 붙인다."""
     S = _sgg()
     a = re.sub(r"\s+", " ", addr or "").strip()
     m = re.match(r"([가-힣]+(?:특별시|광역시|특별자치시|특별자치도|도|시)?)\s*([가-힣]+(?:시|군|구))?\s*([가-힣]+구)?", a)
     if not m:
         return None
-    sd = SIDO.get(m.group(1)) or SIDO.get(m.group(1)[:2])
-    if not sd or sd not in S:
-        return None
-    names = S[sd]
+    k = m.group(1)
+    sd = SIDO.get(k) or SIDO.get(k[:4]) or SIDO.get(k[:2])
     for part in (m.group(2), m.group(3)):
         if not part:
             continue
-        hit = next((n for n in names if n.endswith(" " + part)), None)
-        if hit:
-            return sd, hit
+        for s in SIDO_SPLIT.get(sd, (sd,)):
+            p = SGG_ALIAS.get(s, {}).get(part, part)
+            hit = next((n for n in S.get(s) or [] if n.endswith(" " + p)), None)
+            if hit:
+                return s, hit
     return None
 
 
@@ -618,22 +633,100 @@ class 한도초과(RuntimeError):
     pass
 
 
+def _ym_of(x):
+    """응답 줄의 달('2026.07' → '202607'). 합계 줄처럼 달이 아니면 ''."""
+    k = (x.get("priodTitle") or "").replace(".", "")
+    return k if k.isdigit() else ""
+
+
+def _ym_add(ym, k):
+    """'YYYYMM' 에 k 달을 더한다(빼려면 음수) — 해를 넘어도 맞다(_ym_shift 는 뒤로만)."""
+    i = int(ym[:4]) * 12 + int(ym[4:]) - 1 + k
+    return "%04d%02d" % (i // 12, i % 12 + 1)
+
+
+def _place(sg):
+    """통로 이름 → 같은 땅으로 보고 함께 더할 응답 이름들(SGG_GROUPS). 묶음이 아니면 그 이름 하나."""
+    return next((frozenset(g) for g in SGG_GROUPS if sg in g), frozenset((sg,)))
+
+
+def _one_per_place(sggs):
+    """같은 땅(SGG_GROUPS)의 이름이 둘↑이면 하나만 남긴다(이름 순 첫째) — 한 묶음을 두 통로로 두 번 더하지 않게."""
+    out = {}
+    for sg in sorted(sggs):
+        out.setdefault(_place(sg), sg)
+    return set(out.values())
+
+
+def _old_name(n, olds):
+    """새 시도 코드(전남광주통합특별시) 응답의 시군구 이름 → 옛 이름('광주광역시 광산구' · '전라남도 여수시').
+    끝 낱말로 맞춘다(띄어쓰기 무시, 긴 것 먼저) — 광주는 구, 전남은 시 · 군이라 겹치지 않는다.
+    못 맞추면 그대로 둔다 — 그 통로가 끊기면 _cut 이 '이름 바뀜'으로 잡고 새 이름을 남긴다."""
+    if n in olds:
+        return n
+    t = re.sub(r"\s+", "", n or "")
+    hits = [o for o in olds if t.endswith(o.split(" ")[-1])]
+    return max(hits, key=lambda o: len(o.split(" ")[-1])) if hits else n
+
+
+def _stitch(fetch, sd, a, b):
+    """(시도 × HS) 응답 줄 a~b. 옛 시도 코드(SIDO_NEW)이고 구간이 NEW_FROM 을 넘으면 옛 코드 줄은 그 전 달만, 새 코드 줄은
+    그 달부터 — 새 코드가 그 전 달을 돌려줘도 두 번 더하지 않는다. 새 코드 줄의 시군구 이름은 옛 이름으로(_old_name).
+    옛 코드는 예전과 같은 구간(a~b)으로 묻는다(캐시 열쇠가 그대로라 다시 안 부른다). NEW_FROM 뒤만인 구간이면 옛 코드는 안 묻는다.
+    fetch(시도, 시작, 끝) → 줄 목록, 또는 None(캐시에 없음) — 한쪽이라도 None 이면 None."""
+    new = SIDO_NEW.get(sd)
+    if not new or b < NEW_FROM:
+        return fetch(sd, a, b)
+    out = []
+    if a < NEW_FROM:
+        old = fetch(sd, a, b)
+        if old is None:
+            return None
+        out += [x for x in old if _ym_of(x) < NEW_FROM]
+    rows = fetch(new, max(a, NEW_FROM), b)
+    if rows is None:
+        return None
+    S = _sgg()
+    olds = [n for s in SIDO_SPLIT[new] for n in S.get(s) or []]
+    out += [dict(x, sggNm=_old_name(x.get("sggNm"), olds)) for x in rows if _ym_of(x) >= NEW_FROM]
+    return out
+
+
+RETRY_WAIT = 3       # 관세청 오류 뒤 한 번 더 묻기 전 쉬는 초(시험은 0)
+
+
 def _rows(sd, h, a, b):
-    try:
-        return K.시군구품목별(a, b, h, sd)
-    except K.관세청오류 as e:
-        # 하루 한도(개발계정 1만 건)를 넘으면 '수출 없음'으로 넘기지 말고 멈춘다 — 다음 날 이어 달린다(응답은 캐시)
-        if "LIMITED" in str(e) or "게이트웨이 22" in str(e) or "HTTP 429" in str(e):
-            raise 한도초과(str(e))
-        return []
+    def get(s, x, y):
+        err = None
+        for n in range(2):
+            try:
+                return K.시군구품목별(x, y, h, s)
+            except K.관세청오류 as e:
+                # 하루 한도(개발계정 1만 건)를 넘으면 '수출 없음'으로 넘기지 말고 멈춘다 — 다음 날 이어 달린다(응답은 캐시)
+                if "LIMITED" in str(e) or "게이트웨이 22" in str(e) or "HTTP 429" in str(e):
+                    raise 한도초과(str(e))
+                err = e
+                if not n and RETRY_WAIT:
+                    time.sleep(RETRY_WAIT)
+        # 두 번 다 실패 — 묵은 캐시라도 있으면 그것을 쓴다. 빈 응답으로 넘기면 그 달들이 조용히 0 이 된다
+        # (2026-12-17 금호석유화학 여수 합성고무 2026-01~06 이 한 번의 오류로 빠져 1~6월 통관이 15% 줄었다).
+        old = K.캐시만("시군구품목별", x, y, HsSgn=h, sidoCd=s)
+        if old is not None:
+            return old
+        if s in SIDO_SPLIT:
+            return []       # 새 시도 코드(12)가 틀렸거나 아직 없다 — _cut 이 '응답 끊김'으로 잡는다
+        raise err           # 옛 코드는 캐시도 없으면 그 회사를 실패로 남긴다(build_all 의 dropped '이번 계산에서 실패')
+    return _stitch(get, sd, a, b)
 
 
 def _plan(prof):
     """통로 떠보기 계획 — ({시도: {시군구}}, 떠볼 품목, [(HS, 품목 이름)]). _channels_fast 와 probe_cached 가 같이 쓴다.
-    부수 품목은 뺀다 — 가장 많이 언급된 제품의 4분의 1(최소 5번) 넘게 나온 것만(한미반도체의 '기판' 4번 같은 것)."""
+    부수 품목은 뺀다 — 가장 많이 언급된 제품의 4분의 1(최소 5번) 넘게 나온 것만(한미반도체의 '기판' 4번 같은 것).
+    같은 땅(SGG_GROUPS — 인천 중구 · 동구 같은 것)은 한 곳으로 센다."""
     cand = {}
     for p in ([prof["hq"]] if prof.get("hq") else []) + prof.get("plants", []):
         cand.setdefault(p["sido"], set()).add(p["sgg"])
+    cand = {sd: _one_per_place(v) for sd, v in cand.items()}
     top = max([x["hits"] for x in prof.get("products", [])] or [0])
     prods = [x for x in prof.get("products", []) if x["hits"] >= max(TOP_MIN_HITS, top * 0.25)][:3]
     hs_all, seen = [], set()
@@ -647,7 +740,8 @@ def _plan(prof):
 
 def _channels_fast(prof, min_kusd=PROBE_MIN_KUSD, log=None):
     """두 단계로 통로를 찾는다 — 작년 한 해(2026년이면 2025년)로 거르고, 남은 조합만 앞 두 해와 올해를 더 부른다.
-    log(목록)를 주면 거르기에서 떠본 (시군구 × HS)마다 작년 한 해 값(천 달러)을 적는다 — 통로가 없을 때 '왜'를 남긴다."""
+    log(목록)를 주면 거르기에서 떠본 (시군구 × HS)마다 작년 한 해 값(천 달러)을 적는다 — 통로가 없을 때 '왜'를 남긴다.
+    통로 값 = 같은 땅 이름(_place)의 줄 합. 자료 탓에 끊긴 통로엔 'cut'(_cut)을 붙인다 — build_one 이 자르거나 뺀다."""
     cand, _, hs_all = _plan(prof)
     probe, hist = _spans()
     keep = []
@@ -655,29 +749,95 @@ def _channels_fast(prof, min_kusd=PROBE_MIN_KUSD, log=None):
         for h, nm in hs_all:
             rows = _rows(sd, h, *probe)
             for sg in sggs:
-                tot = sum(x.get("expUsdAmt") or 0 for x in rows if x.get("sggNm") == sg)
+                names = _place(sg)
+                tot = sum(x.get("expUsdAmt") or 0 for x in rows if x.get("sggNm") in names)
                 if log is not None:
                     log.append({"sgg": sg, "hs": h, "item": nm, "kusd": tot})
                 if tot >= min_kusd:
                     keep.append((sd, sg, h, nm, rows))
-    start = hist[0][0]
+    start, end = hist[0][0], hist[-1][1]
     out = []
     for sd, sg, h, nm, rows in keep:
         allrows = list(rows)
         for a, b in hist + _long_spans():
             allrows += _rows(sd, h, a, b)
+        names = _place(sg)
         mon = {}
         for x in allrows:
-            if x.get("sggNm") == sg:
-                ym = (x.get("priodTitle") or "").replace(".", "")
-                if ym.isdigit():
+            if x.get("sggNm") in names:
+                ym = _ym_of(x)
+                if ym:
                     mon[ym] = mon.get(ym, 0) + (x.get("expUsdAmt") or 0)
         cur = {k: v for k, v in mon.items() if k >= start}
-        out.append({"sido": sd, "sgg": sg, "hs": h, "item": nm,
-                    "hsName": next((x.get("korePrlstNm") for x in rows if x.get("hsSgn") == h and x.get("korePrlstNm")), ""),
-                    "months": dict(sorted(cur.items())), "months_long": dict(sorted(mon.items())), "total": sum(cur.values())})
+        c = {"sido": sd, "sgg": sg, "hs": h, "item": nm,
+             "hsName": next((x.get("korePrlstNm") for x in rows if x.get("hsSgn") == h and x.get("korePrlstNm")), ""),
+             "months": dict(sorted(cur.items())), "months_long": dict(sorted(mon.items())), "total": sum(cur.values())}
+        cut = _cut(allrows, mon, names, end)
+        if cut:
+            c["cut"] = cut
+        out.append(c)
     out.sort(key=lambda c: -c["total"])
     return out
+
+
+CUT_STEADY = 9      # 끊기기 앞 12개월 가운데 수출이 찍힌 달 — 꾸준히 나가던 통로만 '자료 끊김'으로 본다
+CUT_SHARE = 10.0    # 끊긴 통로가 그 앞 12개월 회사 통관의 이만큼(%)↑이면 회사 시계열을 끊긴 달 앞에서 자르고, 밑이면 그 통로만 뺀다
+
+
+def _cut(allrows, mon, names, end):
+    """자료 탓에 끊긴 통로인가 — 가짜 급감을 막는 안전장치(2026-07 개편 때 금호타이어 '3분기 −100%').
+    꾸준히 나가다가(끊기기 앞 12개월 중 CUT_STEADY 달↑) 어느 달 M 부터 결과 끝 달(end)까지 두 달↑ 안 찍히는데,
+      · 같은 (시도 × HS) 응답이 M 부터 통째로 비었다 → '응답 끊김'(시도 코드가 바뀌었거나 새 코드가 틀렸다)
+      · M 이나 그다음 달에 처음 보는 시군구 이름이 나왔다 → '이름 바뀜'(시군구 개편)
+    응답이 이어지고 새 이름도 없으면 진짜로 멈춘 것 — 끊김이 아니다(None).
+    → {"from": M, "why", "new": 새 이름(≤6), "only": 끊기기 앞 12개월 응답에 이 통로 이름만 있었나}.
+    '응답 끊김'에 only 면 이 시도에서 이 품목을 내던 곳이 이 통로뿐이었다 — 진짜로 멈췄을 수도 있다."""
+    pos = [k for k, v in mon.items() if (v or 0) > 0]
+    if not pos:
+        return None
+    m = _ym_add(max(pos), 1)
+    if m >= end:
+        return None
+    win = {_ym_add(m, -i) for i in range(1, 13)}
+    if sum(1 for k in win if (mon.get(k) or 0) > 0) < CUT_STEADY:
+        return None
+    before, recent, after = set(), set(), {}
+    for x in allrows:
+        k, n = _ym_of(x), x.get("sggNm")
+        if not k or not n:
+            continue
+        if k < m:
+            before.add(n)
+            if k in win:
+                recent.add(n)
+        elif k < after.get(n, "999999"):
+            after[n] = k
+    if not after:
+        return {"from": m, "why": "응답 끊김", "new": [], "only": recent <= names}
+    # 묶음(SGG_GROUPS)에 든 이름은 뺀다 — 내 묶음의 새 이름이면 이미 mon 에 더해져 있고(그래도 0 이면 진짜 멈춤),
+    # 남의 묶음 이름이면 다른 땅의 개편이다(인천 서구 정유가 4월에 멈췄는데 7월 제물포구 · 서해구 때문에 '이름 바뀜'으로 잡혔다).
+    new = sorted(n for n, k in after.items() if n not in before and k <= _ym_add(m, 1) and len(_place(n)) == 1)
+    if new:
+        return {"from": m, "why": "이름 바뀜", "new": new[:6], "only": recent <= names}
+    return None
+
+
+def _cut_doc(ch):
+    """끊긴 통로(_cut)가 있으면 회사 단위로 — 끊긴 통로가 그 앞 12개월 회사 통관의 CUT_SHARE%↑면 '자름'(회사 시계열을
+    가장 이른 끊긴 달 앞에서 자른다 — 가짜 급감도 가짜 단서도 안 낸다), 밑이면 '뺌'(그 통로만 모든 달에서 뺀다).
+    → {"from", "share", "mode", "channels": [{sgg, hs, item, from, why, new, only}]} 또는 None."""
+    cuts = [x for x in ch if x.get("cut")]
+    if not cuts:
+        return None
+    m = min(x["cut"]["from"] for x in cuts)
+    win = [_ym_add(m, -i) for i in range(1, 13)]
+
+    def val(x):
+        return sum(x.get("months_long", x["months"]).get(k, 0) for k in win)
+    tot = sum(val(x) for x in ch)
+    share = sum(val(x) for x in cuts) / tot * 100 if tot > 0 else 100.0
+    return {"from": m, "share": round(share, 1), "mode": "자름" if share >= CUT_SHARE else "뺌",
+            "channels": [dict({"sgg": x["sgg"], "hs": x["hs"], "item": x["item"]}, **x["cut"]) for x in cuts]}
 
 
 MIN_COVER = 5.0     # 통관 수출이 연결 매출의 5%도 안 되면 매출 추론에 쓸 수 없다(같은 동네 남의 수출일 가능성도 크다)
@@ -731,18 +891,19 @@ def _probe_doc(prof, log, year, miss=0):
 
 def probe_cached(prof, year):
     """probe 가 없는 옛 결과(2026-12-10 전)의 통로 떠보기를 관세청 캐시만으로 다시 — 떠볼 조합이 캐시에 하나도 없으면 None.
-    _channels_fast 와 같은 계획(_plan) · 같은 해(결과 달의 작년) — 네트워크 없음."""
+    _channels_fast 와 같은 계획(_plan) · 같은 해(결과 달의 작년) · 같은 잇기(_stitch · _place) — 네트워크 없음."""
     cand, _, hs_all = _plan(prof)
     log, miss, got = [], 0, 0
     for sd, sggs in cand.items():
         for h, nm in hs_all:
-            rows = K.캐시만("시군구품목별", "%s01" % year, "%s12" % year, HsSgn=h, sidoCd=sd)
+            rows = _stitch(lambda s, a, b: K.캐시만("시군구품목별", a, b, HsSgn=h, sidoCd=s), sd, "%s01" % year, "%s12" % year)
             if rows is None:
                 miss += len(sggs)
                 continue
             got += 1
             for sg in sggs:
-                log.append({"sgg": sg, "hs": h, "item": nm, "kusd": sum(x.get("expUsdAmt") or 0 for x in rows if x.get("sggNm") == sg)})
+                names = _place(sg)
+                log.append({"sgg": sg, "hs": h, "item": nm, "kusd": sum(x.get("expUsdAmt") or 0 for x in rows if x.get("sggNm") in names)})
     if cand and hs_all and not got:
         return None
     return _probe_doc(prof, log, year, miss)
@@ -768,7 +929,7 @@ def channel_why(prof, probe=None, year=None):
         if b and b.get("kusd"):
             lines.append("가장 큰 조합: %s × %s(HS %s) %s%s" % (b["sgg"], b["item"], b["hs"], _kusd(b["kusd"]), tail))
         else:
-            lines.append("떠본 %d조합 모두 0 — 이 주소에선 이 품목 수출이 안 잡힌다(수출자 등록 주소가 다를 수 있다)%s"
+            lines.append("떠본 %d조합 모두 0 — 이 주소에선 이 품목 수출이 안 잡힌다(신고서의 제조장소가 다른 곳일 수 있다)%s"
                          % (probe.get("tried") or 0, tail))
     return lines
 
@@ -795,14 +956,23 @@ def build_one(S, c, prof=None):
     if not ch:
         return {"code": c["code"], "name": c["name"], "profile": prof, "channels": [], "status": "통로 없음",
                 "probe": _probe_doc(prof, log, _spans()[0][0][:4])}
+    cut = _cut_doc(ch)          # 자료 탓에 끊긴 통로 — 회사 시계열을 그 앞에서 자르거나(자름) 그 통로만 뺀다(뺌)
+    if cut and cut["mode"] == "뺌":
+        ch = [x for x in ch if not x.get("cut")]
     mon, mon_long = {}, {}
     for x in ch:
         for k, v in x["months"].items():
             mon[k] = mon.get(k, 0) + v
         for k, v in x.get("months_long", x["months"]).items():
             mon_long[k] = mon_long.get(k, 0) + v
+    if cut and cut["mode"] == "자름":
+        mon = {k: v for k, v in mon.items() if k < cut["from"]}
+        mon_long = {k: v for k, v in mon_long.items() if k < cut["from"]}
     v = validate(S, c, mon)
     sg = signals(mon)
+    cut_all = bool(cut and cut["mode"] == "자름")
+    if sg and cut_all:
+        sg["state"] = "자료 끊김"       # 끊긴 달 앞까지만 셌다 — 서버 export_view 도 분기 맞춤 뒤 같은 이름으로 다시 덮는다
     # 전국 품목 — 이 회사 통로 가운데 금액이 큰 HS 둘의 주 수출국과 단가
     by_hs = {}
     for x in ch:
@@ -820,12 +990,12 @@ def build_one(S, c, prof=None):
         t12 = sum(x["months"].get(k, 0) for k in last12)
         chs.append({k: x[k] for k in ("sido", "sgg", "hs", "item", "hsName")} | {"t12": t12, "share": t12 / tot12 * 100})
     cov = v.get("coverage")
-    implied = (sg["y3"] * min(cov, 100) / 100) if (sg and sg.get("y3") is not None and cov) else None
+    implied = (sg["y3"] * min(cov, 100) / 100) if (sg and sg.get("y3") is not None and cov and not cut_all) else None   # 자름 = '최근 3개월'이 끊긴 달 앞이라 안 낸다
     return {"code": c["code"], "name": c["name"], "status": "ok",
             "profile": {k: prof.get(k) for k in ("report", "hq", "plants", "export_share", "countries")}
                        | {"products": [p["name"] for p in prof.get("products", []) if p["hits"] >= 2][:4]},
             "channels": chs, "series": dict(sorted(mon.items())), "series_long": dict(sorted(mon_long.items())), "validation": v, "grade": _grade(v),
-            "signals": sg, "partial": _partial(mon, v.get("last_rev_q")), "national": nat, "implied": implied}
+            "signals": sg, "partial": _partial(mon, v.get("last_rev_q")), "national": nat, "implied": implied} | ({"cut": cut} if cut else {})
 
 
 def build_all(S, codes=None, progress=print, out_name="result.json", on_step=None):
@@ -903,10 +1073,12 @@ def probe_targets(d, n=3):
 
 
 def available(ym, probes):
-    """ym 달 시군구 통계가 나왔나 — 떠보는 통로 가운데 하나라도 그 달 금액이 찍히면 나온 것(응답 30분 캐시)."""
+    """ym 달 시군구 통계가 나왔나 — 떠보는 통로 가운데 하나라도 그 달 금액이 찍히면 나온 것(응답 30분 캐시).
+    광주 · 전남 통로는 NEW_FROM 달부터 새 시도 코드로 묻는다."""
     for sd, h in probes:
+        q = SIDO_NEW.get(sd, sd) if ym >= NEW_FROM else sd
         try:
-            rows = K._get("시군구품목별", {"strtYymm": ym, "endYymm": ym, "HsSgn": h, "sidoCd": sd}, 1800)
+            rows = K._get("시군구품목별", {"strtYymm": ym, "endYymm": ym, "HsSgn": h, "sidoCd": q}, 1800)
         except K.관세청오류:
             continue
         if any((x.get("priodTitle") or "").replace(".", "") == ym and (x.get("expUsdAmt") or 0) > 0 for x in rows):

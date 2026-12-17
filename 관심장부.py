@@ -229,8 +229,11 @@ def export_facts(item, aligned, file_v=None):
     ver = "x%s.%08x" % (file_v, zlib.crc32("|".join(chs).encode("utf-8")))
     as_of = "%s:%s" % (aligned.get("cur_q") or "", ",".join(aligned.get("months") or []))
     why = "덩어리 수출(한 달 몰림)" if aligned.get("lumpy") else None
+    cut = item.get("cut") or {}
+    if cut.get("mode") == "자름":        # 수출추적._cut_doc(2026-12-16) — 큰 통로 자료가 끊겨 끊긴 달 앞까지만 셌다. 낡은 분기 값을 새 기준으로 받지 않는다
+        why = "자료 끊김(관세청 통로가 %s치부터 끊겨 그 앞까지만 셌다)" % (cut.get("from") or "?")
     return {"export": F(round(cur, 1) if cur is not None else None, as_of, ver, "", why is None, why,
-                        {"grade": item.get("grade"), "state": aligned.get("state"), "cur_q": aligned.get("cur_q"),
+                        {"grade": item.get("grade"), "state": "자료 끊김" if cut.get("mode") == "자름" else aligned.get("state"), "cur_q": aligned.get("cur_q"),
                          "months": aligned.get("months"), "prev": _num(aligned.get("prev"))})}
 
 
