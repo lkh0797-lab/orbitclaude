@@ -119,6 +119,29 @@ def test_per_zone_uses_known_history_only():
     assert SW.per_zone(pts, "20200101", px=1000.0)["zone"] is None
 
 
+def test_pbr_zone_uses_known_history_only():
+    # 분기마다 공시일 주가 1000 · 주식 수 10 · 자본총계 10000 + 1000i → PBR 1.0, 0.909, … (자본이 늘수록 낮아진다)
+    pts = [dict(_pt(8080 + i, 1000.0, 50.0, SW.shift("20210315", 91 * i)), 주가=1000.0, 주식수=10.0, 자본총계=10000.0 + 1000.0 * i) for i in range(10)]
+    t = pts[-1]["기준일"]
+    z = SW.pbr_zone(pts, t, px=400.0)                            # 400 × 10 ÷ 19000 = 0.21 → 역사 모두보다 낮다 → 싸다
+    assert abs(z["pbr"] - 400.0 * 10 / 19000.0) < 1e-12 and z["n"] == 10 and z["zone"] == "cheap" and z["pct"] == 0
+    assert SW.pbr_zone(pts, t, px=5000.0)["zone"] == "rich"     # 2.6 → 모두 이하 → 100
+    assert SW.pbr_zone(pts[:5], pts[4]["기준일"], px=400.0)["zone"] is None          # 역사 8 미만
+    assert SW.pbr_zone([dict(p, 품질=["cut"]) for p in pts], t, px=400.0)["zone"] is None
+    assert SW.pbr_zone([dict(p, 자본총계=-5.0) for p in pts], t, px=400.0)["pbr"] is None   # 자본잠식이면 PBR 없음
+    assert SW.pbr_zone(pts, "20200101", px=400.0)["zone"] is None                     # 그날 안 분기 없음
+    # 그날 뒤에 안 분기는 쓰지 않는다 — t 를 앞으로 당기면 마지막으로 안 자본총계가 바뀐다
+    z2 = SW.pbr_zone(pts, pts[8]["기준일"], px=400.0)
+    assert abs(z2["pbr"] - 400.0 * 10 / 18000.0) < 1e-12 and z2["n"] == 9
+
+
+def test_ew_daily_clips_and_needs_breadth():
+    assert abs(SW.ew_daily([0.01] * 40) - 0.01) < 1e-12                           # 3.12+ 의 sum 은 보정 합산이라 3.11 과 끝자리가 다르다
+    assert abs(SW.ew_daily([0.0] * 39 + [5.0]) - SW.EW_CLIP / 40) < 1e-12        # 자료 오류 같은 +500% 는 ±35% 로 자른다
+    assert SW.ew_daily([0.02] * 10) == 0.0                                        # 30 종목 미만이면 그날은 0
+    assert abs(SW.ew_daily([None, float("nan")] + [0.01] * 30) - 0.01) < 1e-12
+
+
 def test_elig_helpers_and_cand():
     assert SW.is_fin("64120") and SW.is_fin("6512") and SW.is_fin("2811", basis="영업이익") and not SW.is_fin("2811")
     assert SW.is_hold("64992", "효성") and SW.is_hold("71531", "x") and SW.is_hold("2811", "LS지주") and not SW.is_hold("2811", "LS ELECTRIC")
@@ -166,6 +189,24 @@ def test_rules_hash_and_headline():
     s = SW.headline(312, 140, 52, 37)
     assert "312곳" in s and "140곳" in s and "52곳은 사업이 올라가고" in s and "후보)은 37곳" in s
     assert "매수" not in s and "바닥" not in s and "기대" not in s
+    s2 = SW.headline(312, 140, 52, 37, {"cheap": 10, "mid": 15, "none": 12})
+    assert s2.startswith(s) and "(싸다 10 · 보통 15 · 값 자리 모름 12)" in s2
+    assert SW.headline(312, 140, 52, 0, {"cheap": 0, "mid": 0, "none": 0}) == SW.headline(312, 140, 52, 0)
     for d in (SW.CLS_PLAIN, SW.PRIMARY):
         for v in d.values():
             assert "매수 기회" not in v and "바닥" not in v
+
+
+def test_shape_of_counts_solo_days_against_peers():
+    import math
+    # 날 0: 동료와 같이 −5% · 날 1: 혼자 −12%(동료 −1%) · 날 2: 값 없음 · 날 3: 혼자 −8%(동료 0) — 문턱 −7%p
+    ri = [-0.05, -0.12, None, -0.08]
+    peer = [-0.05, -0.01, 0.0, 0.0]
+    out = SW.shape_of(ri, peer)
+    assert out["jd_n"] == 2
+    assert out["jd_i"] == 1 and abs(out["jd_gap"] - (-11.0)) < 1e-9
+    rel = (math.log(0.88) - math.log(0.99)) + math.log(0.92)
+    assert abs(out["rel_log"] - rel) < 1e-12
+    assert abs(out["jd_rel_log"] - rel) < 1e-12
+    # 동료와 같이만 빠졌으면 혼자 급락한 날은 없다
+    assert SW.shape_of([-0.1, -0.1], [-0.1, -0.08])["jd_n"] == 0

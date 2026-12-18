@@ -1347,6 +1347,7 @@ button.vbCo small{font:500 var(--fs-1) var(--mono);color:var(--faint)}button.vbC
 .frGh{font-size:var(--fs-3);color:var(--p-dim);line-height:1.5;margin-bottom:6px}
 .frNote{font-size:var(--fs-3);color:var(--p-faint);line-height:1.6;margin:8px 0 0;max-width:86em}
 .frNowTop{display:grid;grid-template-columns:minmax(300px,440px) minmax(0,1fr);gap:14px 18px;align-items:stretch}
+.frHist{position:relative}
 .frGauge,.frHist,.frFig{padding:12px 14px;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:rgba(255,255,255,.02)}
 .frGaugeSvg,.frHistSvg,.frConeSvg,.frStripSvg{width:100%;height:auto;display:block;overflow:visible}
 .frZ.z0{fill:var(--fr-z0)}.frZ.z1{fill:var(--fr-z1)}.frZ.z2{fill:var(--fr-z2)}.frZ.z3{fill:var(--fr-z3)}.frZ.z4{fill:var(--fr-z4)}
@@ -1362,9 +1363,28 @@ button.vbCo small{font:500 var(--fs-1) var(--mono);color:var(--faint)}button.vbC
 a.frGoA{color:var(--p-gold2);text-decoration:underline dotted rgba(241,217,160,.45);text-underline-offset:3px}a.frGoA:hover{text-decoration-style:solid}
 .frGl{stroke:rgba(255,255,255,.07);stroke-width:1}.frGl.k{stroke:rgba(214,180,106,.4);stroke-dasharray:3 3}.frGl.z{stroke:rgba(255,255,255,.3)}
 .frVixLine{fill:none;stroke:var(--p-gold);stroke-width:1.2}
-.frKosLine{fill:none;stroke:#7fa7d9;stroke-width:1.1;opacity:.55}
+.frKosLine{fill:none;stroke:#7fa7d9;stroke-width:1.2;opacity:.9}
+.frVixArea{fill:var(--p-gold);opacity:.08}
 .frVkLine{fill:none;stroke:var(--fr-up);stroke-width:1.1;opacity:.85}.frLab.vk{fill:var(--fr-up)}
-.frEvDot{fill:var(--p-gold2);stroke:#0e1319;stroke-width:1}
+.frEvDot{fill:var(--p-gold2);stroke:#0e1319;stroke-width:1;cursor:pointer;transition:r .12s}.frEvDot.on{r:5.6px;stroke:#fff;stroke-width:1.4}.frEvDot:focus{outline:none}
+.frEvGuide{stroke:var(--p-gold2);stroke-width:1;opacity:.07}.frEvGuide.on{opacity:.8;stroke-dasharray:2 3}
+.frEvK{fill:#0e1319;stroke:var(--p-gold2);stroke-width:1;opacity:.6}.frEvK.on{fill:var(--p-gold2);opacity:1}
+.frPane{fill:rgba(255,255,255,.015)}.frPaneL{font:600 10px var(--f-body);fill:var(--p-faint)}.frTick.k{fill:var(--p-gold)}
+.frCross line{stroke:rgba(236,234,228,.4);stroke-width:1;stroke-dasharray:2 3}.frCross circle{stroke:#0e1319;stroke-width:1}.frCross .k{fill:#7fa7d9}.frCross .v{fill:var(--p-gold)}.frCross .vk{fill:var(--fr-up)}
+.frHistHd{display:flex;align-items:flex-start;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;margin-bottom:6px}.frHistHd .frGh{margin:0;flex:1 1 320px}
+.frHistCtl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.frHistPick{display:inline-flex;align-items:center;gap:6px}.frHistPick small{font-size:var(--fs-2);color:var(--p-faint)}
+.frHistSel{padding:4px 8px;border-radius:8px;border:1px solid rgba(241,217,160,.45);background:#151b23;color:var(--p-hi);font:500 var(--fs-3) var(--f-body);cursor:pointer;max-width:270px}
+.frHistSel optgroup,.frHistSel option{background:#151b23;color:var(--p-ink)}
+.frSameBt i{width:9px;height:9px;border-radius:2px;background:#5fd0c5;opacity:.75}.frSameBt.on{background:rgba(95,208,197,.14);border-color:rgba(95,208,197,.6);color:var(--p-hi)}.frSameGo{margin-top:10px}
+.frSameB{fill:#5fd0c5;opacity:.2}.frSameB.now{opacity:.45}
+.spTip p.frTipSame{color:#8fe0d7}.spTip p.frTipGo{color:var(--p-gold);font-weight:600}
+.frFHhold{fill:rgba(241,217,160,.08)}.frFHmkl{stroke:var(--p-gold2);stroke-width:1.2;stroke-dasharray:3 3}.frFHmk{stroke:var(--p-gold2);stroke-width:1.2}
+.frFHmkd{fill:var(--p-gold2);stroke:#0e1319;stroke-width:1}.frFHmkd.e{fill:#0e1319;stroke:var(--p-gold2);stroke-width:1.6}
+.frFHmkt{font:600 11px var(--f-body);fill:var(--p-gold2);paint-order:stroke;stroke:#0e1319;stroke-width:3px;stroke-linejoin:round}
+.frEp tr.r,.frLive tr.r{cursor:pointer}.frEp tr.r:hover td,.frLive tr.r:hover td,.frLive tr.r:hover th{background:rgba(255,255,255,.04)}.frPt.go{cursor:pointer}
+.frHTip{width:320px}.frHTip.day{width:250px}.spTip p.frTipPbr{font-size:var(--fs-2);color:var(--p-faint)}.frHTip .spTipG div.up b{color:var(--fr-up)}.frHTip .spTipG div.dn b{color:var(--fr-dn)}
+.frHTip .spTipG div.pbr b{color:#c9b8f0}.frHTip .spTipG div.pbr small{font-size:var(--fs-2);color:var(--p-dim);margin-top:1px}.frTbl td.pbr{color:#c9b8f0;white-space:nowrap}
+.frTipWhat{font-size:var(--fs-3);line-height:1.55;color:var(--p-ink);margin:-2px 0 10px}
 .frLab{font:600 11px var(--f-body)}.frLab.v{fill:var(--p-gold)}.frLab.k{fill:#7fa7d9}.frLab.m{fill:var(--p-gold2)}.frLab.b{fill:var(--p-dim)}.frLab.w{fill:var(--p-faint);font-size:10.5px;font-weight:500}
 /* 공포 국면 30년 — KOSPI 위 공포 띠 · 아래 VIX · 기간 표(2026-10-30) */
 .frFH .frFig{position:relative}
@@ -1536,6 +1556,7 @@ button.frFr{cursor:pointer}button.frFr:hover{background:rgba(255,255,255,.035)}
 .swBarRow.c .swNm a{color:var(--p-gold2)}
 .swNm{min-width:0;font-size:var(--fs-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.swNm a{color:var(--p-hi);font-weight:600;text-decoration:none}.swNm a:hover{text-decoration:underline}
 .swNm small{color:var(--p-faint);font-size:var(--fs-1);margin-left:5px}
+.swFlags{display:block;line-height:1.5}.swFlags .swFlag:first-child{margin-left:0}
 .swBar{position:relative;height:16px}
 .swBar i{position:absolute;top:2px;height:12px;border-radius:2px;opacity:.92}
 .swBar i.mkt{background:var(--sw-mkt)}.swBar i.sec{background:var(--sw-sec)}.swBar i.own{background:var(--sw-own)}.swBar i.pos{opacity:.55}
@@ -1566,6 +1587,19 @@ button.frFr{cursor:pointer}button.frFr:hover{background:rgba(255,255,255,.035)}
 .swTbl td.gt{text-align:left;color:#e0837a;font-family:var(--f-body);font-size:var(--fs-2)}
 .swTbl td.bz,.swTbl td.vz{text-align:left;font-family:var(--f-body);white-space:normal;font-size:var(--fs-2);line-height:1.4}.swTbl td.bz{min-width:190px;max-width:300px}.swTbl td.vz{min-width:120px}
 .swTbl td.bz .swTag,.swTbl td.vz .swTag{margin-right:4px}
+.swTag.none{color:var(--p-faint);border-style:dashed}
+.swTbl td.vz{min-width:180px}.swTbl td.vz .pb{margin-top:3px;color:var(--p-dim);white-space:nowrap}
+.swTbl td.fl{text-align:left;font-family:var(--f-num);font-size:var(--fs-2);line-height:1.45;white-space:nowrap;color:var(--p-dim)}.swTbl td.fl b{display:block;font-weight:600;color:var(--p-ink)}.swTbl td.fl b.ru{color:#e0a35a}.swTbl td.fl span{display:block}
+.swTbl td.cls small.swRe{display:block;margin-top:2px}
+.swTbl td.fl span.jd{color:#e8806e}.swTbl td.fl span.jd0{color:#7fbf9a}.swFlag.jd{color:#e8806e;border:1px solid rgba(232,128,110,.45)}
+.swTbl td.ev{text-align:left;min-width:190px;font-size:var(--fs-2);line-height:1.35;white-space:nowrap}.swTbl td.ev div{margin-bottom:4px}.swTbl td.ev div:last-child{margin-bottom:0}.swTbl td.ev b{display:block;font:600 var(--fs-2) var(--f-num)}.swTbl td.ev small{display:block;color:var(--p-dim);font-size:var(--fs-1)}.swTbl td.ev div.up b{color:var(--p-up,#7fbf9a)}.swTbl td.ev div.dn b{color:#e8806e}.swTbl td.ev div.weak b{opacity:.6}
+.swShp{margin-top:18px}.swShp h5{margin:0 0 8px;font:600 var(--fs-3) var(--f-body);color:var(--p-ink)}.swShpT td{text-align:left;white-space:nowrap}.swShpT td small{color:var(--p-dim)}.swShpT td b.up{color:#7fbf9a}.swShpT td b.dn{color:#e8806e}
+.swEp{border-top:1px solid rgba(255,255,255,.08);padding:10px 0}.swEp summary{cursor:pointer;list-style:none}.swEp summary::-webkit-details-marker{display:none}.swEp summary::before{content:'▸';float:left;margin:2px 8px 0 0;color:var(--p-dim)}.swEp[open] summary::before{content:'▾'}
+.swEpH b{font:600 var(--fs-4) var(--f-num);margin-right:10px;color:var(--p-ink)}.swEpH span{color:var(--p-dim);font-size:var(--fs-2)}
+.swEpS{margin:6px 0 0 18px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}.swEpS b{font:600 var(--fs-5,22px) var(--f-num)}.swEpS b.up{color:#7fbf9a}.swEpS b.dn{color:#e8806e}.swEpS span{color:var(--p-ink);font-size:var(--fs-2)}.swEpS small{flex-basis:100%;color:var(--p-dim);font-size:var(--fs-1)}
+.swEp .frTblWrap{margin:8px 0 0 18px}.swEpT{width:100%}.swEpT td{white-space:nowrap}.swEpT td.nm,.swEpT th:first-child{text-align:left}.swEpT td.up{color:#7fbf9a}.swEpT td.dn{color:#e8806e}.swEpT td.jdc{color:#e8806e}.swEpT td.dim{color:var(--p-dim)}
+small.swRe{font:500 var(--fs-1) var(--f-body);color:#e0a35a;white-space:nowrap}.swR small.swRe{display:block;text-align:right}
+.swFlag{display:inline-block;margin-left:5px;padding:0 5px;border-radius:4px;font:600 var(--fs-1) var(--f-body);font-style:normal;vertical-align:1px}.swFlag.vn{color:var(--p-faint);border:1px dashed rgba(255,255,255,.25)}.swFlag.ru{color:#e0a35a;border:1px solid rgba(224,163,90,.45)}
 .swYears{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:3px;margin-top:8px}
 .swYear{padding:5px 4px;border-radius:6px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);text-align:center;min-width:0}
 .swYear small{display:block;font:500 var(--fs-1) var(--f-num);color:var(--p-faint)}.swYear b{display:block;font:600 var(--fs-2) var(--f-num);color:var(--p-dim);white-space:nowrap}
@@ -8203,7 +8237,32 @@ function tpRuleBox(L, th){
 // 계산은 모두 도구/휩쓸림_백테스트.py(규칙 · 주 지표 · 규칙 지문은 휩쓸림.py). 화면은 그리기만 — 숫자를 새로 만들지 않는다.
 // 문구 규칙: '덩달아 하락'(2026-10-28 '휩쓸림'에서 바꿈)은 낙폭의 까닭이 시장 · 업종 쪽이라는 뜻이지 오른다는 뜻이 아니다. '매수 기회' · '바닥' · '기대 수익' 같은 말은 쓰지 않는다. 판정 문장은 ④ 주 지표 한 칸에만.
 const SW_CLS={swept:'덩달아 하락',mixed:'반반',own:'회사 탓'}, SW_BIZ={up:'사업↑',flat:'사업 보통',down:'사업↓',none:'사업 모름'}, SW_VAL={cheap:'싸다',mid:'보통',rich:'비싸다'};
-const SW_OPT_DEF={cls:'cand',biz:'up',rich:true,gate:false,minK:0,q:''};
+const SW_OPT_DEF={cls:'cand',biz:'up',rich:true,gate:false,minK:0,q:'',base:'k',vnone:false,runup:false,jd:false};
+// 잣대(2026-12-16) — k = KOSPI(갈래 · 후보를 정한 잣대), ew = 보통 종목(같은 무게 지수). 띠 · 표의 세 몫만 바뀌고 갈래 · 후보는 그대로
+function swKeys(base){ return base==='ew'?['mkt_ew_p','sec_ew_p','own_ew_p']:['mkt_p','sec_p','own_p']; }
+function swHasEW(R){ return ((R||{}).rows||[]).some(r=>r.mkt_ew_p!=null); }
+function swYm(m){ return m?String(m).slice(2,4)+'.'+String(m).slice(4,6):'—'; }
+function swJdTip(r){
+  if(r.jd_n==null) return '떨어진 모양을 못 쟀다';
+  return (r.jd_n?'혼자 급락한 날 '+r.jd_n+'일 — 가장 큰 날 '+frDot(r.jd_d)+' 종가 '+swP(r.jd_r,1)+'(그날 업종 동료 평균보다 '+frPpRaw(r.jd_gap,1)+')':'혼자 급락한 날 없음 — 낙폭 창 안 어느 날도 업종 동료 평균보다 7%p 넘게 더 빠지지 않았다')+
+    ' · 동료 대비 누적 '+swP(r.rel,1)+(r.jd_n?', 그 가운데 혼자 급락한 날들 몫 '+swP(r.jd_rel,1):'')+' (동료 = 같은 KSIC 2자리 5곳↑, 모자라면 같은 무게 지수)';
+}
+function swEvCell(r){
+  const td=el('td','ev'), E=r.ev||{}; let any=false;
+  const line=(cls,b,rest,tip)=>{ const d=el('div',cls); d.appendChild(el('b',null,b)); if(rest) d.appendChild(el('small',null,rest)); if(tip) d.title=tip; td.appendChild(d); any=true; };
+  if(E.exp){ const x=E.exp, wk=x.grade==='C';
+    line('x '+frSgn(x.win)+(wk?' weak':''),'수출 '+swP(x.win,0),swYm(x.m0)+'~'+swYm(x.m1)+' · '+(x.item||'')+' · 등급 '+(x.grade||'—'),
+      '수출 추적 — '+(x.where||'')+' '+(x.item||'')+' 통관 수출(그 회사 공장 지역 · 품목), 낙폭 창 안 달들 합 ÷ 1년 전 같은 달 합 − 1. 지금 흐름: '+(x.state||'—')+'. 등급 '+(x.grade||'—')+' = 통관이 그 회사 매출과 맞는지('+(x.corr!=null?'상관 '+x.corr.toFixed(2)+' · '+(x.nq||0)+'분기':'맞대 본 분기 부족')+(x.cover!=null?' · 수출/매출 '+Math.round(x.cover)+'%':'')+'). A 상관 0.6↑ · B 0.3↑ · C 는 그 회사 숫자로 믿기 어렵다'); }
+  if(E.bl){ const x=E.bl;
+    line('b '+frSgn(x.chg),'수주 잔고 '+swP(x.chg,0),frDot(x.d0).slice(0,5)+' → '+frDot(x.d1).slice(0,5)+' 보고서',
+      '정기보고서 수주상황의 잔고 합 — 낙폭 창 시작 전 마지막 보고서('+frDot(x.d0)+') → 지금까지 마지막 보고서('+frDot(x.d1)+'). 빠지는 동안에도 일감이 늘었나'); }
+  if(E.cs){ const x=E.cs;
+    if(x.op_yoy!=null||x.turn) line('c '+(x.turn?'up':frSgn(x.op_yoy)),'컨센 '+x.q.slice(2,4)+'.'+x.q.slice(4)+' 영업이익 '+(x.turn?'흑자 전환':swP(x.op_yoy,0)),'1년 전 실적 대비'+(x.rev_yoy!=null?' · 매출 '+swP(x.rev_yoy,0):'')+(x.rev!=null?' · 추정 '+swP(x.rev,1)+'('+frDot(x.rev_from).slice(3)+'~)':''),
+        '증권사 컨센서스(다음 분기) — 1년 전 같은 분기 실적 대비. 추정 변화 = 이 뷰어가 컨센서스를 쌓기 시작한 날('+(x.rev_from?frDot(x.rev_from):'—')+') 뒤 영업이익 추정이 바뀐 폭. 쌓은 기록이 2026-11 부터라 낙폭 창 전체를 덮지 못한다');
+  }
+  if(!any){ td.textContent='—'; td.classList.add('dim'); td.title='수출 추적 · 수주 · 컨센서스 캐시에 이 회사 값이 없다'; }
+  return td;
+}
 function swOpt(){ return Object.assign({},SW_OPT_DEF,lsGet('swOpt',{})||{}); }
 function swSet(k,v){ const o=swOpt(); o[k]=v; lsSet('swOpt',o); }
 function swP(v,d){ if(v==null||isNaN(v)) return '—'; return (v>0?'+':'')+(+v).toFixed(d==null?1:d)+'%'; }
@@ -8271,6 +8330,7 @@ function swPlate(plate, d, p){
     body.appendChild(swNow(R,B,o,rows,redraw)); body.appendChild(swGridBox(R,B,o,redraw)); body.appendChild(swTable(R,o,rows)); };
   redraw();
   plate.appendChild(swStudy(R,B));
+  if(B&&B.episodes) plate.appendChild(swEpisodes(R,B));
   plate.appendChild(swSources(R,B));
   const ft=el('div','spFoot'); ft.innerHTML='<span></span><b>ORBIT · 기업궤도추적</b>';
   const ru=R.rules||{};
@@ -8282,7 +8342,10 @@ function swPlate(plate, d, p){
 // 머리 둘째 줄 — 고정 틀: KOSPI 창 수익률 · 1년 고점 대비 · VKOSPI, 그리고 지금이 '시장 국면' 안이면 ④의 국면 안 숫자를 바로 붙인다
 function swSub(R,B){
   const k=R.kospi||{}, f=R.fear||{}, c=R.counts||{};
+  const T=R.typ||{};
   let s='KOSPI 는 이 120 거래일('+frDot(R.win_from)+'~'+frDot(R.asof)+') 동안 '+swP(k.m,1)+', 1년 고점 대비 '+swP(k.dd252,0)+(f.vkospi!=null?' · 한국 공포지수 VKOSPI '+f.vkospi.toFixed(1)+(f.vkospi_zone?'('+f.vkospi_zone+')':''):'')+
+    (T.ew!=null?'. 같은 기간 보통 종목은 같은 무게 지수 '+swP(T.ew,1)+' · 종목 중앙값 '+swP(T.med,1)+(T.kosdaq!=null?' · KOSDAQ '+swP(T.kosdaq,1):''):'')+
+    (T.ew!=null&&k.m!=null&&k.m-T.ew<=-10?' — KOSPI 는 시가총액 무게라 대형주가 끌어내린 폭이 크다. ① 띠의 시장 몫(베타 × KOSPI)이 보통 종목이 겪은 것보다 크게 잡히니 잣대를 "보통 종목"으로도 바꿔 본다':T.ew!=null&&k.m!=null&&k.m-T.ew>=10?' — KOSPI 는 대형주가 받쳐 보통 종목보다 덜 빠졌다. ① 띠의 시장 몫이 보통 종목이 겪은 것보다 작게 잡혀 회사 몫이 커 보이니 잣대를 "보통 종목"으로도 바꿔 본다':'')+
     '. 살아 있는 '+(c.n_live||0)+'곳 가운데 적격(금융 · 지주 아님) '+(c.n_elig||0)+'곳, 그중 20% 넘게 빠진 곳이 '+(c.n_drop||0)+'곳('+(c.n_elig?Math.round(c.n_drop/c.n_elig*100):0)+'%).';
   const rg=(B||{}).regime||{};
   if(k.dd252!=null&&rg.dd!=null&&k.dd252<=rg.dd){
@@ -8298,6 +8361,9 @@ function swFilter(rows,o){
     if(o.cls==='cand'){ if(!r.cand) return false; }
     else { if(o.cls!=='all'&&r.cls!==o.cls) return false; if(o.biz!=='all'&&(r.biz||'none')!==o.biz) return false; if(o.rich&&r.val==='rich') return false; }
     if(o.gate&&r.beads&&(r.beads.gates||[]).length) return false;
+    if(o.vnone&&r.val==null) return false;
+    if(o.runup&&(r.r250||0)>0) return false;
+    if(o.jd&&(r.jd_n||0)>=1) return false;
     if(o.minK&&(((r.beads||{}).k)||0)<o.minK) return false;
     if(o.q){ const q=o.q.toLowerCase(); if(!((r.name||'').toLowerCase().includes(q)||(r.code||'').includes(q)||(r.sec_name||'').includes(q))) return false; }
     return true; });
@@ -8310,7 +8376,7 @@ function swNow(R,B,o,rows,redraw){
   const pick=el('div','frPick');
   const g1=el('div','frPickG'); g1.appendChild(el('small',null,'갈래(20% 넘게 빠진 적격 '+(c.n_drop||0)+'곳)'));
   [['cand','후보',c.n_cand,'덩달아 하락 · 사업↑ · 값 자리 비싸다 아님(미리 정한 후보 — ④ 주 지표의 A 쪽에 값 조건을 더한 것)'],['swept','덩달아 하락',c.n_swept,(R.names||{}).cls_plain?R.names.cls_plain.swept:''],['mixed','반반',c.n_mixed,(R.names||{}).cls_plain?R.names.cls_plain.mixed:''],['own','회사 탓',c.n_own,(R.names||{}).cls_plain?R.names.cls_plain.own:''],['all','모두',c.n_drop,'20% 넘게 빠진 적격 회사 전부']].forEach(([k,t,n,tt])=>{
-    const b=el('button','frChip'+(o.cls===k?' on':'')+(k==='cand'?' pri':'')); b.type='button'; b.appendChild(document.createTextNode(t)); b.appendChild(el('em',null,String(n||0))); b.title=(tt||'')+(k==='cand'&&c.n_swept_up!=null?' — 덩달아 하락 · 사업↑ '+c.n_swept_up+'곳 가운데 비싸다 '+(c.n_swept_up-(c.n_cand||0))+'곳을 뺀 것':''); b.onclick=()=>{ swSet('cls',k); redraw(); }; g1.appendChild(b); });
+    const b=el('button','frChip'+(o.cls===k?' on':'')+(k==='cand'?' pri':'')); b.type='button'; b.appendChild(document.createTextNode(t)); b.appendChild(el('em',null,String(n||0))); b.title=(tt||'')+(k==='cand'&&c.n_swept_up!=null?' — 덩달아 하락 · 사업↑ '+c.n_swept_up+'곳 가운데 비싸다 '+(c.n_swept_up-(c.n_cand||0))+'곳을 뺀 것':'')+(k==='cand'&&c.cand_val?' · 값 자리 싸다 '+c.cand_val.cheap+' · 보통 '+c.cand_val.mid+' · 모름 '+c.cand_val.none+'(모름 = PER 없음 · 적자 · 역사 8분기 미만 — 비싸다가 아니라서 들어온 것)':'')+(k==='cand'&&c.cand_jd0!=null?' · 혼자 급락한 날 없음 '+c.cand_jd0+'곳':''); b.onclick=()=>{ swSet('cls',k); redraw(); }; g1.appendChild(b); });
   pick.appendChild(g1);
   if(o.cls!=='cand'){
     const g2=el('div','frPickG'); g2.appendChild(el('small',null,'사업(그날까지 안 마지막 분기 — 가속도 ±0.5%p · 탑픽 +20 · +5 문턱 그대로)'));
@@ -8320,24 +8386,32 @@ function swNow(R,B,o,rows,redraw){
   }
   const opt=el('div','frOpt');
   const tog=(lab,key,on,tt)=>{ const w=el('div','frSeg'); w.appendChild(el('small',null,lab)); [[true,'빼기'],[false,'두기']].forEach(([v,t])=>{ const b=el('button',on===v?'on':null,t); b.type='button'; b.title=tt; b.onclick=()=>{ swSet(key,v); redraw(); }; w.appendChild(b); }); return w; };
+  const hasEW=swHasEW(R);
+  if(hasEW){ const bw=el('div','frSeg'); bw.appendChild(el('small',null,'잣대')); [['k','KOSPI','시장 몫 = 베타 × KOSPI(시가총액 무게) — 갈래 · 후보를 정한 잣대'],['ew','보통 종목','시장 몫 = 베타 × 같은 무게 지수(생존 종목 일간 수익률 평균) — 보조. 갈래 · 후보는 그대로']].forEach(([v,t,tt])=>{ const b=el('button',(o.base||'k')===v?'on':null,t); b.type='button'; b.title=tt; b.onclick=()=>{ swSet('base',v); redraw(); }; bw.appendChild(b); }); opt.appendChild(bw); }
   if(o.cls!=='cand') opt.appendChild(tog('값 자리 비싸다','rich',!!o.rich,'PER 이 자기 역사 상위 25%(궤도 v2 "비싸다") 인 회사 — 후보 정의에서 빼는 유일한 값 조건'));
+  opt.appendChild(tog('값 자리 모름','vnone',!!o.vnone,'PER 이 없거나(적자 등) 자기 역사가 8분기 안 되는 회사 — 후보 정의는 "비싸다 아님"이라 이런 회사도 후보에 든다'));
+  opt.appendChild(tog('1년 전보다 위','runup',!!o.runup,'250 거래일 수익률이 + 인 회사 — 크게 오른 뒤 그만큼 되돌린 것일 수 있다(낙폭만으로는 안 보인다)'));
+  if((R.rows||[]).some(r=>r.jd_n!=null)) opt.appendChild(tog('혼자 급락한 날','jd',!!o.jd,'낙폭 창 안에 그날 같은 업종 동료 평균보다 '+Math.abs(((R.shape||{}).jump)||7)+'%p 넘게 더 빠진 날이 있는 회사 — 회사 혼자 맞은 일(실적 · 공시 · 뉴스)이 있었다는 흔적. 빼면 "시장 · 업종과 같이만 빠진" 회사만 남는다(표시용 — 과거 비교는 ④ 아래 참고 칸)'));
   opt.appendChild(tog('신호판 빨간불','gate',!!o.gate,'공시 위험 · 둔화 · 자홍(이익률↓ 주가↑) — 표시용. 과거 재현이 없어 후보를 가르는 데는 안 쓴다'));
   const ks=el('div','frSeg'); ks.appendChild(el('small',null,'신호판 K 최소')); [[0,'0'],[1,'1↑'],[2,'2↑'],[3,'3↑']].forEach(([v,t])=>{ const b=el('button',(o.minK||0)===v?'on':null,t); b.type='button'; b.onclick=()=>{ swSet('minK',v); redraw(); }; ks.appendChild(b); }); opt.appendChild(ks);
   const qw=el('div','frSeg'); qw.appendChild(el('small',null,'찾기')); const inp=el('input'); inp.type='search'; inp.value=o.q||''; inp.placeholder='회사 · 코드 · 업종'; inp.style.cssText='background:transparent;border:1px solid rgba(255,255,255,.14);border-radius:6px;color:var(--p-ink);padding:4px 8px;font:500 var(--fs-3) var(--f-body);width:160px';
   inp.oninput=()=>{ swSet('q',inp.value.trim()); clearTimeout(inp._t); inp._t=setTimeout(redraw,250); }; qw.appendChild(inp); opt.appendChild(qw);
   pick.appendChild(opt); box.appendChild(pick);
-  const legend=el('div','swLeg'); legend.innerHTML='<span><i class="mkt"></i>시장 몫 = 베타 × KOSPI '+esc(swP((R.kospi||{}).m,1))+'</span><span><i class="sec"></i>업종 몫 = 같은 KSIC 2자리 동료가 시장 몫보다 더 움직인 폭</span><span><i class="own"></i>회사 몫 = 나머지</span><span>옅은 칸 = 그 몫이 + (낙폭을 줄인 쪽, 세로줄 오른쪽에 같은 눈금으로)</span>';
+  const ew=hasEW&&o.base==='ew', T=R.typ||{}, E=c.ew||{};
+  const legend=el('div','swLeg'); legend.innerHTML=(ew?'<span><i class="mkt"></i>시장 몫 = 베타(보통 종목에 대한) × 같은 무게 지수 '+esc(swP(T.ew,1))+'</span>':'<span><i class="mkt"></i>시장 몫 = 베타 × KOSPI '+esc(swP((R.kospi||{}).m,1))+'</span>')+'<span><i class="sec"></i>업종 몫 = 같은 KSIC 2자리 동료가 시장 몫보다 더 움직인 폭</span><span><i class="own"></i>회사 몫 = 나머지</span><span>옅은 칸 = 그 몫이 + (낙폭을 줄인 쪽, 세로줄 오른쪽에 같은 눈금으로)</span>';
   box.appendChild(legend);
-  box.appendChild(swBars(rows, o.cls==='cand'?80:60));
+  if(ew) box.appendChild(el('p','frNote swEwNote','보조 잣대. 갈래 · 후보는 KOSPI 잣대로 미리 정해 둔 것 그대로다(규칙 고정). 이 잣대로 갈래를 다시 매기면 덩달아 하락 '+(c.n_swept||0)+'곳 가운데 '+(E.swept_keep!=null?E.swept_keep:'—')+'곳만 그대로이고(이 잣대의 덩달아 하락은 모두 '+(E.swept!=null?E.swept:'—')+'곳), 후보 '+(c.n_cand||0)+'곳 가운데 '+(E.cand_keep!=null?E.cand_keep:'—')+'곳이 그대로다. 업종 몫이 크면 "업종 전체가 빠졌다"는 뜻 — 시장 탓과는 다른 이야기다. 띠 끝에 "보통 잣대 · 반반"처럼 적힌 회사는 이 잣대로는 회사 몫이 4분의 1을 넘는다.'));
+  box.appendChild(swBars(rows, o.cls==='cand'?80:60, ew?'ew':'k'));
   return box;
 }
 
-function swBars(rows, LIM){
+function swBars(rows, LIM, base){
+  const [KM,KS,KO]=swKeys(base);
   const wrap=el('div','swBars');
   if(!rows.length){ wrap.appendChild(el('p','frNote','해당 회사 없음')); return wrap; }
   const sel=rows.slice().sort((a,b)=>a.r-b.r).slice(0,LIM);
   // 양쪽 같은 눈금 — 0 자리는 가장 긴 하락 몫 합과 가장 긴 상승 몫 합의 비로 정한다(+ 몫을 줄여 그리지 않는다, 2026-10-27 검토)
-  const negOf=r=>['mkt_p','sec_p','own_p'].reduce((s,k)=>s+Math.max(0,-(r[k]||0)),0), posOf=r=>['mkt_p','sec_p','own_p'].reduce((s,k)=>s+Math.max(0,r[k]||0),0);
+  const negOf=r=>[KM,KS,KO].reduce((s,k)=>s+Math.max(0,-(r[k]||0)),0), posOf=r=>[KM,KS,KO].reduce((s,k)=>s+Math.max(0,r[k]||0),0);
   const maxNeg=Math.max(10, ...sel.map(negOf)), maxPos=Math.max(0, ...sel.map(posOf)), tot=maxNeg+maxPos;
   const Z=100*maxNeg/tot;                        // 0 자리(%) — 왼쪽이 하락 몫, 오른쪽이 + 몫(같은 눈금)
   const hd=el('div','swBarRow th'); ['회사','낙폭 띠 — 시장 · 업종 · 회사 몫(양쪽 같은 눈금)','120일'].forEach(x=>hd.appendChild(el('span',null,x))); wrap.appendChild(hd);
@@ -8347,14 +8421,21 @@ function swBars(rows, LIM){
     const nm=el('div','swNm'); const a=el('a',null,r.name); a.href=location.pathname+'?co='+encodeURIComponent(r.code)+'&tab=fund'; a.title='누르면 기본적분석 요약 팝업 · Ctrl+클릭 = 기본적분석 탭 전체를 새 탭으로';
     plist.push({r:{code:r.code,name:r.name,industry:r.sec_name}, a});
     a.onclick=e=>{ if(e.ctrlKey||e.metaKey||e.shiftKey||e.button===1){ e.stopPropagation(); return; } e.preventDefault(); e.stopPropagation(); vfpOpen(plist, ri); };
-    nm.appendChild(a); nm.appendChild(el('small',null,(r.sec_name||'')+(r.beads&&r.beads.k?' · K'+r.beads.k:''))); row.appendChild(nm);
+    nm.appendChild(a); nm.appendChild(el('small',null,(r.sec_name||'')+(r.beads&&r.beads.k?' · K'+r.beads.k:'')));
+    const fl=el('span','swFlags');   // 표지(값? · 혼자 ↓ · 1년)는 이름 아래 줄 — 220px 칸 말줄임에 잘리지 않게(검토 12-19)
+    if(r.val==null){ const f=el('em','swFlag vn','값?'); f.title='값 자리 모름 — '+(r.per!=null?'PER '+r.per.toFixed(1)+' · 역사 '+(r.val_n||0)+'분기(8 미만)':'PER 없음(적자 등)')+(r.pbr_zone?' · PBR 자리는 '+SW_VAL[r.pbr_zone]:''); fl.appendChild(f); }
+    if((r.jd_n||0)>=1){ const f=el('em','swFlag jd','혼자 ↓'+r.jd_n+'일'); f.title=swJdTip(r); fl.appendChild(f); }
+    if((r.r250||0)>0){ const f=el('em','swFlag ru','1년 '+swP(r.r250,0)); f.title='250 거래일 수익률 '+swP(r.r250,1)+' — 1년 전보다 아직 위다. 크게 오른 뒤 되돌린 것일 수 있다'; fl.appendChild(f); }
+    if(fl.childNodes.length) nm.appendChild(fl);
+    row.appendChild(nm);
     const bar=el('div','swBar'); const z=el('b','z'); z.style.left=Z+'%'; bar.appendChild(z);
     let L=Z, Rt=Z;
-    [['mkt',r.mkt_p,'시장 몫'],['sec',r.sec_p,'업종 몫'],['own',r.own_p,'회사 몫']].forEach(([k,v,n])=>{ if(v==null||!v) return; const w=Math.abs(v)/tot*100; const i=el('i',k+(v>0?' pos':''));
+    [['mkt',r[KM],'시장 몫'],['sec',r[KS],'업종 몫'],['own',r[KO],'회사 몫']].forEach(([k,v,n])=>{ if(v==null||!v) return; const w=Math.abs(v)/tot*100; const i=el('i',k+(v>0?' pos':''));
       if(v<0){ L-=w; i.style.left=L+'%'; } else { i.style.left=Rt+'%'; Rt+=w; } i.style.width=Math.max(0.4,w)+'%'; i.title=n+' '+swP(v,1); bar.appendChild(i); });
-    bar.title=r.name+' '+swP(r.r,1)+' = 시장 '+swP(r.mkt_p,1)+' + 업종 '+swP(r.sec_p,1)+' + 회사 '+swP(r.own_p,1)+' · β '+(r.b!=null?r.b.toFixed(2):'—')+(r.n_peers<5?' · 업종 동료 5곳 미만(업종 몫 0)':'');
+    bar.title=r.name+' '+swP(r.r,1)+' = 시장 '+swP(r[KM],1)+' + 업종 '+swP(r[KS],1)+' + 회사 '+swP(r[KO],1)+' · β '+(base==='ew'?(r.b_ew!=null?r.b_ew.toFixed(2)+'(보통 종목에 대한)':'—'):(r.b!=null?r.b.toFixed(2):'—'))+(r.n_peers<5?' · 업종 동료 5곳 미만(업종 몫 0)':'')+
+      (r.cls_ew&&r.cls_ew!==r.cls?' · 보통 종목 잣대로는 '+SW_CLS[r.cls_ew]+'(회사 몫 비중 '+(r.share_ew!=null?Math.round(r.share_ew*100)+'%':'—')+')':'');
     row.appendChild(bar);
-    row.appendChild(el('div','swR '+frSgn(r.r),swP(r.r,0)));
+    const rv=el('div','swR '+frSgn(r.r),swP(r.r,0)); if(base==='ew'&&r.cls_ew&&r.cls_ew!==r.cls){ rv.appendChild(el('small','swRe','보통 잣대 · '+SW_CLS[r.cls_ew])); } row.appendChild(rv);
     wrap.appendChild(row); });
   const ax=el('div','swAx'); ax.appendChild(el('span')); const al=el('div','swAxL');
   [[0,'0'],[0.25,'−'+Math.round(maxNeg*0.25)+'%'],[0.5,'−'+Math.round(maxNeg*0.5)+'%'],[0.75,'−'+Math.round(maxNeg*0.75)+'%'],[1,'−'+Math.round(maxNeg)+'%']].forEach(([f,t])=>{ const s=el('span',null,t); s.style.left=(Z-f*Z)+'%'; al.appendChild(s); });
@@ -8395,8 +8476,9 @@ function swTable(R,o,rows){
   box.appendChild(fdH('③ 회사마다 — 몫 · 베타 · 사업 · 값 자리 · 신호판','①과 같은 고르기. 이름 = 기본적분석 요약 팝업, ↗ = 궤도 v2 새 탭. 신호판 K = 다른 탭 신호가 켜진 수(표시만 — 과거 재현이 없어 후보를 가르는 데 안 쓴다)'));
   if(!rows.length){ box.appendChild(el('p','frNote','해당 회사 없음')); return box; }
   const sel=rows.slice().sort((a,b)=>(a.cand===b.cand?0:a.cand?-1:1)||a.r-b.r), LIM=150;
+  const ew=o.base==='ew'&&swHasEW(R), [KM,KS,KO]=swKeys(ew?'ew':'k'), bl=ew?'(보통 종목)':'';
   const wrap=el('div','frTblWrap'); const t=el('table','frTbl swTbl');
-  const hr=el('tr'); ['회사','갈래','120일','시장 몫','업종 몫','회사 몫','β','사업(마지막 분기)','값 자리','신호판 K','빨간불'].forEach(x=>hr.appendChild(el('th',null,x))); t.appendChild(hr);
+  const hr=el('tr'); [['회사'],['갈래'],['120일'],['시장 몫'+bl],['업종 몫'+bl],['회사 몫'+bl],['β'+bl],['흐름','1년 수익률 · 1년 고점 대비 · 낙폭 창 저점 뒤 반등(저점이 며칠 전) · 혼자 급락한 날(그날 업종 동료 평균보다 7%p 넘게 더 빠진 날) — 표시만'],['사업(마지막 분기)'],['빠지는 동안','낙폭 창 동안 사업이 버텼나 — 수출 추적(통관) · 수주 잔고(정기보고서) · 컨센서스(다음 분기). 다른 탭 캐시를 읽기만 한다 · 표시만(과거 재현 없음)'],['값 자리','윗줄 PER 자리(후보를 가른 값) · 아랫줄 PBR 자리(보조 — 자기 역사 분기 PBR 가운데 자리, 30 이하 싸다 · 75 이상 비싸다)'],['신호판 K'],['빨간불']].forEach(([x,tt])=>{ const th=el('th',null,x); if(tt) th.title=tt; hr.appendChild(th); }); t.appendChild(hr);
   const plist=[];
   sel.slice(0,LIM).forEach((r,ri)=>{ const tr=el('tr',r.cand?'c':'');
     const td=el('td','nm'); const a=el('a',null,r.name); a.href=location.pathname+'?co='+encodeURIComponent(r.code)+'&tab=fund'; a.title='누르면 기본적분석 요약 팝업 · Ctrl+클릭 = 기본적분석 탭 전체를 새 탭으로';
@@ -8404,15 +8486,24 @@ function swTable(R,o,rows){
     a.onclick=e=>{ if(e.ctrlKey||e.metaKey||e.shiftKey||e.button===1){ e.stopPropagation(); return; } e.preventDefault(); e.stopPropagation(); vfpOpen(plist, ri); };
     td.appendChild(a); td.appendChild(document.createTextNode(' ')); const go=grLink(r.code,'↗','orbit2'); go.title='궤도 v2 (새 탭)'; go.style.cssText='color:var(--p-dim);font-weight:400'; td.appendChild(go);
     td.appendChild(el('small',null,' '+r.code+' · '+(r.sec_name||'—')+(r.n_peers<5?'(동료 '+r.n_peers+')':'')+(r.mkt?' · '+r.mkt:''))); tr.appendChild(td);
-    const tc=el('td','cls'); const tg=el('span','swTag '+r.cls,SW_CLS[r.cls]||'—'); tg.title='회사 몫 비중 '+(r.share!=null?(r.share*100).toFixed(0)+'%':'—')+' · 경계 ⅓·⅔ 로는 '+(SW_CLS[r.cls_s]||'—')+' · 창 60일 '+(r.r60!=null?swP(r.r60,0)+' '+(SW_CLS[r.cls60]||'갈래 없음'):'—')+' · 창 250일 '+(r.r250!=null?swP(r.r250,0)+' '+(SW_CLS[r.cls250]||'갈래 없음'):'—'); tc.appendChild(tg); tr.appendChild(tc);
+    const tc=el('td','cls'); const tg=el('span','swTag '+r.cls,SW_CLS[r.cls]||'—'); tg.title='회사 몫 비중 '+(r.share!=null?(r.share*100).toFixed(0)+'%':'—')+' · 경계 ⅓·⅔ 로는 '+(SW_CLS[r.cls_s]||'—')+' · 창 60일 '+(r.r60!=null?swP(r.r60,0)+' '+(SW_CLS[r.cls60]||'갈래 없음'):'—')+' · 창 250일 '+(r.r250!=null?swP(r.r250,0)+' '+(SW_CLS[r.cls250]||'갈래 없음'):'—'); tc.appendChild(tg); if(r.cls_ew&&r.cls_ew!==r.cls){ const re=el('small','swRe','보통 잣대 · '+SW_CLS[r.cls_ew]); re.title='보통 종목(같은 무게 지수) 잣대로 쪼개면 회사 몫 비중 '+(r.share_ew!=null?Math.round(r.share_ew*100)+'%':'—')+' — 갈래는 KOSPI 잣대 그대로 둔다(규칙 고정)'; tc.appendChild(re); } tr.appendChild(tc);
     tr.appendChild(el('td',frSgn(r.r),swP(r.r,1)));
-    tr.appendChild(el('td','mk',swP(r.mkt_p,1))); tr.appendChild(el('td','sc',r.n_peers>=5?swP(r.sec_p,1):'—')); tr.appendChild(el('td','ow',swP(r.own_p,1)));
-    const tb=el('td',null,r.b!=null?r.b.toFixed(2):'—'); tb.title='원래 베타 '+(r.b_raw!=null?r.b_raw.toFixed(2):'—')+' · 바 '+(r.nb||0)+'개 · 1 쪽으로 반 당김'; tr.appendChild(tb);
+    tr.appendChild(el('td','mk',swP(r[KM],1))); tr.appendChild(el('td','sc',r.n_peers>=5?swP(r[KS],1):'—')); tr.appendChild(el('td','ow',swP(r[KO],1)));
+    const bv=ew?r.b_ew:r.b; const tb=el('td',null,bv!=null?bv.toFixed(2):'—'); tb.title=ew?'같은 무게 지수에 대한 베타(낙폭 창 앞 250 거래일 · 1 쪽으로 반 당김) · KOSPI 베타 '+(r.b!=null?r.b.toFixed(2):'—'):'원래 베타 '+(r.b_raw!=null?r.b_raw.toFixed(2):'—')+' · 바 '+(r.nb||0)+'개 · 1 쪽으로 반 당김'; tr.appendChild(tb);
+    const tf=el('td','fl'); if(r.r250!=null||r.dd_hi!=null){ const y=el('b',(r.r250||0)>0?'ru':null,'1년 '+swP(r.r250,0)); tf.appendChild(y);
+      tf.appendChild(el('span',null,'고점 '+swP(r.dd_hi,0)+(r.hi_ago!=null?' · '+r.hi_ago+'일 전':'')));
+      tf.appendChild(el('span',null,'반등 '+swP(r.reb,0)+(r.lo_ago!=null?(r.lo_ago===0?' · 오늘이 저점':' · 저점 '+r.lo_ago+'일 전'):'')));
+      if(r.jd_n!=null){ const j=el('span',r.jd_n?'jd':'jd0',r.jd_n?'혼자 급락 '+r.jd_n+'일 · '+frDot(r.jd_d).slice(3)+' '+swP(r.jd_r,0):'혼자 급락한 날 없음'); j.title=swJdTip(r); tf.appendChild(j); }
+      tf.title='1년 = 250 거래일 수익률'+((r.r250||0)>0?' — 아직 1년 전보다 위: 크게 오른 뒤 되돌린 것일 수 있다':'')+' · 고점 = 252 거래일 최고 종가 대비 · 반등 = 낙폭 창(120 거래일) 안 최저 종가 대비'; }
+    else { tf.textContent='—'; tf.classList.add('dim'); }
+    tr.appendChild(tf);
     const tz=el('td'); if(r.biz){ const s=el('span','swTag '+r.biz,SW_BIZ[r.biz]); tz.appendChild(s); tz.appendChild(document.createTextNode(' 이익률 '+frPpRaw(r.dm,1)+(r.g_op!=null?' · 영업이익 '+swP(r.g_op,0):r.turn?' · 흑자 전환':'')+(r.g_rev!=null?' · 매출 '+swP(r.g_rev,0):''))); tz.title=(r.lab||'')+' (기준일 '+frDot(r.known)+') · TTM 영업이익률 '+(r.opm!=null?r.opm.toFixed(1)+'%':'—'); }
     else { tz.appendChild(el('span','swTag',SW_BIZ.none)); tz.appendChild(document.createTextNode(' '+(r.biz_why||''))); tz.classList.add('dim'); }
     tz.classList.add('bz'); tr.appendChild(tz);
+    tr.appendChild(swEvCell(r));
     const tv=el('td'); if(r.val){ tv.appendChild(el('span','swTag '+r.val,SW_VAL[r.val])); tv.appendChild(document.createTextNode(' PER '+(r.per!=null?r.per.toFixed(1):'—')+' · '+Math.round(r.pct)+'%')); tv.title='자기 과거 PER('+(r.val_n||0)+'분기) 가운데 자리 — 30 이하 싸다 · 75 이상 비싸다'; }
-    else { tv.textContent=r.per!=null?'PER '+r.per.toFixed(1)+' · 역사 '+(r.val_n||0)+'분기':'PER 없음(적자 등)'; tv.classList.add('dim'); }
+    else { tv.appendChild(el('span','swTag none','값 모름')); tv.appendChild(document.createTextNode(' '+(r.per!=null?'PER '+r.per.toFixed(1)+' · 역사 '+(r.val_n||0)+'분기':'PER 없음(적자 등)'))); tv.title='값 자리를 못 쟀다 — 후보 정의는 "비싸다 아님"이라 이 회사도 후보에 든다'; }
+    if(r.pbr!=null){ const pb=el('div','pb'); if(r.pbr_zone) pb.appendChild(el('span','swTag '+r.pbr_zone,SW_VAL[r.pbr_zone])); pb.appendChild(document.createTextNode(' PBR '+r.pbr.toFixed(2)+(r.pbr_pct!=null?' · '+Math.round(r.pbr_pct)+'%':' · 역사 '+(r.pbr_n||0)+'분기'))); pb.title='PBR = 종가 × 주식 수(지금 기준) ÷ 마지막으로 안 자본총계(비지배 포함). 자리 = 자기 역사 분기 PBR '+(r.pbr_n||0)+'개 가운데 — 보조(후보 정의에 안 쓴다)'; tv.appendChild(pb); }
     tv.classList.add('vz'); tr.appendChild(tv);
     const tk=el('td','k'); const bd=r.beads; if(bd&&bd.k!=null){ tk.appendChild(el('b',null,String(bd.k))); tk.appendChild(el('small',null,'/'+(bd.on||[]).length)); tk.title='근거 신호 '+bd.k+'개 켜짐 · 켜진 신호: '+((bd.on||[]).join(', ')||'없음')+(bd.su?' · 수주 '+bd.su.stage+' 북투빌 '+(bd.su.btb!=null?bd.su.btb.toFixed(2):'—'):'')+(bd.earn?' · 탑픽 A '+(bd.earn.A?'○':'×')+' B '+(bd.earn.B?'○':'×'):'')+(bd.dip?' · 저평가 '+bd.dip:''); }
     else { tk.textContent='—'; tk.className='k dim'; tk.title='신호판 결과에 없음'; }
@@ -8474,6 +8565,7 @@ function swStudy(R,B){
   box.appendChild(el('p','frNote','베타(1 쪽으로 반 당긴 값)의 중앙 — 덩달아 하락 '+(bsm!=null?bsm.toFixed(2):'—')+' · 반반 '+((bt.mixed||{}).median!=null?bt.mixed.median.toFixed(2):'—')+' · 회사 탓 '+(bom!=null?bom.toFixed(2):'—')+
     (bdiff!=null?' — 덩달아 하락 − 회사 탓 '+(bdiff>0?'+':'')+bdiff.toFixed(2)+(Math.abs(bdiff)<0.1?'(고베타 모음은 아니다)':'(베타 차이가 갈래를 가른 몫이 있다)'):'')+'. 120일 수익률 중앙 — 덩달아 하락 '+swP((bt.swept||{}).r_med,0)+' · 반반 '+swP((bt.mixed||{}).r_med,0)+' · 회사 탓 '+swP((bt.own||{}).r_med,0)+'.'));
   box.appendChild(swGridPast(R,B));
+  if(B.shape) box.appendChild(swShapePast(B));
   return box;
 }
 
@@ -8493,7 +8585,7 @@ function swRobust(R,B){
   const p6=B.primary_6m||{}; if(p6.diff!=null) add('6개월',frPpRaw(p6.diff),p6.ci,'126 거래일 뒤',pc(p6.ci));
   const rg=B.regime||{}; if(rg.in&&rg.in.diff!=null) add('시장 국면 안',frPpRaw(rg.in.diff),rg.in.ci,'KOSPI 가 1년 고점보다 '+Math.abs(rg.dd||15)+'% 넘게 빠진 달만('+(rg.n_months_in||0)+'달) — 지금 같은 국면',pc(rg.in.ci));
   if(rg.out&&rg.out.diff!=null) add('시장 국면 밖',frPpRaw(rg.out.diff),rg.out.ci,'그 밖의 달',pc(rg.out.ci));
-  const sn=B.sens||{}; [['share','경계 ⅓ · ⅔'],['w60','창 60 거래일'],['w250','창 250 거래일']].forEach(([k,t])=>{ const x=sn[k]; if(x&&x.diff!=null) add(t,frPpRaw(x.diff),x.ci,x.what+' — 덩달아 하락 '+(x.n_a||0)+' · 회사 탓 '+(x.n_b||0)+'행, 해 덩어리 '+(x.n_eff||0)+'개',pc(x.ci)); });
+  const sn=B.sens||{}; [['share','경계 ⅓ · ⅔'],['w60','창 60 거래일'],['w250','창 250 거래일'],['ew','잣대 보통 종목']].forEach(([k,t])=>{ const x=sn[k]; if(x&&x.diff!=null) add(t,frPpRaw(x.diff),x.ci,x.what+' — 덩달아 하락 '+(x.n_a||0)+' · 회사 탓 '+(x.n_b||0)+'행, 해 덩어리 '+(x.n_eff||0)+'개',pc(x.ci)); });
   const np=chips.filter(c=>c.pass===true).length, nt=chips.filter(c=>c.pass!=null).length;
   const box=el('div','frRob');
   const hd=el('div','frRobH'); hd.appendChild(el('b',null,'무너짐 점검 '+np+' / '+nt));
@@ -8502,6 +8594,44 @@ function swRobust(R,B){
   const row=el('div','frRobC');
   chips.forEach(c=>{ const x=el('span','frRc'+(c.pass===true?' ok':c.pass===false?' no':'')); x.appendChild(el('small',null,c.lab)); x.appendChild(el('b',null,c.val)); if(c.ci) x.appendChild(el('i',null,swCIb(c.ci,0))); x.title=c.tip; row.appendChild(x); });
   box.appendChild(row);
+  return box;
+}
+
+// ④ 아래 — 떨어진 모양(혼자 급락한 날 없음 · 있음) 과거 참고 칸. 판정 문장 없음
+function swShapePast(B){
+  const S=B.shape||{}, w=el('div','swShp');
+  w.appendChild(el('h5',null,'떨어진 모양 — 혼자 급락한 날이 없던 회사가 나았나(참고 칸)'));
+  const t=el('table','frTbl swShpT'); const hr=el('tr'); ['묶음','혼자 급락한 날 없음','있음','차이(없음 − 있음)'].forEach(x=>hr.appendChild(el('th',null,x))); t.appendChild(hr);
+  const cell=x=>{ const td=el('td'); if(!x||!x.n){ td.textContent='—'; return td; } td.appendChild(el('b',frSgn(x.mean),frPpRaw(x.mean,1))); td.appendChild(el('small',null,' 중앙 '+frPpRaw(x.median,0)+' · 이긴 '+Math.round((x.hit||0)*100)+'% · '+x.n.toLocaleString('ko-KR')+'행')); td.title='12개월 초과수익(전 종목 평균 대비) '+swCIb(x.ci,0)+' · 회사 '+(x.firms||'—')+' · 해 덩어리 '+(x.n_eff||'—')+'개'; return td; };
+  [['swept_up','덩달아 하락 · 사업↑ (주 지표 A 쪽)'],['drop_up','20% 넘게 빠진 · 사업↑ 전부']].forEach(([k,lab])=>{ const x=S[k]; if(!x) return; const tr=el('tr'); tr.appendChild(el('td',null,lab)); tr.appendChild(cell(x.none)); tr.appendChild(cell(x.some));
+    const d=x.diff||{}; const td=el('td'); if(d.diff!=null){ td.appendChild(el('b',frSgn(d.diff),frPpRaw(d.diff,1))); td.appendChild(el('small',null,' '+swCIb(d.ci,0)+' · 중앙 '+frPpRaw(d.diff_med,0))); td.title='해 덩어리 '+(d.n_eff||0)+'개 · 해 · 회사 단위 구간 가운데 넓은 쪽(90%)'; } else td.textContent='—'; tr.appendChild(td); t.appendChild(tr); });
+  const wr=el('div','frTblWrap'); wr.appendChild(t); w.appendChild(wr);
+  w.appendChild(el('p','frNote','혼자 급락한 날 = 그날 같은 업종 동료 평균보다 '+Math.abs(S.jump||7)+'%p 넘게 더 빠진 날(문턱은 결과를 보기 전에 정함). 2026-12-16 에 보탠 보조 칸이라 주 지표 · 갈래 · 후보에는 안 쓰고 판정 문장도 없다 — 구간이 0 을 비켜도 "여러 칸 가운데 하나"로 읽는다.'));
+  return w;
+}
+
+// ⑤ 과거 사례 — 후보가 무더기로 나온 달마다 명단과 1년 뒤
+function swEpisodes(R,B){
+  const E=B.episodes||{}, L=E.list||[];
+  const box=el('div','fdSec frSec');
+  box.appendChild(fdH('⑤ 과거 사례 — 후보가 무더기로 나온 달, 1년 뒤','2013~ 달말 가운데 후보가 '+(E.nmin||10)+'곳 이상 나온 달이 이어진 구간마다, 후보가 가장 많던 달 하나. 같은 규칙으로 그날 뽑힌 명단과 다음 거래일에 사서 252 거래일 뒤. 초과 = 같은 날 전 종목 평균 대비'));
+  if(!L.length){ box.appendChild(el('p','frNote','후보가 '+(E.nmin||10)+'곳 이상 나온 달이 없다.')); return box; }
+  const sm=(x,lab)=>x&&x.n?lab+' '+frPpRaw(x.mean,0)+'(중앙 '+frPpRaw(x.median,0)+', '+x.n+'곳)':lab+' —';
+  L.slice().reverse().forEach(e=>{
+    const d=el('details','swEp'); const su=el('summary');
+    const h=el('div','swEpH'); h.appendChild(el('b',null,frDot(e.t))); h.appendChild(el('span',null,'KOSPI 1년 고점 대비 '+swP(e.kospi_dd,0)+' · 120일 '+swP(e.m,0)+' · 후보 '+e.n_cand+'곳'+(e.run&&e.run[0]!==e.run[1]?' (후보 많던 달 '+frDot(e.run[0]).slice(0,5)+'~'+frDot(e.run[1]).slice(0,5)+')':'')));
+    su.appendChild(h);
+    const c=e.cand||{}; const st=el('div','swEpS');
+    const big=el('b',frSgn(c.mean),c.n?frPpRaw(c.mean,0):'—'); big.title='후보 12개월 초과수익 평균'; st.appendChild(big);
+    st.appendChild(el('span',null,c.n?'후보 평균 · 중앙 '+frPpRaw(c.median,0)+' · 이긴 '+Math.round((c.hit||0)*100)+'% · −30% 넘게 진 '+Math.round((c.crash||0)*100)+'%':'12개월 뒤 값 없음'));
+    st.appendChild(el('small',null,sm(e.swept_up,'같은 달 덩달아 하락 · 사업↑')+' · '+sm(e.own_up,'회사 탓 · 사업↑')+' · '+sm(e.cand_jd0,'혼자 급락 없던 후보')+' · '+sm(e.cand_jd1,'있던 후보')));
+    su.appendChild(st); d.appendChild(su);
+    const t=el('table','frTbl swEpT'); const hr=el('tr'); ['회사','업종','120일','1년 뒤','초과','값 자리','혼자 급락','보통 잣대'].forEach(x=>hr.appendChild(el('th',null,x))); t.appendChild(hr);
+    (e.rows||[]).forEach(r=>{ const tr=el('tr'); const td=el('td','nm'); const a=grLink(r.code,r.name,'orbit2'); a.title='궤도 v2 (새 탭)'; td.appendChild(a); tr.appendChild(td);
+      tr.appendChild(el('td','dim',r.sec||'—')); tr.appendChild(el('td',frSgn(r.r),swP(r.r,0))); tr.appendChild(el('td',frSgn(r.f12),swP(r.f12,0))); tr.appendChild(el('td',frSgn(r.ex12),r.ex12!=null?frPpRaw(r.ex12,0):'—'));
+      tr.appendChild(el('td',null,r.val?SW_VAL[r.val]:'모름')); tr.appendChild(el('td',r.jd_n?'jdc':'dim',r.jd_n==null?'—':r.jd_n?r.jd_n+'일':'없음')); tr.appendChild(el('td','dim',r.cls_ew?SW_CLS[r.cls_ew]:'—')); t.appendChild(tr); });
+    const wr=el('div','frTblWrap'); wr.appendChild(t); d.appendChild(wr); box.appendChild(d); });
+  box.appendChild(el('p','frNote','생존 종목 패널(지금 상장된 회사만)이라 그 뒤 상장폐지된 회사는 명단에 없다 — 수준이 부풀어 있다. 사례가 '+L.length+'번뿐이라 "그때 이랬다"는 이야기로만 읽는다. 1년 뒤 = 다음 거래일 종가에 사서 252 거래일 뒤 종가.'));
   return box;
 }
 
@@ -8536,7 +8666,7 @@ function swGridPast(R,B){
 // ── ⑤ 자료 · 규칙 · 한계
 function swSources(R,B){
   const det=el('details','frDet frSrc');
-  const sm=el('summary'); sm.appendChild(el('b',null,'⑤ 자료 · 시점 규칙 · 한계')); sm.appendChild(el('span',null,'무엇으로 셌는지, 그날 무엇을 알 수 있었다고 보았는지, 무엇을 못 했는지')); det.appendChild(sm);
+  const sm=el('summary'); sm.appendChild(el('b',null,'⑥ 자료 · 시점 규칙 · 한계')); sm.appendChild(el('span',null,'무엇으로 셌는지, 그날 무엇을 알 수 있었다고 보았는지, 무엇을 못 했는지')); det.appendChild(sm);
   const th=R.th||{}, ru=R.rules||{};
   const ul=el('ul','frList');
   ['낙폭 창 = '+(th.w||120)+' 거래일(약 6개월). 베타 = 창이 시작하기 전 '+(th.beta_win||250)+' 거래일의 일간 로그 수익률을 KOSPI 에 회귀한 기울기(바 '+(th.beta_min_n||150)+'개 미만이면 베타 없음 → 행 없음), 1 쪽으로 '+Math.round((th.shrink||0.5)*100)+'% 당기고 '+(th.clip||[0.25,2.5]).join('~')+' 로 자른다.',
@@ -8545,7 +8675,11 @@ function swSources(R,B){
    '사업 = 기준일 ≤ 그날인 마지막 분기 — TTM 영업이익률 1년 변화 ≥ +'+((th.biz||{}).gap_m||0.5)+'%p(가속도) 또는 TTM 영업이익 +'+((th.biz||{}).op_g||20)+'% 그리고 매출 +'+((th.biz||{}).rev_g||5)+'%(탑픽 A, 기저 이익이 매출의 '+(((th.biz||{}).tiny||0.01)*100)+'% 이상) 또는 흑자 전환 → 사업↑ · 이익률 −0.5%p 그리고 이익 감소(또는 적자 전환) → 사업↓ · 나머지 보통. 기준일이 분기 말 + '+(th.lag_max||120)+'일 넘은 늦은 정정 · 분기 말이 '+(th.fin_stale||200)+'일 넘게 지난 분기 → 모름.',
    '값 자리 = 그날 종가 ÷ 마지막 EPS_TTM 의 PER 이, 기준일 ≤ 그날인 분기 PER_TTM(0~300 · 분할 보정 못 한 분기 제외) '+(th.val||[30,75,8])[2]+'개↑ 가운데 어디인가 — '+(th.val||[30,75,8])[0]+'% 이하 싸다 · '+(th.val||[30,75,8])[1]+'% 이상 비싸다.',
    '적격 = 마지막 바 10일 안 · 지난 252 거래일에 바 150↑ · 금융(KSIC 64 · 65 · 66 또는 영업수익 기준 회사) 아님 · 지주(KSIC 649 · 715 · 이름 홀딩스/지주) 아님.',
-   '후보(미리 정함) = 적격 · 덩달아 하락 · 사업↑ · 값 자리 비싸다 아님. 신호판 K · 빨간불은 표시만.',
+   '후보(미리 정함) = 적격 · 덩달아 하락 · 사업↑ · 값 자리 비싸다 아님. 신호판 K · 빨간불은 표시만. 값 자리를 못 잰 회사(모름)도 "비싸다 아님"이라 후보에 든다 — 머리 줄과 표에 따로 적는다.',
+   '떨어진 모양(보조) — 낙폭 창 날마다 그 회사 수익률과 같은 KSIC 2자리 동료(자기 제외 5곳↑, 모자라면 같은 무게 지수) 평균을 견준다. 혼자 급락한 날 = 동료보다 '+Math.abs(((R.shape||{}).jump)||7)+'%p 넘게 더 빠진 날. 동료 대비 누적 = 날마다 log(1+회사) − log(1+동료)의 합. 과거 비교는 ④ 아래 참고 칸(판정 문장 없음).',
+   '빠지는 동안(보조 · 표시만, 과거 재현 없음) — 수출 추적 캐시(통관 '+swYm(R.exp_month)+'까지, 회사 공장 지역 × 품목 통로 · 등급 A/B/C 는 그 통로가 회사 매출과 맞는지) · 수주 캐시(정기보고서 수주상황 잔고) · 컨센서스 캐시(다음 분기, 추정 기록은 2026-11 부터). 셋 다 없으면 —.',
+   '과거 사례(⑤) — 2013~ 달말 패널에서 후보가 '+(((B||{}).episodes||{}).nmin||10)+'곳 이상 나온 달이 이어진 구간마다 후보가 가장 많던 달 하나. 같은 규칙 · 같은 시점 규칙, 생존 종목만.',
+   '보조(2026-12-16, 갈래 · 후보 · 주 지표에 안 쓴다) — 보통 종목 잣대: 같은 무게 지수(그날 바가 이어진 생존 종목의 일간 단순 수익률 평균, ±35% 자름, 30종목 미만인 날은 0)에 대한 베타(같은 창 앞 250 거래일 · 반 당김)로 같은 식의 분해. PBR 자리: 종가 × 주식 수(지금 기준) ÷ 마지막으로 안 자본총계, 자기 역사 = 분기마다 공시일 주가 × 주식 수 ÷ 자본총계(0~50 · cut 아닌 것 8개↑), 문턱 30 · 75. 흐름: 250 거래일 수익률 · 252 거래일 최고 종가 대비 · 낙폭 창 최저 종가 대비.',
    '주 지표: '+(ru.primary||'')+' 규칙 지문 '+(ru.hash||'—')+' · 고정 '+frDot(ru.frozen)+'.'
   ].forEach(x=>ul.appendChild(el('li',null,x)));
   det.appendChild(el('div','frGh','시점 규칙 · 계산')); det.appendChild(ul);
@@ -9747,6 +9881,15 @@ function frInd(key,v){
 }
 function frWon(v){ if(v==null) return '—'; const a=Math.abs(v); return (v<0?'−':'+')+(a>=10000?(a/10000).toFixed(1)+'조':Math.round(a).toLocaleString('ko-KR')+'억'); }
 function frDot(t){ return t?dDate(t).slice(2).replace(/-/g,'.'):'—'; }
+// PBR — KRX 지수 PBR(그날 종가 기준). 자리 = 지난 10년(그날 제외) 가운데 낮은 쪽부터 몇 % — 낮을수록 그 10년에서 싼 편. 코스피 2002-04 · 코스닥 2005-10 전은 KRX 값이 없다
+const FR_PBR_NOTE='PBR = KRX 지수 PBR(그날 종가 기준). "하위 %" = 그때까지 10년 가운데 낮은 쪽부터의 자리 — 낮을수록 그 10년에서 싼 편(5년 치가 안 쌓인 때는 안 낸다).';
+function frPbrS(v){ return v==null?'—':v.toFixed(2); }
+// 팝업 칸(spTipG) 하나 — 이름 · 값(크게) · 10년 자리(작게, 다음 줄)
+// PBR 이 비면 까닭을 날짜로 가른다 — KRX 값이 나오기 전(코스피 2002-04-23 · 코스닥 2005-10-04)인지, 받기 실패 · 오래돼서인지(검토 12-19)
+const FR_PBR_FROM={k:'20020423',q:'20051004'};
+function frPbrMiss(mkt, day){ return day&&String(day)<FR_PBR_FROM[mkt==='q'?'q':'k']?(mkt==='q'?'2005-10 전 자료 없음':'2002-04 전 자료 없음'):'값 없음(받기 실패 · 오래됨)'; }
+function frPbrCell(g, k, v, pct, mkt, day){ const d=el('div','pbr'); d.appendChild(el('span',null,k)); d.appendChild(el('b',null,v!=null?v.toFixed(2)+'배':'—'));
+  d.appendChild(el('small',null,v==null?frPbrMiss(mkt,day):pct!=null?'10년 중 하위 '+Math.round(pct)+'%':'10년 자리 아직 없음')); g.appendChild(d); }
 function frEvName(R,k){ return ((R.events||[]).find(e=>e.key===k)||{}).name||k; }
 
 async function viewFear(p, run){
@@ -9798,6 +9941,7 @@ function frPlate(plate, d, p){
   hl.appendChild(el('p','fdWhat','이 화면은 셋을 답한다 — ① 지금 얼마나 무서운가(미국 공포 × 한국 손상) ② 과거 공포 때 샀다면 평균은, 최악은, 그 숫자는 얼마나 단단한가 ③ 공포 때 싸진 회사는 어디인가. '+
     '숫자는 모두 그날 알 수 있던 값만 쓰고(뉴욕 종가는 다음 한국 거래일에 산다), 늘 같은 기간 "아무 날에나 샀을 때"와 비교한다. 사고팔라는 말은 없다.'));
   plate.appendChild(hl);
+  R._link={};   // 판끼리 잇는 줄 — zoom(큰 차트를 그때로) · study(② 다시) · chart(① 점 다시) · same(같은 자리 띠)
   plate.appendChild(frNow(R));
   plate.appendChild(frFearHist(R));
   plate.appendChild(frStudy(R));
@@ -9860,7 +10004,7 @@ function frNow(R){
   top.appendChild(frVixHist(R));
   box.appendChild(top);
   box.appendChild(frBoard(n));
-  if(R.map) box.appendChild(frMap(R.map));
+  if(R.map) box.appendChild(frMap(R.map, R));
   if((R.live||[]).length) box.appendChild(frLive(R));
   return box;
 }
@@ -9929,41 +10073,177 @@ function frGauge(n){
   return g;
 }
 
+// 사건 고르기 — ① 30년 차트의 점과 ② 사건 연구가 같은 사건을 본다(S.frEv: 이번 화면 값 → 저장 값 → 주 지표)
+function frEvInit(R){ const P=R.primary||{}, ok=k=>k&&(R.studies||{})[k]; S.frEv=ok(S.frEv)?S.frEv:(ok(lsGet('frEv',null))?lsGet('frEv',null):P.event||'vix30'); return S.frEv; }
 function frVixHist(R){
-  const c=R.chart||{}, box=el('div','frHist');
+  const c=R.chart||{}, box=el('div','frHist'), LK=R._link||(R._link={});
   // VKOSPI(2020~) 도 같은 눈금에 — 2026-11-11 사용자 "VKOSPI 가 63.93 인데 그래프에 반영이 안 돼"(처음 판은 VIX · KOSPI 만 그렸다)
-  const D=c.d||[], V=c.vix||[], K=c.kospi||[], VK=c.vkospi||[], VKD=c.vkospi_d||[], hasVk=VK.some(v=>v!=null);
-  box.appendChild(el('div','frGh','1995 년부터 VIX · KOSPI'+(hasVk?' · VKOSPI(2020~)':'')+' — 금빛 점이 "VIX 30 첫 돌파"(주 지표 사건)'));
-  if(D.length<10){ box.appendChild(el('p','frNote','자료 없음')); return box; }
-  const W=560, H=170, L=30, Rr=52, T=8, Bt=22, n=D.length;
+  // 2026-12-16 사용자 "그래프 보기가 좀 힘들어 · 점에 마우스를 대면 뜻이 팝업으로" — KOSPI(위) · VIX(아래) 두 칸으로 나누고 칸마다 눈금을 달았다.
+  // 금빛 점(또는 위 칸 고리)에 마우스를 대면 사건 카드(이름 · 그날 숫자 · 산 뒤 성적), 다른 자리는 그날 값. 브라우저 title 은 늦게 뜨고 작아 뺐다.
+  // 같은 날 사용자 "연동되는 기능" — 판끼리 잇는 줄 R._link:
+  //   · 점(사건) · 청록 띠를 누르면 아래 '공포 국면 30년' 차트가 그때로 넓혀진다(LK.zoom — frFearHist 가 건다)
+  //   · 점으로 볼 사건을 바꾸면 ② 사건 연구도 같은 사건으로(LK.study), ②에서 바꾸면 이 점도 따라온다(LK.chart)
+  //   · '지금과 같은 자리였던 때' — 지도의 지금 칸(map.cells[here].runs)을 청록 띠로 겹친다(LK.same — 지도 아래 단추도 켠다)
+  const D=c.d||[], V=c.vix||[], K=c.kospi||[], DD=c.dd||[], VK=c.vkospi||[], VKD=c.vkospi_d||[], hasVk=VK.some(v=>v!=null);
+  const PK=c.pbr_k||[], PQ=c.pbr_q||[], PKp=c.pbr_k_pct||[], PQp=c.pbr_q_pct||[], hasPbr=PK.some(v=>v!=null);   // PBR — 2026-12-16 사용자 "해당 시점 때마다 PBR 을 코스피 · 코스닥으로"
+  const hd=el('div','frHistHd'), cap=el('div','frGh'), ctl=el('div','frHistCtl'); hd.append(cap,ctl); box.appendChild(hd);
+  if(D.length<10){ cap.textContent='1995 년부터 KOSPI · VIX'; box.appendChild(el('p','frNote','자료 없음')); return box; }
+  const W=560, H=262, L=34, Rr=56, n=D.length, P1={t:8,b:92}, P2={t:104,b:236};   // 위 칸 KOSPI · 아래 칸 VIX/VKOSPI
   const x=i=>L+i/(n-1)*(W-L-Rr);
-  const vmax=Math.min(90,Math.max(...V.concat(VK).filter(v=>v!=null))), y=v=>T+(1-Math.min(v,vmax)/vmax)*(H-T-Bt);
-  const kv=K.filter(v=>v!=null), kmin=Math.min(...kv), kmax=Math.max(...kv), lk=v=>Math.log(v), yk=v=>T+(1-(lk(v)-lk(kmin))/(lk(kmax)-lk(kmin)))*(H-T-Bt);
-  const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+H,class:'frHistSvg',role:'img','aria-label':'VIX 와 KOSPI 30년'});
-  [20,30,40].forEach(t=>{ svg.appendChild(svgEl('line',{x1:L,x2:W-Rr,y1:y(t),y2:y(t),class:'frGl'+(t===30?' k':'')})); const e=svgEl('text',{x:L-4,y:y(t)+3.5,class:'frTick','text-anchor':'end'}); e.textContent=t; svg.appendChild(e); });
-  let pk='', pv='', pq='';
-  D.forEach((d,i)=>{ if(K[i]!=null) pk+=(pk?'L':'M')+x(i).toFixed(1)+' '+yk(K[i]).toFixed(1); if(V[i]!=null) pv+=(pv?'L':'M')+x(i).toFixed(1)+' '+y(V[i]).toFixed(1);
+  const vtop=Math.max(...V.concat(VK).filter(v=>v!=null)), vmin=8, vmax=Math.min(90,Math.max(45,Math.ceil(vtop/10)*10));
+  const y=v=>P2.t+(1-(Math.max(vmin,Math.min(v,vmax))-vmin)/(vmax-vmin))*(P2.b-P2.t);
+  const kv=K.filter(v=>v!=null), kmin=Math.min(...kv), kmax=Math.max(...kv), lk=Math.log, yk=v=>P1.t+(1-(lk(v)-lk(kmin))/(lk(kmax)-lk(kmin)))*(P1.b-P1.t);
+  const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+H,class:'frHistSvg',role:'group','aria-label':'KOSPI 와 VIX 30년, 공포 사건'});
+  const add=(t,a,txt,par)=>{ const e=svgEl(t,a); if(txt!=null) e.textContent=txt; (par||svg).appendChild(e); return e; };
+  add('rect',{x:L,y:P1.t,width:W-L-Rr,height:P1.b-P1.t,class:'frPane'});
+  add('rect',{x:L,y:P2.t,width:W-L-Rr,height:P2.b-P2.t,class:'frPane'});
+  const yLast=+String(D[n-1]).slice(0,4);
+  for(let yr=1995; yr<=yLast; yr+=5){ const i=D.findIndex(dd=>dd>=yr+'0101'); if(i<0) continue;
+    add('line',{x1:x(i),x2:x(i),y1:P1.t,y2:P2.b,class:'frGl'}); add('text',{x:x(i),y:H-8,class:'frTick','text-anchor':'middle'},yr); }
+  [500,1000,2000,4000].filter(t=>t>=kmin&&t<=kmax).forEach(t=>{
+    add('line',{x1:L,x2:W-Rr,y1:yk(t),y2:yk(t),class:'frGl'}); add('text',{x:L-4,y:yk(t)+3.5,class:'frTick','text-anchor':'end'},t>=1000?(t/1000)+'천':t); });
+  [10,20,30,40,60,80].filter(t=>t>vmin&&t<=vmax).forEach(t=>{
+    add('line',{x1:L,x2:W-Rr,y1:y(t),y2:y(t),class:'frGl'+(t===30?' k':'')}); add('text',{x:L-4,y:y(t)+3.5,class:'frTick'+(t===30?' k':''),'text-anchor':'end'},t); });
+  add('text',{x:L+5,y:P1.t+11,class:'frPaneL'},'KOSPI · 로그 눈금');
+  add('text',{x:L+5,y:P2.t+11,class:'frPaneL'},(hasVk?'VIX · VKOSPI':'VIX')+' · 30 넘으면 공포');
+  const idxOf=s=>{ const i=D.findIndex(dd=>dd>s); return i<0?n-1:Math.max(0,i-1); };   // 그 날(또는 바로 앞) 표본
+  const gSame=add('g',{}), gGuide=add('g',{});                                         // 청록 띠 · 사건 세로 줄 — 선들 아래에 깐다
+  let pk='', pv='', pq='', fi=-1, li=-1;
+  D.forEach((d,i)=>{ if(K[i]!=null) pk+=(pk?'L':'M')+x(i).toFixed(1)+' '+yk(K[i]).toFixed(1);
+    if(V[i]!=null){ pv+=(pv?'L':'M')+x(i).toFixed(1)+' '+y(V[i]).toFixed(1); if(fi<0) fi=i; li=i; }
     if(VK[i]!=null) pq+=(pq&&VK[i-1]!=null?'L':'M')+x(i).toFixed(1)+' '+y(VK[i]).toFixed(1); });   // 빈 칸(일주일 넘게 못 받음)은 잇지 않는다
-  svg.appendChild(svgEl('path',{d:pk,class:'frKosLine'}));
-  if(pq) svg.appendChild(svgEl('path',{d:pq,class:'frVkLine'}));
-  svg.appendChild(svgEl('path',{d:pv,class:'frVixLine'}));
-  const evs=(R.ev_dates||{}).vix30||[];
-  const vAt={}; ((R.episodes||{}).vix30||[]).forEach(e=>vAt[e.sig]=e.vix);
-  evs.forEach(e=>{ let i=D.findIndex(dd=>dd>e.sig); i=i<0?n-1:Math.max(0,i-1); const vv=vAt[e.sig]!=null?vAt[e.sig]:30;
-    const c2=svgEl('circle',{cx:x(i),cy:y(vv),r:3.2,class:'frEvDot'}); tip(c2,'VIX 30 첫 돌파 — '+dDate(e.sig)+' VIX '+vv+' (산 날 '+dDate(e.buy)+')'); svg.appendChild(c2); });
-  for(let yr=1995; yr<=+String(D[n-1]).slice(0,4); yr+=5){ const i=D.findIndex(dd=>dd>=yr+'0101'); if(i<0) continue; const e=svgEl('text',{x:x(i),y:H-6,class:'frTick','text-anchor':'middle'}); e.textContent=yr; svg.appendChild(e); }
-  // 끝 이름표 — 셋이 겹치면 12px 씩 벌린다(위에서부터, 넘치면 통째로 올린다)
+  if(pv) add('path',{d:pv+'L'+x(li).toFixed(1)+' '+P2.b+'L'+x(fi).toFixed(1)+' '+P2.b+'Z',class:'frVixArea'});
+  add('path',{d:pk,class:'frKosLine'});
+  if(pq) add('path',{d:pq,class:'frVkLine'});
+  add('path',{d:pv,class:'frVixLine'});
+  // 마우스 십자선(그날 값) — 사건 점 아래
+  const cross=add('g',{class:'frCross',visibility:'hidden'});
+  const cl=add('line',{y1:P1.t,y2:P2.b},null,cross), cK=add('circle',{r:2.6,class:'k'},null,cross), cV=add('circle',{r:2.6,class:'v'},null,cross), cQ=add('circle',{r:2.6,class:'vk'},null,cross);
+  const gDots=add('g',{});
+  // 끝 이름표 — KOSPI 는 위 칸, VIX · VKOSPI 는 아래 칸(겹치면 12 씩 벌린다)
   let qi=-1; for(let i=n-1;i>=0;i--){ if(VK[i]!=null){ qi=i; break; } }
-  const labs=[[y(V[n-1]||20),'v','VIX'],[yk(K[n-1]||kmin),'k','KOSPI']];
-  if(qi>=0) labs.push([y(VK[qi]),'vk','VKOSPI']);
+  add('text',{x:W-Rr+5,y:Math.max(P1.t+8,Math.min(P1.b,yk(K[n-1]||kmin)+4)),class:'frLab k'},'KOSPI');
+  const labs=[[y(V[n-1]||20),'v','VIX']]; if(qi>=0) labs.push([y(VK[qi]),'vk','VKOSPI']);
   labs.sort((a,b)=>a[0]-b[0]);
   for(let i=1;i<labs.length;i++) if(labs[i][0]-labs[i-1][0]<12) labs[i][0]=labs[i-1][0]+12;
-  const over=labs[labs.length-1][0]-(H-Bt); if(over>0) labs.forEach(l=>l[0]-=over);
-  labs.forEach(l=>{ const e=svgEl('text',{x:W-Rr+4,y:Math.max(T+4,l[0])+4,class:'frLab '+l[1]}); e.textContent=l[2]; svg.appendChild(e); });
+  const over=labs[labs.length-1][0]-(P2.b-4); if(over>0) labs.forEach(l=>l[0]-=over);
+  labs.forEach(l=>add('text',{x:W-Rr+5,y:Math.max(P2.t+4,l[0])+4,class:'frLab '+l[1]},l[2]));
   box.appendChild(svg);
-  box.appendChild(el('p','frNote','KOSPI 는 로그 눈금(축 없음 — 모양만). VIX 30 을 처음 넘은 때는 30년에 '+evs.length+'번(앞 사건 뒤 60 거래일 안은 같은 사건).'+
-    (qi>=0?' 붉은 선 VKOSPI 는 2020 년부터(VIX 와 같은 눈금 · 5 거래일 간격) — 끝 '+VK[qi].toFixed(1)+'('+frDot(VKD[qi]||D[qi])+' 서울).':'')));
+  const tipEl=el('div','spTip frHTip'); tipEl.hidden=true; box.appendChild(tipEl);
+  const note=el('p','frNote'); box.appendChild(note);
+
+  // 지금과 같은 자리였던 때 — 지도의 지금 칸에 있던 과거 국면(시작 · 그 칸에 있던 날 수 · 그 날들에 샀을 때 평균)과 이번 국면
+  const M=R.map||{}, here=(M.cells||[]).find(z=>z.here)||null, runs=here?(here.runs||[]):[], hereNm=here?here.vix+' × KOSPI '+here.dd:'', FH=(R.fear_hist||{}).d||[];
+  let sameOn=runs.length>0&&lsGet('frSame',false)===true, sameB=[], sameBt=null;
+  const runEnd=r=>{ if(r.end) return r.end; const a=FH.indexOf(r.start); return a>=0?FH[Math.min(FH.length-1,a+Math.max(0,r.len-1))]:null; };   // end 는 2026-12-16 뒤 계산부터 — 없으면 시작 + 날 수로 어림
+  const drawSame=()=>{ gSame.replaceChildren(); sameB=[]; if(sameBt) sameBt.classList.toggle('on',sameOn); if(!sameOn) return;
+    const put=(r,now)=>{ const i0=idxOf(r.start), e=now?null:runEnd(r), i1=now?n-1:(e?idxOf(e):Math.min(n-1,i0+Math.ceil(r.len/5))), x0=x(i0), x1=Math.max(x0+2,x(i1));
+      add('rect',{x:x0,y:P1.t,width:x1-x0,height:P2.b-P1.t,class:'frSameB'+(now?' now':'')},null,gSame); sameB.push({x0,x1,r,now}); };
+    runs.forEach(r=>put(r,false));
+    if(here.cur_start) put({start:here.cur_start,len:here.cur_days||1,ret:null},true); };
+  const bandAt=qx=>sameOn?sameB.find(b=>qx>=b.x0-1&&qx<=b.x1+1):null;
+
+  // 팝업 — 사건 카드 · 그날 값
+  let evPts=[], evKey=null, evo={}, cur=null;
+  const place=(px,py)=>{ const r=svg.getBoundingClientRect(), b=box.getBoundingClientRect(), sc=r.width/W;
+    const ax=(r.left-b.left)+px*sc, ay=(r.top-b.top)+py*sc;
+    let lx=ax+16; if(lx+tipEl.offsetWidth>b.width-4) lx=ax-tipEl.offsetWidth-16;
+    tipEl.style.left=Math.max(4,lx)+'px'; tipEl.style.top=Math.max(4,ay-tipEl.offsetHeight/2)+'px'; };
+  const clearEv=()=>{ if(!cur) return; cur.dot.classList.remove('on'); cur.guide.classList.remove('on'); if(cur.kdot) cur.kdot.classList.remove('on'); cur=null; };
+  const hide=()=>{ clearEv(); tipEl.hidden=true; cross.setAttribute('visibility','hidden'); svg.style.cursor=''; };
+  const showEv=p=>{ if(cur===p) return; hide(); cur=p;
+    p.dot.classList.add('on'); p.guide.classList.add('on'); if(p.kdot) p.kdot.classList.add('on');
+    tipEl.className='spTip frHTip ev'; tipEl.replaceChildren(frEvCard(p, R)); tipEl.hidden=false; place(p.cx,p.cy); svg.style.cursor='pointer'; };
+  const showDay=(i,py)=>{ clearEv();
+    const xi=x(i); cl.setAttribute('x1',xi); cl.setAttribute('x2',xi);
+    const dot=(c0,v,yy)=>{ if(v==null){ c0.setAttribute('visibility','hidden'); return; } c0.removeAttribute('visibility'); c0.setAttribute('cx',xi); c0.setAttribute('cy',yy(v)); };
+    dot(cK,K[i],yk); dot(cV,V[i],y); dot(cQ,VK[i],y);
+    cross.setAttribute('visibility','visible');
+    const g=el('div','spTipG'), cell=(k,v,cls)=>{ const d=el('div',cls||null); d.appendChild(el('span',null,k)); d.appendChild(el('b',null,v)); g.appendChild(d); };
+    cell('KOSPI',K[i]!=null?Math.round(K[i]).toLocaleString('ko-KR'):'—'); cell('52주 고점 대비',frPct(DD[i]));
+    cell('VIX',V[i]!=null?V[i].toFixed(1)+' '+frVixZone(V[i]):'—'); if(VK[i]!=null) cell('VKOSPI',VK[i].toFixed(1)+' '+frVixZone(VK[i]));
+    if(hasPbr){ frPbrCell(g,'PBR 코스피',PK[i],PKp[i],'k',D[i]); frPbrCell(g,'PBR 코스닥',PQ[i],PQp[i],'q',D[i]); }
+    const h=el('div','spTipH'); h.appendChild(el('b',null,dDate(D[i]))); const nm=frEpName(D[i]); if(nm) h.appendChild(el('small',null,nm));
+    const kids=[h,g], b=bandAt(xi);
+    if(b) kids.push(el('p','frTipSame',(b.now?'지금 국면 — ':'지금과 같은 자리 — ')+hereNm+'. '+frDot(b.r.start)+'부터 이 칸에 '+b.r.len+' 거래일'+(b.now?'째.':
+      (b.r.ret!=null?' — 그 날들에 샀다면 '+M.h+' 거래일 뒤 평균 '+frPct(b.r.ret,0)+'.':'.'))+(LK.zoom?' 누르면 아래 큰 차트가 이때로.':'')));
+    tipEl.className='spTip frHTip day'; tipEl.replaceChildren(...kids); tipEl.hidden=false; place(xi,py); svg.style.cursor=b&&LK.zoom?'pointer':''; };
+  const evNm=p=>(frEpName(p.e.sig)?frEpName(p.e.sig)+' · ':'')+(p.evo.name||'');
+  const go=p=>{ if(LK.zoom) LK.zoom({sig:p.e.sig, buy:p.e.buy||p.e.sig, name:evNm(p)}); };
+  const goRun=b=>{ if(LK.zoom) LK.zoom({sig:b.r.start, buy:b.r.start, end:b.now?D[n-1]:runEnd(b.r), run:true, name:b.now?'지금 국면(같은 자리 '+b.r.len+'일째)':'지금과 같은 자리였던 국면'}); };
+  // 마우스 자리 → 가장 가까운 사건(금빛 점 또는 위 칸 고리, 화면 14px 안) · 아니면 그날
+  const at=ev=>{ const r=svg.getBoundingClientRect(); if(!r.width) return null; const s=W/r.width, qx=(ev.clientX-r.left)*s, qy=(ev.clientY-r.top)*s;
+    let best=null, bd=1e9;
+    evPts.forEach(p=>{ const d1=Math.hypot(p.cx-qx,p.cy-qy), d2=p.ky!=null?Math.hypot(p.kx-qx,p.ky-qy):1e9, d=Math.min(d1,d2); if(d<bd){ bd=d; best=p; } });
+    if(best&&bd<=14*s) return {p:best, qy};
+    if(qx<L||qx>W-Rr||qy<P1.t-4||qy>P2.b+4) return null;
+    return {i:Math.max(0,Math.min(n-1,Math.round((qx-L)/(W-L-Rr)*(n-1)))), qy}; };
+  const onMove=ev=>{ const t=at(ev); if(!t){ hide(); return null; } if(t.p){ showEv(t.p); return t.p; } showDay(t.i,t.qy); return bandAt(x(t.i))||null; };
+  // 누르기 — 마우스는 바로, 손가락은 첫 번에 카드 · 같은 것을 한 번 더 누르면 넘어간다
+  let lastT=null, tapOk=false;
+  svg.addEventListener('pointermove',onMove); svg.addEventListener('pointerleave',ev=>{ if(ev.pointerType==='mouse') hide(); });   // 손가락은 떼면 바로 pointerleave — 첫 탭 카드를 남긴다
+  svg.addEventListener('pointerdown',ev=>{ const t=onMove(ev); tapOk=!!t&&(ev.pointerType==='mouse'||t===lastT); lastT=t; });
+  svg.addEventListener('click',()=>{ const t=lastT; if(!t||!tapOk) return; if(t.e) go(t); else goRun(t); });
+
+  // 머리 — 점으로 볼 사건(②와 같은 값) · 지금과 같은 자리 띠
+  const pri=(R.primary||{}).event, evList=(R.events||[]).filter(e=>((R.ev_dates||{})[e.key]||[]).length&&(R.studies||{})[e.key]);
+  const sel=document.createElement('select'); sel.className='frHistSel';
+  FR_FAM.forEach(f=>{ const xs=evList.filter(e=>e.family===f); if(!xs.length) return; const og=document.createElement('optgroup'); og.label=f;
+    xs.forEach(e=>{ const o=document.createElement('option'); o.value=e.key; o.textContent=e.name+' · '+R.ev_dates[e.key].length+'번'+(e.key===pri?' (주 지표)':''); og.appendChild(o); }); sel.appendChild(og); });
+  const lab=el('label','frHistPick'); lab.appendChild(el('small',null,'점으로 볼 사건')); lab.appendChild(sel); lab.title='금빛 점으로 찍을 사건 — 바꾸면 아래 ② "과거 공포 때 샀다면"도 같은 사건으로 바뀐다';
+  if(evList.length>1) ctl.appendChild(lab);
+  if(runs.length){ sameBt=el('button','frChip frSameBt'); sameBt.type='button'; sameBt.appendChild(el('i')); sameBt.appendChild(document.createTextNode('지금과 같은 자리였던 때')); sameBt.appendChild(el('em',null,String(runs.length)));
+    sameBt.title='지금 칸('+hereNm+')에 있던 과거 국면 '+runs.length+'번과 이번 국면을 청록 띠로 겹친다 — 아래 "미국 공포 × 한국 손상 지도"의 지금 칸과 같은 것';
+    sameBt.onclick=()=>{ sameOn=!sameOn; lsSet('frSame',sameOn); hide(); drawSame(); setNote(); }; ctl.appendChild(sameBt); }
+  const setNote=()=>{
+    cap.textContent='1995 년부터 KOSPI(위) · VIX'+(hasVk?' · VKOSPI(2020~)':'')+'(아래) — 금빛 점 = "'+(evo.name||'')+'"'+(evKey===pri?'(주 지표 사건)':'')+'. 점에 마우스를 대면 뜻과 성적이 뜨고'+(LK.zoom?', 누르면 아래 "공포 국면 30년" 차트가 그때로 넓혀진다':'');
+    note.textContent='KOSPI 는 로그 눈금(같은 높이 = 같은 비율). 금빛 점 = "'+(evo.name||'')+'" '+evPts.length+'번'+(evo.rule?' — '+evo.rule:'')+'. 위 칸 고리는 그때 산 자리(뉴욕 종가는 다음 한국 거래일에 산다). '+
+      '사건을 바꾸면 아래 ②도 같은 사건으로 바뀐다. 그래프 아무 데나 마우스를 대면 그날 값'+(hasPbr?'(코스피 · 코스닥 PBR 포함)':'')+'이 보인다.'+(hasPbr?' '+FR_PBR_NOTE:'')+
+      (sameOn?' 청록 띠 = 지금 칸('+hereNm+')에 있던 과거 국면 '+runs.length+'번, 밝은 띠 = 이번 국면 — 비슷했던 때의 기록이지 예측이 아니다.':'')+
+      (qi>=0?' 붉은 선 VKOSPI 는 2020 년부터(VIX 와 같은 눈금 · 5 거래일 간격) — 끝 '+VK[qi].toFixed(1)+'('+frDot(VKD[qi]||D[qi])+' 서울).':''); };
+  const drawEv=()=>{ hide(); lastT=null;
+    evKey=frEvInit(R); evo=(R.events||[]).find(e=>e.key===evKey)||{key:evKey,name:evKey};
+    const evs=(R.ev_dates||{})[evKey]||[], epOf={}; ((R.episodes||{})[evKey]||[]).forEach(e=>epOf[e.sig]=e);
+    gGuide.replaceChildren(); gDots.replaceChildren();
+    evPts=evs.map((e,k)=>{ const ep=epOf[e.sig]||{}, i=idxOf(e.sig), bi=idxOf(e.buy||e.sig), kk=ep.kospi!=null?ep.kospi:K[bi], vv=ep.vix!=null?ep.vix:V[i];
+      const p={k:k+1, N:evs.length, e, ep, evo, i, cx:x(i), cy:vv!=null?y(vv):P2.b, kx:x(bi), ky:kk!=null?yk(kk):null};
+      p.guide=add('line',{x1:p.cx,x2:p.cx,y1:P1.t,y2:P2.b,class:'frEvGuide'},null,gGuide); return p; });
+    evPts.forEach(p=>{ if(p.ky!=null) p.kdot=add('circle',{cx:p.kx,cy:p.ky,r:2.4,class:'frEvK'},null,gDots); });
+    evPts.forEach(p=>{ p.dot=add('circle',{cx:p.cx,cy:p.cy,r:3.6,class:'frEvDot',tabindex:0,role:'button','aria-label':(evo.name||'사건')+' '+dDate(p.e.sig)+(frEpName(p.e.sig)?' '+frEpName(p.e.sig):'')},null,gDots);
+      p.dot.addEventListener('focus',()=>showEv(p)); p.dot.addEventListener('blur',hide);
+      p.dot.addEventListener('keydown',ev=>{ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); go(p); } }); });
+    sel.value=evKey; setNote(); };
+  sel.onchange=()=>{ S.frEv=sel.value; lsSet('frEv',sel.value); if(LK.study) LK.study(); else drawEv(); };
+  LK.chart=()=>{ if(S.frEv!==evKey) drawEv(); else setNote(); };
+  LK.same=on=>{ if(!runs.length) return; sameOn=on!==false; lsSet('frSame',sameOn); hide(); drawSame(); setNote(); box.scrollIntoView({block:'center',behavior:'smooth'}); };
+  drawSame(); drawEv();
   return box;
+}
+// 금빛 점 팝업 — 무슨 사건인가(이름 · 규칙) · 그날 숫자 · 산 날 종가에 샀다면(episodes[사건] 의 fw) · 평소 60 거래일과 견줌.
+// sig = 신호가 켜진 한국 날(미국 공포 사건은 전날 뉴욕 VIX 가 붙는 날), buy = 산 날(미국 공포는 같은 날, 한국 종가 기준 사건은 다음 거래일)
+function frEvCard(p, R){
+  const ep=p.ep||{}, f=ep.fw||{}, f60=f['60']||null, nm=frEpName(p.e.sig), evo=p.evo||{}, us=evo.family==='미국 공포', buy=p.e.buy||p.e.sig, frag=document.createDocumentFragment();
+  const h=el('div','spTipH'); h.appendChild(el('span','spTipRank',String(p.k))); h.appendChild(el('b',null,nm||evo.name||'사건'));
+  h.appendChild(el('small',null,us&&ep.vix_d?'VIX '+dDate(ep.vix_d)+' 뉴욕 종가':'신호 '+dDate(p.e.sig)));
+  frag.appendChild(h);
+  frag.appendChild(el('div','frTipWhat','"'+(evo.name||'')+'" '+p.N+'번 중 '+p.k+'번째'+(evo.rule?' — '+evo.rule:'')+(us?' (VIX = 미국 공포지수)':'')+'. '+
+    (buy===p.e.sig?'그 값을 보고 한국 ':'다음 거래일인 한국 ')+frDot(buy)+' 종가에 KOSPI 를 샀다고 보고 성적을 센다.'));
+  const g=el('div','spTipG'), cell=(k,v,cls)=>{ const d=el('div',cls||null); d.appendChild(el('span',null,k)); d.appendChild(el('b',null,v)); g.appendChild(d); };
+  cell('그날 VIX', ep.vix!=null?ep.vix.toFixed(1):'—');
+  cell('KOSPI 52주 고점 대비', frPct(ep.dd));
+  cell('산 날 KOSPI', ep.kospi!=null?Math.round(ep.kospi).toLocaleString('ko-KR'):'—');
+  cell('60 거래일 뒤', f60?frPct(f60.ret):'아직 60일 안 됨', f60?(f60.ret>=0?'up':'dn'):null);
+  cell('그 사이 최저', !f60?'—':f60.mae>=0?'안 빠짐':frPct(f60.mae)+' ('+f60.trough+'일째)', f60&&f60.mae<0?'dn':null);
+  cell('본전 되찾기', !f60?'—':f60.rec===0?'안 빠짐':f60.rec==null?'60일 안 못 찾음':f60.rec+'일째');
+  if('pbr_k' in ep){ frPbrCell(g,'PBR 코스피',ep.pbr_k,ep.pbr_k_pct,'k',ep.sig); frPbrCell(g,'PBR 코스닥',ep.pbr_q,ep.pbr_q_pct,'q',ep.sig); }   // 신호 날 종가 기준
+  frag.appendChild(g);
+  if(ep.pbr_k!=null||ep.pbr_q!=null) frag.appendChild(el('p','frTipPbr',FR_PBR_NOTE));
+  const hs=['5','20','120','250'].filter(k=>f[k]);
+  if(hs.length) frag.appendChild(el('p',null,'다른 기간 수익률 — '+hs.map(k=>k+'일 '+frPct(f[k].ret)).join(' · ')));
+  const hh=((((R.studies||{})[evo.key]||{}).kospi||{}).h||{})['60'], bm=hh&&hh.base?hh.base.mean:null;
+  if(bm!=null&&f60) frag.appendChild(el('p',null,'평소 아무 날이나 60 거래일 들고 있었으면 평균 '+frPct(bm)+' — 이 사건은 그보다 '+frPp(f60.ret-bm)+'.'));
+  if((R._link||{}).zoom) frag.appendChild(el('p','frTipGo','누르면 아래 "공포 국면 30년" 차트가 이때로 넓혀진다 ↓'));
+  return frag;
 }
 
 // 공포 국면 30년 — KOSPI 위에 VIX 30 이상(공포) · 40 이상(극단 공포)인 날을 띠로 겹치고 아래 칸에 VIX, 밑에 기간 표(번호 · 표 줄을 누르면 그 기간을 넓혀 본다).
@@ -9981,7 +10261,7 @@ function frVixZone(v){ return v==null?'—':v<15?'평온':v<20?'보통':v<30?'�
 function frFearHist(R){
   const H0=R.fear_hist||{}, box=el('div','fdSec frSec frFH');
   box.appendChild(fdH('공포 국면 30년 — KOSPI 위에 겹친 "VIX 30 이상"인 날','주황 띠 = VIX 30~40(공포) · 진한 띠 = 40 이상(극단 공포). 번호나 아래 표 줄을 누르면 그 기간을 넓혀 본다'));
-  const D=H0.d||[], K=H0.k||[], V=H0.v||[], LV=H0.lvl||null, n=D.length;
+  const D=H0.d||[], K=H0.k||[], V=H0.v||[], LV=H0.lvl||null, n=D.length, PK=H0.pk||null, PQ=H0.pq||null;
   if(n<30){ box.appendChild(el('p','frNote','매일 자료가 아직 결과에 없다 — 위 "최신 다시"로 한 번 다시 세면 나온다(1~2분).')); return box; }
   const pos={}; D.forEach((d,i)=>{ pos[d]=i; });
   const EP=(H0.episodes||[]).map((e,k)=>Object.assign({no:k+1,nm:frEpName(e.s),a:pos[e.s],b:pos[e.e]},e)).filter(e=>e.a!=null&&e.b!=null);
@@ -9996,7 +10276,7 @@ function frFearHist(R){
     '(한국 거래일의 '+(fd/n*100).toFixed(1)+'%) · 그중 40 이상 ', el('b',null,xd.toLocaleString('ko-KR')+'일'));
   top.appendChild(sum);
   const seg=el('div','frSeg'); seg.appendChild(el('small',null,'보기'));
-  const btns=[['전체',0],['20년',20],['10년',10],['3년',3]].map(([t,y])=>{ const bt=el('button',null,t); bt.onclick=()=>{ st.sel=null; st.prev=null; st.a=cut(y); st.b=n-1; draw(); }; seg.appendChild(bt); return [bt,y]; });
+  const btns=[['전체',0],['20년',20],['10년',10],['3년',3]].map(([t,y])=>{ const bt=el('button',null,t); bt.onclick=()=>{ st.sel=null; st.prev=null; st.mark=null; st.a=cut(y); st.b=n-1; draw(); }; seg.appendChild(bt); return [bt,y]; });
   top.appendChild(seg); box.appendChild(top);
   const fig=el('div','frFig'); box.appendChild(fig);
   const leg=el('div','frFHleg');
@@ -10004,7 +10284,7 @@ function frFearHist(R){
   box.appendChild(leg);
   // 기간 표 — 최근 것 위로(번호는 오래된 것부터 · 차트 번호와 같다)
   const tw=el('div','frTblWrap frFHTbl'), tb=el('table','frTbl'), trs={};
-  const hr=el('tr'); ['#','흔히 부르는 이름','시작 ~ 끝(거래일)','VIX 30↑ · 40↑ 날','VIX 최고(뉴욕 날)','시작 때 1년 고점 대비','KOSPI 공포 전 → 끝','그 사이 최저(공포 전 대비)'].forEach(h=>hr.appendChild(el('th',null,h))); tb.appendChild(hr);
+  const hr=el('tr'); ['#','흔히 부르는 이름','시작 ~ 끝(거래일)','VIX 30↑ · 40↑ 날','VIX 최고(뉴욕 날)','시작 때 1년 고점 대비','KOSPI 공포 전 → 끝','그 사이 최저(공포 전 대비)'].concat(PK?['PBR 공포 전 → 최저 (코스피 · 코스닥)']:[]).forEach(h=>hr.appendChild(el('th',null,h))); tb.appendChild(hr);
   EP.slice().reverse().forEach(e=>{ const tr=el('tr','r'); tr.tabIndex=0;
     tr.appendChild(el('td','no',String(e.no)));
     tr.appendChild(el('td','nm',e.nm||'—'));
@@ -10015,6 +10295,7 @@ function frFearHist(R){
     tr.appendChild(el('td',frSgn(e.dd0),frPct(e.dd0,1)));
     tr.appendChild(el('td',frSgn(e.ret),fmtK(e.k0)+' → '+fmtK(e.k1)+(e.open?' 지금':'')+' ('+frPct(e.ret,1)+')'));
     tr.appendChild(el('td',frSgn(e.lo_ret),fmtK(e.lo)+' ('+frPct(e.lo_ret,1)+' · '+frDot(e.lo_d)+')'));
+    if(PK) tr.appendChild(el('td','pbr',(e.pk0==null&&e.pq0==null)?(String(e.s)<FR_PBR_FROM.k?'— (2002 전)':'—'):frPbrS(e.pk0)+' → '+frPbrS(e.pk_lo)+' · '+frPbrS(e.pq0)+' → '+frPbrS(e.pq_lo)));
     tr.onclick=()=>pick(e.no); tr.onkeydown=ev=>{ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); pick(e.no); } };
     trs[e.no]=tr; tb.appendChild(tr); });
   tw.appendChild(tb); box.appendChild(tw);
@@ -10025,6 +10306,7 @@ function frFearHist(R){
   // 기간 고르기 — 앞뒤로 넓혀 본다. 같은 기간을 다시 고르면(번호 · 표 줄) 고르기 전 범위로 돌아간다. 키보드로 골랐으면 그 번호에 초점을 돌려 둔다
   function pick(no, key){
     const e=EP.find(x=>x.no===no); if(!e) return;
+    st.mark=null;
     if(st.sel===no){ st.sel=null; const p=st.prev||{a:0,b:n-1}; st.a=p.a; st.b=p.b; st.prev=null; }
     else { if(!st.sel) st.prev={a:st.a,b:st.b}; const z=e.open?n-1:e.b, pad=Math.max(120,Math.round((z-e.a)*0.6));
       st.sel=no; st.a=Math.max(0,e.a-pad); st.b=Math.min(n-1,z+pad); }
@@ -10032,6 +10314,14 @@ function frFearHist(R){
     if(key){ const g=fig.querySelector('.frFHn[data-no="'+no+'"]'); if(g) g.focus(); }
     else fig.scrollIntoView({block:'nearest',behavior:'smooth'});
   }
+  // 다른 판에서 사건을 누르면(① 30년 차트의 점 · 청록 띠, 이번 국면 성적표, ② 사건 점 · 표 줄) — 그날 앞 90 · 뒤 290 거래일로 넓히고
+  // 산 날 세로 줄 · 60 거래일 들고 있던 구간 · 60 거래일 뒤 값을 표시한다(run = 같은 자리 국면: 시작 ~ 끝). 그날이 든 공포 기간이 있으면 같이 고른다.
+  // 푸는 건 '보기' 단추나 기간 번호로.
+  (R._link||(R._link={})).zoom=o=>{ const at=s=>{ if(pos[s]!=null) return pos[s]; const i=D.findIndex(d=>d>=s); return i<0?n-1:i; };
+    const i=at(o.buy||o.sig), i0=at(o.sig), j=o.run?(o.end?Math.max(i,at(o.end)):i):Math.min(n-1,i+60), ep=EP.find(e=>i0>=e.a&&i0<=(e.open?n-1:e.b));
+    st.prev=null; st.sel=ep?ep.no:null; st.mark={i, j, name:o.name||'', run:!!o.run, done:!!o.run||i+60<=n-1};
+    st.a=Math.max(0,Math.min(i,ep?ep.a:i)-90); st.b=Math.min(n-1,Math.max(j+60,i+290));
+    draw(); box.scrollIntoView({block:'start',behavior:'smooth'}); };
   const W=1100, T=50, H1=280, G=16, H2=96, Bt=26, L=58, Rr=54, HH=T+H1+G+H2+Bt;
   function draw(){
     const a=st.a, b=st.b, m=Math.max(1,b-a);
@@ -10075,6 +10365,16 @@ function frFearHist(R){
       const li=pos[se.lo_d];
       if(li!=null&&li>=a&&li<=b&&se.lo!=null){ svg.appendChild(svgEl('circle',{cx:X(li),cy:YK(se.lo),r:3.6,class:'frFHlo'}));
         const t=svgEl('text',{x:X(li),y:Math.min(T+H1-4,YK(se.lo)+16),class:'frFHreft','text-anchor':'middle'}); t.textContent='최저 '+fmtK(se.lo)+' ('+frPct(se.lo_ret,1)+' · '+frDot(se.lo_d)+')'; svg.appendChild(t); } }
+    // 밖에서 고른 사건 — 산 날 세로 줄 · 들고 있던 구간(옅은 금빛) · 끝 값
+    const mk=st.mark;
+    if(mk&&mk.i>=a&&mk.i<=b&&K[mk.i]!=null){ const x0=X(mk.i), x1=X(Math.min(mk.j,b)), rt=x0>W-Rr-330;
+      svg.appendChild(svgEl('rect',{x:x0,y:T,width:Math.max(1.2,x1-x0),height:H1,class:'frFHhold'}));
+      svg.appendChild(svgEl('line',{x1:x0,x2:x0,y1:T,y2:V0+H2,class:'frFHmk'}));
+      svg.appendChild(svgEl('circle',{cx:x0,cy:YK(K[mk.i]),r:4,class:'frFHmkd'}));
+      const t=svgEl('text',{x:rt?x0-7:x0+7,y:T+14,class:'frFHmkt','text-anchor':rt?'end':'start'}); t.textContent=(mk.name?mk.name+' — ':'')+(mk.run?'시작 ':'산 날 ')+frDot(D[mk.i])+' · KOSPI '+fmtK(K[mk.i]); svg.appendChild(t);
+      if(mk.done&&mk.j>mk.i&&mk.j<=b&&K[mk.j]!=null){ svg.appendChild(svgEl('line',{x1:x0,y1:YK(K[mk.i]),x2:x1,y2:YK(K[mk.j]),class:'frFHmkl'}));   // 산 날 → 끝을 잇는 점선(그 사이 수익)
+        svg.appendChild(svgEl('circle',{cx:x1,cy:YK(K[mk.j]),r:4,class:'frFHmkd e'}));
+        const t2=svgEl('text',{x:x1+8,y:YK(K[mk.j])+4,class:'frFHmkt'}); t2.textContent=(mk.run?(mk.j>=n-1?'지금 ':'끝 '):'60 거래일 뒤 ')+frPct(K[mk.j]/K[mk.i]-1,1); svg.appendChild(t2); } }
     // 기간 번호 — 띠 위, 겹치면 둘째 줄, 그래도 겹치면 작은 눈금만(표엔 다 있다)
     const rowX=[-1e9,-1e9];
     EP.forEach(e=>{ if(e.b<a||e.a>b) return; const x=(X(Math.max(e.a,a))+X(Math.min(e.b,b)))/2;
@@ -10110,6 +10410,7 @@ function frFearHist(R){
       // 단계 말은 띠와 같은 값(lvl, 반올림 전 VIX)으로 — 29.98 이 '30.0 · 공포'로 띠와 어긋나던 것(검토)
       const zn=LV?(LV[i]===2?'극단 공포':LV[i]===1?'공포':frVixZone(Math.min(V[i],29.99))):frVixZone(V[i]);
       const rows=[['KOSPI',K[i]!=null?K[i].toLocaleString('ko-KR',{maximumFractionDigits:2}):'—'],['VIX',V[i]!=null?V[i].toFixed(2)+' · '+zn:'—']];
+      if(PK) rows.push(['PBR',(PK[i]!=null?'코스피 '+PK[i].toFixed(2):'코스피 —')+' · '+(PQ&&PQ[i]!=null?'코스닥 '+PQ[i].toFixed(2):'코스닥 —')]);
       if(ep){ rows.push(['공포 기간','#'+ep.no+(ep.nm?' '+ep.nm:'')+(ep.open?' · 진행 중':'')]); if(ep.k0&&K[i]!=null) rows.push(['공포 전 대비',frPct(K[i]/ep.k0-1,1)]); }
       rows.forEach(([p,q])=>{ const r=el('div'); r.appendChild(el('span',null,p)); r.appendChild(el('em',null,q)); tp.appendChild(r); });
       tp.hidden=false;
@@ -10174,7 +10475,7 @@ function frBoard(n){
 }
 
 // 미국 공포 × 한국 손상 지도 — 칸마다 국면 수 · 국면 평균 60일 − 평소 · 90% 구간. 지금 칸은 테두리
-function frMap(M){
+function frMap(M, R){
   const box=el('div','frMapBox');
   const hd=el('div','frAH');
   hd.appendChild(el('b',null,'지금과 비슷했던 때 — 미국 공포 × 한국 손상 지도'));
@@ -10192,9 +10493,11 @@ function frMap(M){
       const cell=el('div','frMapCell '+(c.n_runs?(strong?(c.ex>0?'up':'dn'):'mid'):'na')+(c.here?' here':''));
       if(c.ex!=null){ const a=Math.min(1,Math.abs(c.ex)/0.15); cell.style.setProperty('--a',(strong?0.18+0.5*a:0.06+0.12*a).toFixed(2)); }
       if(c.here) cell.appendChild(el('em',null,'지금'));
+      const goSame=c.here&&R&&(c.runs||[]).length?()=>{ const f=(R._link||{}).same; if(f) f(true); }:null;
       cell.appendChild(el('b',null,c.n_runs?frPp(c.ex,1):'—'));
       cell.appendChild(el('small',null,c.n_runs?('위기 '+(c.n_crises||0)+' · 국면 '+c.n_runs+(c.ci?' · ['+frPp(c.ci[0],0).replace('%p','')+', '+frPp(c.ci[1],0).replace('%p','')+']':'')):'없음'));
-      cell.title=zv+' × KOSPI '+zd+' — 날 '+(c.n_days||0)+'일 · 국면 '+(c.n_runs||0)+'번 · 위기 '+(c.n_crises||0)+'번, '+M.h+'일 평균 '+frPct(c.mean)+' · 평소 대비 '+frPp(c.ex)+(c.ci?' (90% '+frCIs(c.ci)+')':' (위기 3번 미만 — 구간 안 냄)')+(c.worst!=null?' · 가장 나빴던 위기 평균 '+frPct(c.worst):'');
+      cell.title=zv+' × KOSPI '+zd+' — 날 '+(c.n_days||0)+'일 · 국면 '+(c.n_runs||0)+'번 · 위기 '+(c.n_crises||0)+'번, '+M.h+'일 평균 '+frPct(c.mean)+' · 평소 대비 '+frPp(c.ex)+(c.ci?' (90% '+frCIs(c.ci)+')':' (위기 3번 미만 — 구간 안 냄)')+(c.worst!=null?' · 가장 나빴던 위기 평균 '+frPct(c.worst):'')+(goSame?' — 누르면 위 30년 차트에 이 칸의 과거 국면을 겹친다':'');
+      if(goSame){ cell.style.cursor='pointer'; cell.onclick=goSame; }
       g.appendChild(cell);
     });
   });
@@ -10205,6 +10508,8 @@ function frMap(M){
     p.textContent='지금 칸('+here.vix+' × KOSPI '+here.dd+')'+(here.cur_start?' — 이번 국면은 '+frDot(here.cur_start)+'부터 '+here.cur_days+' 거래일째':'')+'. 과거 같은 칸 국면 '+(here.n_runs||0)+'번: '+
       ((here.runs||[]).map(r=>frDot(r.start)+'('+r.len+'일) '+frPct(r.ret,0)).join(' · ')||'—')+' (국면마다 날 평균 — 참고)'+((here.n_crises||0)<10?' — 위기가 10번이 안 돼 경향일 뿐이다.':'');
     box.appendChild(p);
+    if(R&&(here.runs||[]).length){ const bt=el('button','frChip frSameBt frSameGo'); bt.type='button'; bt.appendChild(el('i')); bt.appendChild(document.createTextNode('이 '+here.runs.length+'번을 위 30년 차트에 겹쳐 보기 ↑'));
+      bt.title='지금 칸에 있던 과거 국면을 맨 위 30년 차트에 청록 띠로 겹친다'; bt.onclick=()=>{ const f=(R._link||{}).same; if(f) f(true); }; box.appendChild(bt); }
   }
   return box;
 }
@@ -10212,11 +10517,13 @@ function frMap(M){
 function frLive(R){
   const box=el('div','frLive');
   const hd=el('div','frAH'); hd.appendChild(el('b',null,'이번 국면 성적표 — 최근 1년 안에 켜진 신호를 그날 따라 샀다면'));
-  hd.appendChild(el('span',null,'KOSPI 기준, 산 날부터 마지막 종가까지. 규칙을 고정한 '+frDot((R.rules||{}).frozen)+' 뒤에 켜진 신호만이 진짜 표본 밖 — 그 전 것은 규칙을 만들 때 이미 본 자료다.'));
+  hd.appendChild(el('span',null,'KOSPI 기준, 산 날부터 마지막 종가까지. 규칙을 고정한 '+frDot((R.rules||{}).frozen)+' 뒤에 켜진 신호만이 진짜 표본 밖 — 그 전 것은 규칙을 만들 때 이미 본 자료다. 줄을 누르면 아래 "공포 국면 30년" 차트가 그날로 넓혀진다.'));
   box.appendChild(hd);
   const t=el('table','frTbl');
   const hr=el('tr'); ['신호','신호일','산 날','지난 거래일','지금까지','그동안 가장 깊었던 하락',''].forEach(x=>hr.appendChild(el('th',null,x))); t.appendChild(hr);
-  (R.live||[]).slice(0,10).forEach(x=>{ const tr=el('tr');
+  (R.live||[]).slice(0,10).forEach(x=>{ const tr=el('tr','r'); tr.tabIndex=0;
+    const goZ=()=>{ const f=(R._link||{}).zoom; if(f) f({sig:x.sig,buy:x.buy,name:frEvName(R,x.key)}); };
+    tr.onclick=goZ; tr.onkeydown=ev=>{ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); goZ(); } };
     tr.appendChild(el('th',null,frEvName(R,x.key))); tr.appendChild(el('td',null,dDate(x.sig))); tr.appendChild(el('td',null,dDate(x.buy)));
     tr.appendChild(el('td',null,x.days+'일')); tr.appendChild(el('td',frSgn(x.ret),frPct(x.ret,1))); tr.appendChild(el('td','dn',frPct(x.mae,1)));
     tr.appendChild(el('td','dim',x.oos?'표본 밖':'')); t.appendChild(tr); });
@@ -10229,11 +10536,13 @@ function frStudy(R){
   const box=el('div','fdSec frSec');
   box.appendChild(fdH('② 과거 공포 때 샀다면','사건을 고르면 그 날들의 다음 한국 종가에 샀을 때를 같은 기간 아무 날과 맞댄다. 판정 문장은 주 지표 한 칸에만'));
   const P=R.primary||{}, ok=k=>k&&(R.studies||{})[k];
-  S.frEv=ok(S.frEv)?S.frEv:(ok(lsGet('frEv',null))?lsGet('frEv',null):P.event||'vix30');
+  frEvInit(R);
   S.frSer=FR_SER[S.frSer]?S.frSer:(FR_SER[lsGet('frSer','kospi')]?lsGet('frSer','kospi'):'kospi');
   S.frH=FR_H.includes(S.frH)?S.frH:(FR_H.includes(lsGet('frH',''))?lsGet('frH',''):String(P.h||60));
   const body=el('div');
-  const draw=()=>{ body.innerHTML=''; frStudyBody(body, R, draw); };
+  const LK=R._link||(R._link={});
+  const draw=()=>{ body.innerHTML=''; frStudyBody(body, R, draw); if(LK.chart) LK.chart(); };   // 사건을 바꾸면 ① 30년 차트의 점도 같은 사건으로
+  LK.study=draw;
   box.appendChild(body); draw();
   return box;
 }
@@ -10299,9 +10608,10 @@ function frStudyBody(body, R, redraw){
   const eps=((R.episodes||{})[key]||[]).filter(x=>x.fw&&x.fw[h]);
   const figs=el('div','frFigs');
   figs.appendChild(frCone(st.cone||[], +h, evo.name, FR_SER[ser]));
-  figs.appendChild(frStrip(eps.map(x=>({d:x.buy, v:x.fw[h].ret})), ser==='kospi', E.mean, Bs.mean, h));
+  const zf=(R._link||{}).zoom, zoomTo=zf?(sig,buy)=>zf({sig,buy,name:(frEpName(sig)?frEpName(sig)+' · ':'')+(evo.name||'')}):null;   // 점 · 표 줄을 누르면 위 '공포 국면 30년' 차트가 그때로
+  figs.appendChild(frStrip(eps.map(x=>({d:x.buy, s:x.sig, v:x.fw[h].ret})), ser==='kospi', E.mean, Bs.mean, h, zoomTo&&(q=>zoomTo(q.s,q.d))));
   body.appendChild(figs);
-  if(((R.episodes||{})[key]||[]).length) body.appendChild(frEpisodes((R.episodes||{})[key]||[]));
+  if(((R.episodes||{})[key]||[]).length) body.appendChild(frEpisodes((R.episodes||{})[key]||[], zoomTo&&(e=>zoomTo(e.sig,e.buy))));
   body.appendChild(frForest(R, ser, h, k=>{ S.frEv=k; lsSet('frEv',k); redraw(); }));
   if(R.grid&&['vix20','vix30','vix40'].includes(key)) body.appendChild(frGrid(R));
 }
@@ -10369,9 +10679,9 @@ function frCone(cone, h, name, serName){
   return box;
 }
 
-function frStrip(pts, ok, evMean, baseMean, h){
+function frStrip(pts, ok, evMean, baseMean, h, onPick){
   const box=el('div','frFig');
-  box.appendChild(el('div','frGh',h+' 거래일 뒤 사건 하나하나 — 금빛 선 = 사건 평균, 점선 = 평소 평균. 점에 마우스를 올리면 날짜'));
+  box.appendChild(el('div','frGh',h+' 거래일 뒤 사건 하나하나 — 금빛 선 = 사건 평균, 점선 = 평소 평균. 점에 마우스를 올리면 날짜'+(onPick?', 누르면 위 30년 차트가 그때로':'')));
   if(!ok){ box.appendChild(el('p','frNote','사건마다 점은 KOSPI(원화)로만 그린다 — 위에서 KOSPI 를 고른다.')); return box; }
   if(!pts.length){ box.appendChild(el('p','frNote','그릴 사건 없음')); return box; }
   const W=560, H=150, L=16, Rr=16, mid=74;
@@ -10384,7 +10694,7 @@ function frStrip(pts, ok, evMean, baseMean, h){
   svg.appendChild(svgEl('line',{x1:x(0),x2:x(0),y1:14,y2:mid+30,class:'frGl z'}));
   const placed=[];
   pts.slice().sort((a,b)=>a.v-b.v).forEach(p=>{ const X=x(p.v); let lvl=0; while(placed.some(q=>q.l===lvl&&Math.abs(q.x-X)<9)) lvl++; placed.push({x:X,l:lvl});
-    const Y=mid-(lvl%2?1:-1)*Math.ceil(lvl/2)*9; const c=svgEl('circle',{cx:X,cy:Y,r:4,class:'frPt '+(p.v>=0?'up':'dn')}); tip(c,dDate(p.d)+' 산 날 → '+frPct(p.v)); svg.appendChild(c); });
+    const Y=mid-(lvl%2?1:-1)*Math.ceil(lvl/2)*9; const c=svgEl('circle',{cx:X,cy:Y,r:4,class:'frPt '+(p.v>=0?'up':'dn')}); tip(c,dDate(p.d)+' 산 날 → '+frPct(p.v)); if(onPick){ c.classList.add('go'); c.addEventListener('click',()=>onPick(p)); } svg.appendChild(c); });
   if(baseMean!=null) svg.appendChild(svgEl('line',{x1:x(baseMean),x2:x(baseMean),y1:10,y2:mid+30,class:'frBaseL'}));
   if(evMean!=null){ svg.appendChild(svgEl('line',{x1:x(evMean),x2:x(evMean),y1:10,y2:mid+30,class:'frMeanL'})); const t=svgEl('text',{x:Math.min(W-40,Math.max(40,x(evMean))),y:9,class:'frLab m','text-anchor':'middle'}); t.textContent='평균 '+frPct(evMean); svg.appendChild(t); }
   const worst=pts.reduce((a,b)=>b.v<a.v?b:a), best=pts.reduce((a,b)=>b.v>a.v?b:a);
@@ -10394,18 +10704,20 @@ function frStrip(pts, ok, evMean, baseMean, h){
   return box;
 }
 
-function frEpisodes(eps){
+function frEpisodes(eps, onPick){
   const det=el('details','frDet');
-  const sm=el('summary'); sm.appendChild(el('b',null,'사건 '+eps.length+'번 하나하나')); sm.appendChild(el('span',null,'신호일 · 산 날 · 그때 VIX · KOSPI 낙폭 · 기간별 수익 · 60일 안 최대 추가 하락 · 바닥까지 · 되찾기까지 (KOSPI 원화)')); det.appendChild(sm);
+  const sm=el('summary'); sm.appendChild(el('b',null,'사건 '+eps.length+'번 하나하나')); sm.appendChild(el('span',null,'신호일 · 산 날 · 그때 VIX · KOSPI 낙폭 · 기간별 수익 · 60일 안 최대 추가 하락 · 바닥까지 · 되찾기까지 (KOSPI 원화)'+(onPick?' · 줄을 누르면 위 30년 차트가 그때로':''))); det.appendChild(sm);
   const wrap=el('div','frTblWrap'); const t=el('table','frTbl frEp');
-  const hr=el('tr'); ['신호일','산 날','VIX','KOSPI 고점 대비','5일','20일','60일','120일','250일','60일 안 추가 하락','바닥까지','되찾기까지'].forEach(x=>hr.appendChild(el('th',null,x))); t.appendChild(hr);
-  eps.slice().reverse().forEach(e=>{ const tr=el('tr');
+  const hr=el('tr'); ['신호일','산 날','VIX','KOSPI 고점 대비','5일','20일','60일','120일','250일','60일 안 추가 하락','바닥까지','되찾기까지'].concat(eps.some(e=>'pbr_k' in e)?['PBR 코스피 · 코스닥']:[]).forEach(x=>hr.appendChild(el('th',null,x))); t.appendChild(hr);
+  eps.slice().reverse().forEach(e=>{ const tr=el('tr',onPick?'r':null);
+    if(onPick){ tr.tabIndex=0; tr.onclick=()=>onPick(e); tr.onkeydown=ev=>{ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); onPick(e); } }; }
     tr.appendChild(el('td','d',dDate(e.sig))); tr.appendChild(el('td','d',dDate(e.buy)));
     tr.appendChild(el('td',null,e.vix!=null?e.vix.toFixed(1):'—')); tr.appendChild(el('td',frSgn(e.dd),frPct(e.dd,1)));
     FR_H.forEach(k=>{ const f=(e.fw||{})[k]; tr.appendChild(el('td',f?frSgn(f.ret):'dim',f?frPct(f.ret,1):'—')); });
     const f60=(e.fw||{})['60'], f250=(e.fw||{})['250'];
     tr.appendChild(el('td','dn',f60?frPct(f60.mae,1):'—')); tr.appendChild(el('td',null,f60?f60.trough+'일':'—'));
     const rc=f250||f60; tr.appendChild(el('td',null,rc?(rc.rec===0?'안 빠짐':rc.rec!=null?rc.rec+'일':(f250?'250일 넘게':'60일 넘게')):'—'));
+    if('pbr_k' in e) tr.appendChild(el('td','pbr',(e.pbr_k==null&&e.pbr_q==null)?(String(e.sig)<FR_PBR_FROM.k?'— (2002 전)':'—'):frPbrS(e.pbr_k)+' · '+frPbrS(e.pbr_q)));
     t.appendChild(tr); });
   wrap.appendChild(t); det.appendChild(wrap);
   return det;

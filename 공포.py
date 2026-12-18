@@ -32,6 +32,7 @@ import json
 import math
 import os
 import random
+import re
 import statistics as st
 import time
 
@@ -55,7 +56,15 @@ SERIES = {
     "aa3":     ("ecos", "817Y002", "010300000", "회사채 3년 AA-", "%"),
     "usdkrw":  ("ecos", "731Y001", "0000001", "원/달러", "원"),
     "vkospi":  ("dgk", "getDerivationProductMarketIndex_V2", "코스피 200 변동성지수", "VKOSPI (코스피200 30일 내재변동성)", "pt"),
+    "pbr_kospi":  ("krx", "kospi", None, "KOSPI PBR (KRX 가중 주가순자산비율, 2002-04~)", "배"),
+    "pbr_kosdaq": ("krx", "kosdaq", None, "KOSDAQ PBR (KRX 가중 주가순자산비율, 2005-10~)", "배"),
 }
+# KRX 지수 사이트(index.krx.co.kr 지수 상세 > 기간별, 로그인 없음) — 지수 PBR. 2026-12-16 사용자 "해당 시점 때마다 PBR 은 어땠는지 코스피와 코스닥으로".
+# KRX 는 코스피 PBR 을 2002-04-23, 코스닥을 2005-10-04 부터 준다(그 전은 0 · 빈칸). 레버리지백테스트_v2 의 kospi_pbr_import.py · kosdaq_pbr_fetch.py 와 같은 화면 · 같은 열.
+KRX_IDX_URL = "https://index.krx.co.kr"
+KRX_IDX_BLD = "/IDX/03/0304/03040101/mkd03040101T2_02"
+KRX_PBR = {"kospi": ({"idx_cd": "1001", "ind_tp_cd": "1", "idx_ind_cd": "001"}, 2002),
+           "kosdaq": ({"idx_cd": "2001", "ind_tp_cd": "2", "idx_ind_cd": "001"}, 2005)}
 DGK_URL = "https://apis.data.go.kr/1160100/GetMarketIndexInfoService_V2/%s"
 VK_MIN_N = 250                 # VKOSPI 는 2020~ 뿐이라 백분위 최소 창을 1년으로(화면에 창 길이를 적는다)
 ECOS_START = {"802Y001": "19950103", "817Y002": "19950103", "731Y001": "19950103"}
@@ -248,6 +257,52 @@ def fetch_dgk(op, idx_nm, net=True, ttl=TTL):
     return (d or {}).get("v") or {}, (d or {}).get("ts")
 
 
+def fetch_krx_pbr(name, net=True, ttl=TTL):
+    """KRX 지수 PBR(그날 종가 기준 가중 주가순자산비율) {YYYYMMDD: 값} · 받은 시각. 처음엔 PBR 이 나오는 해부터 해마다 한 번,
+    그 뒤로는 캐시 마지막 해부터만 다시 받는다(그 해 값은 통째로 덮는다 — 장중에 받은 값도 다음에 고쳐진다).
+    사이트가 robots.txt 로 자동 수집을 막아 두어 필요한 만큼만, 요청 사이 1초씩 쉰다. 한 해라도 실패하면 캐시를 안 바꾼다(다음에 다시)."""
+    path = os.path.join(CACHE, "krx_pbr_%s.json" % name)
+    d = _load(path) or {}
+    old = d.get("v") or {}
+    if old and (not net or time.time() - d.get("ts", 0) < ttl):
+        return old, d.get("ts")
+    if not net:
+        return old, d.get("ts")
+    params, y0 = KRX_PBR[name]
+    lt = time.localtime()
+    end = time.strftime("%Y%m%d", lt if lt.tm_hour >= 16 else time.localtime(time.time() - 86400))   # 16시 전 오늘 값은 장중이라 안 받는다
+    v, err, got = dict(old), None, 0
+    try:
+        import requests
+        hd = {"User-Agent": "Mozilla/5.0"}
+        for y in range(int(max(old)[:4]) if old else y0, int(end[:4]) + 1):
+            otp = requests.get(KRX_IDX_URL + "/contents/COM/GenerateOTP.jspx", params={"bld": KRX_IDX_BLD, "name": "form"}, headers=hd, timeout=30).text
+            r = requests.post(KRX_IDX_URL + "/contents/IDX/99/IDX99000001.jspx", headers=hd, timeout=90,
+                              data={"code": otp, **params, "fromdate": "%d0101" % y, "todate": min("%d1231" % y, end)})
+            rows = r.json().get("output") or []
+            got += len(rows)
+            for x in rows:
+                dd = re.sub(r"\D", "", str(x.get("trd_dd", "")))
+                try:
+                    pv = float(str(x.get("wt_stkprc_netasst_rto", "")).replace(",", ""))
+                except ValueError:
+                    continue
+                if len(dd) == 8 and dd <= end and pv > 0:
+                    v[dd] = pv
+            time.sleep(1)
+    except Exception as e:
+        err = type(e).__name__
+    if not err and got == 0:          # 응답은 왔는데 줄이 0 — 꼴이 바뀌었거나 막힘. 캐시를 새것으로 찍지 않는다(검토 12-19)
+        err = "빈 응답(줄 0)"
+    if err:
+        print("KRX PBR 받기 실패 %s: %s" % (name, err), flush=True)
+        return v, d.get("ts")
+    if len(v) > 100:
+        _save(path, {"ts": time.time(), "v": v, "src": KRX_IDX_URL + " 지수 상세 > 기간별 · " + params["idx_cd"] + " · wt_stkprc_netasst_rto"})
+        return v, time.time()
+    return old, d.get("ts")
+
+
 def fetch_all(net=True):
     """SERIES 전부 → ({이름: {날짜: 값}}, {이름: {label, unit, src, n, from, to, ts}}). 비어 돌아온 자료는 meta 에 empty=True."""
     data, meta = {}, {}
@@ -258,6 +313,9 @@ def fetch_all(net=True):
         elif src == "dgk":
             v, ts = fetch_dgk(a, b, net)
             where = "공공데이터포털 금융위원회_지수시세정보 · %s" % b
+        elif src == "krx":
+            v, ts = fetch_krx_pbr(a, net)
+            where = "KRX 지수 사이트(index.krx.co.kr) %s PBR" % ("코스피" if a == "kospi" else "코스닥")
         else:
             v, ts = fetch_ecos(a, b, net=net)
             where = "ECOS %s · %s" % (a, b)
@@ -462,7 +520,7 @@ def build_frame(data, kospi_extra=None, kosdaq_extra=None, breadth=None):
     F["vix_fresh"] = [d is not None and (i == 0 or d != F["vix_d"][i - 1]) for i, d in enumerate(F["vix_d"])]
     F["vix_chg1"] = [(F["vix"][i] / F["vix"][i - 1] - 1) if (i and F["vix_fresh"][i] and F["vix"][i] and F["vix"][i - 1]) else None
                      for i in range(len(D))]
-    for name in ("frgn", "mcap", "ktb3", "aa3", "usdkrw", "vkospi"):
+    for name in ("frgn", "mcap", "ktb3", "aa3", "usdkrw", "vkospi", "pbr_kospi", "pbr_kosdaq"):
         sd, sv = sorted_series(data.get(name) or {})
         v, dd = asof(sd, sv, D, strict=False)
         v = [x if (x is not None and xd is not None and _fresh(xd, d, 7)) else None for x, xd, d in zip(v, dd, D)]   # 일주일 넘게 묵은 값은 없음
@@ -488,6 +546,9 @@ def build_frame(data, kospi_extra=None, kosdaq_extra=None, breadth=None):
         F["breadth_n"] = [None] * len(D)
     for k in ("rv20", "dd252", "frgn20_cap", "spread_aa", "fx20", "above200"):
         F[k + "_pct"] = trailing_pct(F[k])
+    # PBR — 화면에 '그때 값 · 지난 10년 가운데 자리'로만 쓴다(사건 · 판정엔 안 쓴다). 자리는 그날 값만으로(앞날 값을 끌어온 날을 두 번 세지 않게)
+    for k in ("pbr_kospi", "pbr_kosdaq"):
+        F[k + "_pct"] = trailing_pct([v if dd == d else None for v, dd, d in zip(F[k], F[k + "_d"], D)])
     # VKOSPI — 백분위 · 사건은 그날 값만(앞날 값을 끌어온 날을 표본에 두 번 넣지 않게), 화면의 '지금'만 일주일 안의 마지막 값을 끌어온다
     F["vkospi_s"] = [v if dd == d else None for v, dd, d in zip(F["vkospi"], F["vkospi_d"], D)]
     ps = trailing_pct(F["vkospi_s"], WIN, VK_MIN_N)                          # 2020~ 뿐 — 창이 10년이 안 된다(화면에 적는다)
@@ -918,6 +979,8 @@ def episode_rows(F, rows):
         i = r["i"]
         out.append({"sig": r["sig"], "buy": r["buy"], "vix": _r(F["vix"][i], 1), "vix_d": F["vix_d"][i], "dd": _r(F["dd252"][i], 4),
                     "kospi": _r(F["kospi"][r["j"]], 2), "frgn20": _r(F["frgn20"][i], 0),
+                    "pbr_k": _r(F["pbr_kospi"][i], 2), "pbr_q": _r(F["pbr_kosdaq"][i], 2),
+                    "pbr_k_pct": _r(F["pbr_kospi_pct"][i], 0), "pbr_q_pct": _r(F["pbr_kosdaq_pct"][i], 0),
                     "fw": {str(h): {"ret": _r(x["ret"], 4), "mae": _r(x["mae"], 4), "trough": x["trough"], "rec": x["rec"]} for h, x in r["fw"].items()}})
     return out
 
@@ -1121,7 +1184,7 @@ def fear_map(F, us=None, h=MAP_H, gap=MAP_GAP):
                 if cell["n_crises"] >= 3 and bm is not None:
                     cell["ci"] = boot_groups(groups, 2000, seed=5, shift=bm)
                 if here:
-                    cell["runs"] = [{"start": D[rr[0]], "len": len(rr), "ret": _r(st.fmean(xs), 4) if xs else None}
+                    cell["runs"] = [{"start": D[rr[0]], "end": D[rr[-1]], "len": len(rr), "ret": _r(st.fmean(xs), 4) if xs else None}   # end = 그 칸에 있던 마지막 날(화면 ① 차트의 청록 띠 끝)
                                     for rr in runs for xs in [[v for j in rr for v in [fwd(j)] if v is not None]]]
             if cur_run:
                 cell["cur_start"] = D[cur_run[0]]
@@ -1187,7 +1250,13 @@ def fear_hist(F, gap=FEAR_GAP, us=None):
                      "lo": _r(K[lo], 2) if lo is not None else None, "lo_d": D[lo] if lo is not None else None,
                      "lo_ret": _r(K[lo] / k0 - 1, 4) if (k0 and lo is not None) else None,
                      "dd0": _r((F.get("dd252") or [None] * len(D))[p], 4), "open": op})
-    return {"d": D, "k": [_r(x, 2) for x in K], "v": [_r(x, 2) for x in V], "lvl": lvl, "bands": bands, "episodes": rows, "gap": gap}
+        for key, col in (("pk", "pbr_kospi"), ("pq", "pbr_kosdaq")):           # PBR — 공포 전 날 · 그 사이 가장 낮았던 값
+            P_ = F.get(col) or [None] * len(D)
+            ps = [k for k in range(a, z + 1) if P_[k] is not None]
+            rows[-1][key + "0"] = _r(P_[p], 2)
+            rows[-1][key + "_lo"] = _r(min(P_[k] for k in ps), 2) if ps else None
+    return {"d": D, "k": [_r(x, 2) for x in K], "v": [_r(x, 2) for x in V], "lvl": lvl, "bands": bands, "episodes": rows, "gap": gap,
+            "pk": [_r(x, 2) for x in (F.get("pbr_kospi") or [None] * len(D))], "pq": [_r(x, 2) for x in (F.get("pbr_kosdaq") or [None] * len(D))]}
 
 
 def chart_series(F, step=5):
@@ -1196,7 +1265,7 @@ def chart_series(F, step=5):
     2026-11-11 사용자 "VKOSPI 가 63.93 인데 그래프에 반영이 안 돼" — 처음 판은 VIX · KOSPI 만 그렸다."""
     D = F["d"]
     VK, VKD = F.get("vkospi") or [None] * len(D), F.get("vkospi_d") or [None] * len(D)
-    chart = {"d": [], "vix": [], "kospi": [], "dd": [], "vkospi": [], "vkospi_d": []}
+    chart = {"d": [], "vix": [], "kospi": [], "dd": [], "vkospi": [], "vkospi_d": [], "pbr_k": [], "pbr_q": [], "pbr_k_pct": [], "pbr_q_pct": []}
     idxs = list(range(0, len(D), step))
     if D and idxs[-1] != len(D) - 1:
         idxs.append(len(D) - 1)
@@ -1207,6 +1276,9 @@ def chart_series(F, step=5):
         chart["dd"].append(_r(F["dd252"][i], 4))
         chart["vkospi"].append(_r(VK[i], 2))
         chart["vkospi_d"].append(VKD[i] if VK[i] is not None else None)
+        for k, col in (("pbr_k", "pbr_kospi"), ("pbr_q", "pbr_kosdaq")):        # PBR(2002 · 2005~) · 지난 10년 가운데 자리
+            chart[k].append(_r((F.get(col) or [None] * len(D))[i], 2))
+            chart[k + "_pct"].append(_r((F.get(col + "_pct") or [None] * len(D))[i], 0))
     return chart
 
 

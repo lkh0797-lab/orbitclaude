@@ -38,6 +38,20 @@ LAG_MAX = 120                    # 일 — 기준일이 분기 말 + 이보다 �
 FIN_STALE = 200                  # 일 — 마지막 분기 말이 그날보다 이보다 앞서면 '사업 모름'
 VAL_CHEAP, VAL_RICH, PER_MIN_N = 30.0, 75.0, 8
 PER_RANGE = (0.0, 300.0)
+PBR_RANGE = (0.0, 50.0)          # PBR 자리(2026-12-16 보조) — 값 자리와 같은 문턱(30 · 75 · 8개)을 쓴다. 후보 정의에는 안 쓴다
+
+# 보통 종목 잣대(2026-12-16 보조) — 같은 무게 지수: 그날 바가 이어진 생존 종목의 일간 단순 수익률 평균을 날마다 잇는다.
+# KOSPI 는 시가총액 무게라 대형주 몇이 끌면 '시장 몫'(베타 × KOSPI)이 보통 종목이 겪은 것보다 크게 잡힌다 — 이 잣대로도 쪼개 나란히 보인다.
+# 갈래 · 후보 · 주 지표는 KOSPI 잣대 그대로(규칙 고정). 이 잣대의 갈래는 표시와 민감도 한 칸에만.
+EW_CLIP = 0.35                   # 하루 ±35% 밖은 자료 오류로 보고 자른다(가격제한폭 ±30%)
+EW_MIN_N = 30                    # 그날 바가 이어진 종목이 이보다 적으면 그날 지수는 움직이지 않은 것으로
+
+# 떨어진 모양(2026-12-16 보조 — 문턱은 패널 결과를 보기 전에 정함) — 낙폭 창 120 거래일을 날마다 본다.
+#   혼자 급락한 날 = 그날 종목 수익률이 같은 KSIC 2자리 동료(자기 제외 PEERS_MIN↑) 평균보다 JUMP %p 넘게 낮은 날(동료가 모자라면 같은 무게 지수 대비).
+#   동료 대비 누적 = 날마다 (종목 로그 수익률 − 동료 평균 로그 수익률)의 합, 그 가운데 혼자 급락한 날들의 몫.
+#   (처음엔 '시장 급락일 · 나머지 날'로 창 수익률을 나누려 했으나 이번 창은 KOSPI −2% 넘는 날이 120일 중 41일이라 변동성만 보여 줘 뺐다 — 2026-12-16, 패널 결과 보기 전)
+# 갈래 · 후보 · 주 지표에는 안 쓴다. 과거 패널에서 '혼자 급락한 날 없음' 대 '있음'을 참고 칸으로만 잰다(판정 문장 없음).
+JUMP = -7.0
 
 FIN_KSIC = ("64", "65", "66")
 HOLD_KSIC = ("649", "715")
@@ -53,7 +67,11 @@ RULES_LOG = [("20261027", "주 지표 · 창 120 · 갈래 ¼ · ¾ · 사업 ·
              ("20261027", "검토(찾기 · 반박 18건) 뒤 같은 날: 판정 구간을 씨앗 5개 바깥 구간으로(구간 끝이 0 에 걸쳐 씨앗에 따라 판정이 갈렸다) · "
                           "적자가 깊어진 회사를 사업↓로 · 4분기 전 값도 기준일 ≤ 그날인 것만 · 산다 = 다음 거래일(달력 자리로) — 주 지표 · 창 · 갈래 경계는 그대로"),
              ("20261028", "화면 말만 바꿈 — '휩쓸림' → '덩달아 하락'(사용자: 와닿지 않는다). 주 지표 글의 낱말이 바뀌어 지문이 바뀌었을 뿐 "
-                          "창 · 갈래 경계 · 문턱 · 숫자는 그대로")]
+                          "창 · 갈래 경계 · 문턱 · 숫자는 그대로"),
+             ("20261216", "보조만 더함 — 보통 종목(같은 무게 지수) 잣대로도 쪼갠 값 · 그 잣대 갈래로 잰 민감도 한 칸 · PBR 자리 · 1년 수익률 · 1년 고점 대비 · "
+                          "창 저점 뒤 반등 · 후보를 값 자리(싸다 · 보통 · 모름)로 가른 수. 주 지표 · 창 · 갈래 경계 · 문턱 · 후보 정의는 그대로(지문 그대로)"),
+             ("20261216", "보조만 더함 — 떨어진 모양: 혼자 급락한 날(그날 동료 평균보다 7%p 넘게 더 빠진 날) 수 · 동료 대비 누적과 그 가운데 혼자 급락한 날들의 몫. "
+                          "문턱 −7%p 는 패널 결과를 보기 전에 정함. 과거 패널 비교는 참고 칸만(판정 문장 없음)")]
 PRIMARY = {"text": "달말 패널(2013-01~)에서 120 거래일 수익률 −20% 이하 · 사업↑ 인 행만 놓고, 덩달아 하락 평균 12개월 초과수익 − 회사 탓 평균 12개월 초과수익 "
                    "(초과 = 종목 − 같은 날 전 종목 평균). 구간은 해 덩어리 · 회사 단위 부트스트랩 90% 가운데 넓은 쪽, 중앙값도 같은 식. "
                    "2026-10-27 설계 때 정함(자료를 받은 날 · 외부 검증 없음)",
@@ -217,6 +235,54 @@ def per_zone(points, t, px):
         return {"per": per, "pct": None, "zone": None, "n": len(hist)}
     pct = sum(1 for v in hist if v <= per) / len(hist) * 100
     return {"per": per, "pct": pct, "zone": val_zone(pct), "n": len(hist)}
+
+
+def pbr_zone(points, t, px):
+    """PBR 자리(보조 — 후보 정의에 안 쓴다). 그날 종가 px × 마지막으로 안 주식 수(지금 기준) ÷ 마지막으로 안 자본총계(비지배 포함),
+    자기 역사 = 기준일 ≤ t 인 분기마다 (공시일 주가 × 주식 수 ÷ 자본총계) — PBR_RANGE 안 · 'cut' 아닌 것 8개↑ 속 자리.
+    주가 · 주식 수는 둘 다 지금 기준(수정)이라 곱이 그때 시가총액이다. → {pbr, pct, zone, n} · 못 재면 zone None."""
+    K = known_points(points, t)
+    if not K or px is None:
+        return {"pbr": None, "pct": None, "zone": None, "n": 0}
+    last = K[-1]
+    sh, eq = _num(last.get("주식수")), _num(last.get("자본총계"))
+    pbr = px * sh / eq if (sh and sh > 0 and eq and eq > 0) else None
+    hist = []
+    for x in K:
+        p, s, e = _num(x.get("주가")), _num(x.get("주식수")), _num(x.get("자본총계"))
+        if p and s and e and p > 0 and s > 0 and e > 0 and "cut" not in (x.get("품질") or []):
+            v = p * s / e
+            if PBR_RANGE[0] < v < PBR_RANGE[1]:
+                hist.append(v)
+    if pbr is None or not (PBR_RANGE[0] < pbr < PBR_RANGE[1]) or len(hist) < PER_MIN_N:
+        return {"pbr": pbr, "pct": None, "zone": None, "n": len(hist)}
+    pct = sum(1 for v in hist if v <= pbr) / len(hist) * 100
+    return {"pbr": pbr, "pct": pct, "zone": val_zone(pct), "n": len(hist)}
+
+
+def ew_daily(rets, clip=EW_CLIP, min_n=EW_MIN_N):
+    """그날 이어진 종목들의 일간 단순 수익률 목록 → 같은 무게 평균(±clip 으로 자름). 종목이 min_n 보다 적으면 0(그날 지수는 그대로)."""
+    v = [max(-clip, min(clip, x)) for x in rets if x is not None and math.isfinite(x)]
+    return sum(v) / len(v) if len(v) >= min_n else 0.0
+
+
+def shape_of(ri, peer, jump=JUMP):
+    """떨어진 모양(순수 — 같은 길이의 날별 목록). ri = 그날 종목 단순 수익률, peer = 그날 동료 평균(또는 같은 무게 지수), 없는 날은 None.
+    → jd_n(혼자 급락한 날 수) · jd_i(동료 대비 가장 크게 빠진 혼자 급락일의 자리) · jd_gap(그날 동료 대비 %p) ·
+      rel_log(둘 다 있는 날마다 log(1+종목) − log(1+동료) 의 합) · jd_rel_log(그 가운데 혼자 급락한 날들의 합)."""
+    jd_n, jd_i, jd_gap, rel, jd_rel = 0, None, None, 0.0, 0.0
+    for k, (r, p) in enumerate(zip(ri, peer)):
+        if r is None or p is None or not (math.isfinite(r) and math.isfinite(p)) or r <= -1 or p <= -1:
+            continue
+        d = math.log1p(r) - math.log1p(p)
+        rel += d
+        g = (r - p) * 100
+        if g <= jump:
+            jd_n += 1
+            jd_rel += d
+            if jd_gap is None or g < jd_gap:
+                jd_i, jd_gap = k, g
+    return {"jd_n": jd_n, "jd_i": jd_i, "jd_gap": jd_gap, "rel_log": rel, "jd_rel_log": jd_rel}
 
 
 def val_zone(pct):
@@ -425,9 +491,13 @@ def rules_hash():
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:12]
 
 
-def headline(n_drop, n_swept, n_up, n_cand):
-    """머리 한 줄 — 고정 틀(생성 문장 없음). 숫자만 다르다. n_up = 덩달아 하락 가운데 사업↑, n_cand = 그중 값 자리까지 비싸지 않은 후보."""
+def headline(n_drop, n_swept, n_up, n_cand, val_split=None):
+    """머리 한 줄 — 고정 틀(생성 문장 없음). 숫자만 다르다. n_up = 덩달아 하락 가운데 사업↑, n_cand = 그중 값 자리가 비싸다가 아닌 후보.
+    val_split = 후보를 값 자리로 가른 수 {cheap, mid, none} — '비싸다 아님'에는 값 자리를 못 잰 회사(모름)도 들어 있어 따로 적는다(2026-12-16)."""
     if not n_drop:
         return "120 거래일에 20% 넘게 빠진 회사가 없다"
-    return ("120 거래일에 20%% 넘게 빠진 회사 %d곳 — 그중 %d곳은 낙폭의 4분의 3 넘게가 시장 · 업종 몫(덩달아 하락), 그중 %d곳은 사업이 올라가고, "
-            "값 자리까지 비싸지 않은 곳(후보)은 %d곳" % (n_drop, n_swept, n_up, n_cand))
+    s = ("120 거래일에 20%% 넘게 빠진 회사 %d곳 — 그중 %d곳은 낙폭의 4분의 3 넘게가 시장 · 업종 몫(덩달아 하락), 그중 %d곳은 사업이 올라가고, "
+         "값 자리가 비싸다가 아닌 곳(후보)은 %d곳" % (n_drop, n_swept, n_up, n_cand))
+    if val_split and n_cand:
+        s += "(싸다 %d · 보통 %d · 값 자리 모름 %d)" % (val_split.get("cheap", 0), val_split.get("mid", 0), val_split.get("none", 0))
+    return s

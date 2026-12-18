@@ -112,7 +112,8 @@ def _series(n, beta, kospi, own_tail=0.0, seed=1):
     return out
 
 
-def test_panel_day_decomposes_and_classifies():
+def test_panel_day_decomposes_and_classifies(monkeypatch):
+    monkeypatch.setattr(TOOL.SW, "EW_MIN_N", 2)                     # 종목 넷뿐 — 같은 무게 지수가 움직이게 하한을 낮춘다
     N = 1200
     import random
     rng = random.Random(7)
@@ -136,6 +137,20 @@ def test_panel_day_decomposes_and_classifies():
     assert 0.25 <= by["A"]["b"] <= 2.5 and by["A"]["nb"] >= TOOL.SW.BETA_MIN_N
     # 동료가 5곳 미만이라 업종 몫은 0
     assert by["A"]["sec"] == 0.0 and not by["A"]["has_sec"]
+    # 보통 종목 잣대(같은 무게 지수) — 같은 항등식, 갈래도 매겨진다(표시 · 민감도용)
+    assert C.E is not None and len(C.E) == N and C.E[0] == 1.0
+    for c in ("A", "B"):
+        x = by[c]
+        assert x["b_ew"] is not None and abs(x["mkt_ew"] + x["sec_ew"] + x["own_ew"] - x["r"]) < 1e-9 and x["cls_ew"] in ("swept", "mixed", "own")
+    assert by["B"]["share_ew"] > by["A"]["share_ew"]
+    # 흐름 — 고점 대비 ≤ 0 · 반등 ≥ 0, 저점 · 고점이 몇 자리 전인지
+    f = TOOL.flow_of(C, "A", N - 1, by["A"]["px"])
+    assert f["dd_hi"] <= 0 and f["reb"] >= 0 and 0 <= f["lo_ago"] <= TOOL.SW.W and 0 <= f["hi_ago"] <= 252
+    assert TOOL.flow_of(C, "없음", N - 1, 1.0)["dd_hi"] is None
+    # 떨어진 모양 — 갈래가 있는 행엔 날별 비교 값이 붙고, 동료 대비 누적은 로그 차의 합이라 유한하다
+    for r in out:
+        if r["cls"] is not None:
+            assert r["jd_n"] is not None and r["jd_n"] >= 0 and r["rel_log"] is not None
     # 창 앞 자료가 모자라면 비어 있다
     out2, _, s2 = TOOL.panel_day(C, list(series), 300, forward=False)
     assert out2 == [] and s2.get("skip")
@@ -149,3 +164,22 @@ def test_month_ends_and_headline_counts():
     D = ["20130128", "20130129", "20130130", "20130131", "20130201", "20130228", "20130301"]
     assert TOOL.month_ends(D, "20130101", "20130228") == [3, 5]
     assert TOOL.month_ends(D, "20130201", "20130201") == []
+
+
+def test_evidence_export_calendar_months_and_fresh_backlog(tmp_path, monkeypatch):
+    """검토 12-19 — 수출: 빈 달은 두 해 모두 0(있는 달만 고르면 다른 달을 견준다) · 수주: 시작 보고서가 묵거나 값 없는 보고서 뒤면 안 쓴다."""
+    monkeypatch.setattr(TOOL, "CACHE", str(tmp_path))
+    (tmp_path / "수주").mkdir()
+    sr = {"202507": 80.0, "202508": 80.0, "202509": 10.0, "202510": 90.0, "202511": 10.0, "202609": 30.0, "202611": 22.0}
+    items = {"A": {"status": "ok", "series": sr}}
+    ev = TOOL.evidence("A", "20260624", "20261217", items)
+    assert ev["exp"]["m0"] == "202607" and ev["exp"]["m1"] == "202611"
+    assert abs(ev["exp"]["win"] - (52.0 / 270.0 - 1)) < 1e-9                 # 7~11월 두 해 모두 — 예전 식은 +160%
+    def bl(d):
+        (tmp_path / "수주" / "A.json").write_text(json.dumps(d), encoding="utf-8")
+        return TOOL.evidence("A", "20260624", "20261217", {}).get("bl")
+    assert bl({"20220816000001": {"value": 100}, "20221114000001": {"none": True}, "20261112000001": {"value": 210}}) is None   # 시작이 값 없는 보고서
+    assert bl({"20250814000001": {"value": 100}, "20261112000001": {"value": 210}}) is None                                   # 시작이 200일 넘게 묵음
+    b = bl({"20260515000001": {"value": 100}, "20260814000001": {"value": 150}, "20261112000001": {"value": 210}})
+    assert b["d0"] == "20260515" and b["d1"] == "20261112" and abs(b["chg"] - 1.1) < 1e-9
+    assert bl({"20260515000001": {"value": 100}, "20261112000001": {"none": True}}) is None                                   # 끝이 값 없는 보고서

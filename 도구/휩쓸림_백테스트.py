@@ -173,17 +173,91 @@ class Ctx:
         i1 = int(np.searchsorted(x["kp"], p, side="right"))
         return i1 - i0 >= SW.LIVE_BARS
 
-    def beta(self, c, p0, win=SW.BETA_WIN):
-        """낙폭 창이 시작하는 자리 p0 앞 win 거래일의 바들로 OLS 베타(일간 로그 수익률, 같은 바 사이 KOSPI). 바가 적으면 None."""
+    def ensure_ew(self):
+        """보통 종목 잣대(2026-12-16 보조) — 같은 무게 지수 self.E(달력 자리마다 수준, 첫 자리 1)와 종목마다 같은 바 사이 지수 로그 수익률 mm_ew.
+        그날 수익률 = 앞 달력 자리에도 바가 있던 종목들의 단순 수익률 평균(SW.ew_daily — ±35% 자름 · 30종목 미만이면 0). 한 번만 만든다."""
+        if getattr(self, "E", None) is not None:
+            return
+        n = len(self.D)
+        tot, cnt = np.zeros(n), np.zeros(n)
+        for x in self.px.values():
+            kp, cl = x["kp"], x["cl"]
+            if len(kp) < 2:
+                continue
+            nxt = kp[1:] == kp[:-1] + 1
+            r = cl[1:] / cl[:-1] - 1
+            ok = nxt & np.isfinite(r)
+            np.add.at(tot, kp[1:][ok], np.clip(r[ok], -SW.EW_CLIP, SW.EW_CLIP))
+            np.add.at(cnt, kp[1:][ok], 1)
+        day = np.where(cnt >= SW.EW_MIN_N, tot / np.maximum(cnt, 1), 0.0)
+        day[0] = 0.0
+        self.E = np.cumprod(1 + day)
+        self.ew_n = cnt
+        lE = np.log(self.E)
+        for x in self.px.values():
+            x["mm_ew"] = np.diff(lE[x["kp"]])
+
+    def ensure_daily(self):
+        """떨어진 모양(2026-12-16 보조)용 — 종목 × 달력 자리 일간 단순 수익률(앞 자리에 바가 있을 때만, ±35% 자름) · 업종(KSIC 2자리)마다 날별 합 · 수,
+        KOSPI · 같은 무게 지수 날별 수익률. 한 번만 만든다."""
+        if getattr(self, "Rm", None) is not None:
+            return
+        self.ensure_ew()
+        codes = list(self.px)
+        self.ci = {c: i for i, c in enumerate(codes)}
+        n = len(self.D)
+        Rm = np.full((len(codes), n), np.nan)
+        for c, x in self.px.items():
+            kp, cl = x["kp"], x["cl"]
+            if len(kp) < 2:
+                continue
+            nxt = kp[1:] == kp[:-1] + 1
+            r = cl[1:] / cl[:-1] - 1
+            Rm[self.ci[c], kp[1:][nxt]] = np.clip(r[nxt], -SW.EW_CLIP, SW.EW_CLIP)
+        self.Rm = Rm
+        self.secS = {}
+        for sec in {v for v in self.sec.values() if v}:
+            idx = [self.ci[c] for c in codes if self.sec.get(c) == sec]
+            sub = Rm[idx]
+            self.secS[sec] = (np.nansum(sub, axis=0), np.sum(~np.isnan(sub), axis=0))
+        self.eday = np.concatenate([[np.nan], self.E[1:] / self.E[:-1] - 1])
+
+    def shape(self, c, p0, p_t):
+        """떨어진 모양 — 낙폭 창(p0 뒤 첫 날 ~ p_t) 날마다 종목 · 동료 평균(자기 제외 PEERS_MIN↑, 아니면 같은 무게 지수) → SW.shape_of.
+        jd_d(가장 큰 혼자 급락일 날짜) · jd_r(그날 종목 수익률)를 더한다. 못 재면 None."""
+        self.ensure_daily()
+        i = self.ci.get(c)
+        if i is None:
+            return None
+        w = slice(p0 + 1, p_t + 1)
+        ri = self.Rm[i, w]
+        ed = self.eday[w]
+        peer = ed.copy()
+        sec = self.sec.get(c)
+        if sec in self.secS:
+            S, N = self.secS[sec]
+            have = ~np.isnan(ri)
+            ns = N[w] - have
+            ss = S[w] - np.where(have, ri, 0.0)
+            peer = np.where(ns >= SW.PEERS_MIN, ss / np.maximum(ns, 1), ed)
+        f = lambda v: None if (v is None or not np.isfinite(v)) else float(v)
+        out = SW.shape_of([f(v) for v in ri], [f(v) for v in peer])
+        k = out["jd_i"]
+        out["jd_d"] = self.D[p0 + 1 + k] if k is not None else None
+        out["jd_r"] = float(ri[k]) if k is not None else None
+        return out
+
+    def beta(self, c, p0, win=SW.BETA_WIN, key="mm"):
+        """낙폭 창이 시작하는 자리 p0 앞 win 거래일의 바들로 OLS 베타(일간 로그 수익률, 같은 바 사이 KOSPI — key="mm_ew" 면 같은 무게 지수). 바가 적으면 None."""
         x = self.px.get(c)
-        if x is None:
+        if x is None or key not in x:
             return None, 0
         i0 = int(np.searchsorted(x["kp"], p0 - win, side="left"))
         i1 = int(np.searchsorted(x["kp"], p0, side="right"))
         n = i1 - i0
         if n < SW.BETA_MIN_N:
             return None, n
-        ys, xs = x["rr"][i0:i1 - 1], x["mm"][i0:i1 - 1]
+        ys, xs = x["rr"][i0:i1 - 1], x[key][i0:i1 - 1]
         if len(xs) < 2:
             return None, n
         xm, ym = xs.mean(), ys.mean()
@@ -219,6 +293,7 @@ def panel_day(C, codes, p_t, forward=True, windows=(SW.W,) + SW.W_SENS):
     돌려주는 것: (갈래가 있는 행들[창 120 기준으로 r ≤ −20 인 회사] + 적격 전 종목의 초과수익 묶음, 그날 요약)."""
     D = C.D
     t = D[p_t]
+    C.ensure_ew()
     base = {}
     for w in windows:
         p0 = p_t - w
@@ -237,6 +312,9 @@ def panel_day(C, codes, p_t, forward=True, windows=(SW.W,) + SW.W_SENS):
             if bs is None:
                 continue
             rows[c] = {"r": r, "b": bs, "b_raw": b, "nb": nb}
+            if w == SW.W:                                                     # 보통 종목 잣대 베타(같은 창 앞 250 거래일, 같은 반 당김)
+                be, _ = C.beta(c, p0, key="mm_ew")
+                rows[c]["b_ew"] = SW.shrink(be)
         # 업종 동료(자기 제외 PEERS_MIN 이상) 평균 r · 평균 β
         grp = {}
         for c, x in rows.items():
@@ -255,7 +333,23 @@ def panel_day(C, codes, p_t, forward=True, windows=(SW.W,) + SW.W_SENS):
             x["share"] = SW.own_share(x["r"] * 100, x["own"] * 100)
             x["cls"] = SW.cls_of(x["r"] * 100, x["own"] * 100)
             x["cls_s"] = SW.cls_of(x["r"] * 100, x["own"] * 100, share=SW.SHARE_SENS)
-        base[w] = {"m": m, "rows": rows}
+        m_ew = None
+        if w == SW.W:
+            # 보통 종목 잣대 — 같은 동료(자기 제외 PEERS_MIN↑)로 평균 r · 평균 β_ew. 보조라 갈래 · 후보에는 안 쓴다
+            m_ew = float(C.E[p_t] / C.E[p0] - 1)
+            for c, x in rows.items():
+                be = x.get("b_ew")
+                x["mkt_ew"] = x["sec_ew"] = x["own_ew"] = x["share_ew"] = x["cls_ew"] = None
+                if be is None:
+                    continue
+                peers = [y for y in grp.get(C.sec.get(c)) or [] if y != c and rows[y].get("b_ew") is not None] if C.sec.get(c) else []
+                r_s = sum(rows[y]["r"] for y in peers) / len(peers) if len(peers) >= SW.PEERS_MIN else None
+                b_s = sum(rows[y]["b_ew"] for y in peers) / len(peers) if len(peers) >= SW.PEERS_MIN else None
+                d = SW.decompose(x["r"], m_ew, be, r_s, b_s)
+                x["mkt_ew"], x["sec_ew"], x["own_ew"] = d["mkt"], d["sec"], d["own"]
+                x["share_ew"] = SW.own_share(x["r"] * 100, d["own"] * 100)
+                x["cls_ew"] = SW.cls_of(x["r"] * 100, d["own"] * 100)
+        base[w] = {"m": m, "m_ew": m_ew, "rows": rows}
     main = base[SW.W]["rows"]
     # 앞 수익률 — 적격 전 종목 평균을 그날 기준으로(같은 통계 — 평균끼리)
     fwd = {}
@@ -275,23 +369,29 @@ def panel_day(C, codes, p_t, forward=True, windows=(SW.W,) + SW.W_SENS):
         px_t, _ = C.close_at(c, p_t)
         bz = SW.biz_of(C.pts.get(c) or [], t)
         vz = SW.per_zone(C.pts.get(c) or [], t, px_t)
+        pz = SW.pbr_zone(C.pts.get(c) or [], t, px_t)
         row = {"code": c, "t": t, "px": px_t, "r": x["r"], "m": base[SW.W]["m"], "b": x["b"], "b_raw": x["b_raw"], "nb": x["nb"],
                "mkt": x["mkt"], "sec": x["sec"], "own": x["own"], "has_sec": x["has_sec"], "n_peers": x["n_peers"], "r_s": x["r_s"],
                "share": x["share"], "cls": x["cls"], "cls_s": x["cls_s"],
                "biz": bz.get("cls"), "dm": bz.get("dm"), "g_op": bz.get("g_op"), "g_rev": bz.get("g_rev"), "turn": bz.get("turn"), "lab": bz.get("lab"),
                "known": bz.get("known"), "biz_why": bz.get("why"), "opm": bz.get("opm"),
                "val": vz.get("zone"), "per": vz.get("per"), "pct": vz.get("pct"), "val_n": vz.get("n"),
-               "elig": elig, "fin": C.fin.get(c, False), "hold": C.hold.get(c, False), "sec2": C.sec.get(c)}
+               "elig": elig, "fin": C.fin.get(c, False), "hold": C.hold.get(c, False), "sec2": C.sec.get(c),
+               "b_ew": x.get("b_ew"), "mkt_ew": x.get("mkt_ew"), "sec_ew": x.get("sec_ew"), "own_ew": x.get("own_ew"), "share_ew": x.get("share_ew"),
+               "cls_ew": x.get("cls_ew"), "pbr": pz.get("pbr"), "pbr_pct": pz.get("pct"), "pbr_zone": pz.get("zone"), "pbr_n": pz.get("n")}
         for w in SW.W_SENS:
             y = base[w]["rows"].get(c)
             row["r%d" % w] = y["r"] if y else None
             row["cls%d" % w] = y["cls"] if y else None
         row["cand"] = SW.is_cand(row)
+        sh = C.shape(c, p_t - SW.W, p_t) if (row["cls"] is not None or row.get("cls_ew") is not None) else None
+        for k in ("jd_n", "jd_gap", "rel_log", "jd_rel_log", "jd_d", "jd_r"):
+            row[k] = sh.get(k) if sh else None
         if forward:
             f = fwd.get(c) or {}
             for hk in SW.HORIZONS:
                 row["f" + hk] = f.get(hk)
-        if row["cls"] is not None or any(row.get("cls%d" % w) for w in SW.W_SENS):
+        if row["cls"] is not None or row.get("cls_ew") is not None or any(row.get("cls%d" % w) for w in SW.W_SENS):
             out.append(row)
         if elig:
             elig_rows.append(row)
@@ -309,8 +409,52 @@ def panel_day(C, codes, p_t, forward=True, windows=(SW.W,) + SW.W_SENS):
             "n_drop": sum(1 for r in cls_rows if r["elig"]), "n_swept": sum(1 for r in cls_rows if r["elig"] and r["cls"] == "swept"),
             "n_mixed": sum(1 for r in cls_rows if r["elig"] and r["cls"] == "mixed"), "n_own": sum(1 for r in cls_rows if r["elig"] and r["cls"] == "own"),
             "n_swept_up": sum(1 for r in cls_rows if r["elig"] and r["cls"] == "swept" and r["biz"] == "up"),
-            "n_cand": sum(1 for r in cls_rows if r["cand"]), "mean_12m": base[SW.W].get("mean_12m"), "n_12m": base[SW.W].get("n_12m")}
+            "n_cand": sum(1 for r in cls_rows if r["cand"]), "mean_12m": base[SW.W].get("mean_12m"), "n_12m": base[SW.W].get("n_12m"),
+            "m_ew": base[SW.W].get("m_ew"), "r_med": SW._median([x["r"] for x in main.values()]), "r_mean": SW._mean([x["r"] for x in main.values()]),
+            "n_drop_ew": sum(1 for r in out if r["elig"] and r.get("cls_ew") is not None),
+            "n_swept_ew": sum(1 for r in out if r["elig"] and r.get("cls_ew") == "swept")}
     return out, elig_rows, summ
+
+
+EP_MIN = 10                        # 과거 사례(2026-12-16 보조) — 후보가 이만큼 이상인 달이 이어진 구간마다 후보가 가장 많은 달 하나
+
+
+def episodes(C, rows, months, nmin=EP_MIN):
+    """과거에 후보가 무더기로 나온 달 — 그 달 후보 명단과 1년 뒤(산 날 다음 거래일부터 252 거래일) 결과, 같은 달 '회사 탓 · 사업↑' 평균.
+    생존 종목 패널이라 그 뒤 상장폐지된 회사는 없다(명단에서 빠져 있다)."""
+    runs, cur = [], []
+    for s in months:
+        if (s.get("n_cand") or 0) >= nmin:
+            cur.append(s)
+        elif cur:
+            runs.append(cur); cur = []
+    if cur:
+        runs.append(cur)
+    by_t = {}
+    for r in rows:
+        if r.get("elig") and r.get("cls") is not None:
+            by_t.setdefault(r["t"], []).append(r)
+    out = []
+    for run in runs:
+        s = max(run, key=lambda x: x["n_cand"])
+        R_ = by_t.get(s["t"]) or []
+        cand = [r for r in R_ if r.get("cand")]
+        own = [r for r in R_ if r.get("cls") == "own" and r.get("biz") == "up"]
+        sw = [r for r in R_ if r.get("cls") == "swept" and r.get("biz") == "up"]
+        lst = []
+        for r in sorted(cand, key=lambda x: -(x.get("ex12m") if x.get("ex12m") is not None else -1e9)):
+            nm, mk = C.names.get(r["code"], (r["code"], None))
+            lst.append({"code": r["code"], "name": nm, "sec": SW.KSIC2.get(r.get("sec2") or "", r.get("sec2")), "r": r_(r["r"] * 100, 1),
+                        "f12": r_(r["f12m"] * 100, 1) if r.get("f12m") is not None else None, "ex12": r_(r.get("ex12m"), 1),
+                        "val": r.get("val"), "jd_n": r.get("jd_n"), "cls_ew": r.get("cls_ew")})
+        out.append({"t": s["t"], "run": [run[0]["t"], run[-1]["t"]], "kospi_dd": r_(s.get("kospi_dd"), 1), "m": r_((s.get("m") or 0) * 100, 1),
+                    "n_cand": len(cand), "n_drop": s.get("n_drop"), "cand": SW.summ([r["ex12m"] for r in cand if r.get("ex12m") is not None]),
+                    "swept_up": SW.summ([r["ex12m"] for r in sw if r.get("ex12m") is not None]),
+                    "own_up": SW.summ([r["ex12m"] for r in own if r.get("ex12m") is not None]),
+                    "cand_jd0": SW.summ([r["ex12m"] for r in cand if r.get("ex12m") is not None and r.get("jd_n") == 0]),
+                    "cand_jd1": SW.summ([r["ex12m"] for r in cand if r.get("ex12m") is not None and (r.get("jd_n") or 0) >= 1]),
+                    "rows": lst})
+    return {"nmin": nmin, "list": out}
 
 
 def month_ends(D, start, end):
@@ -324,7 +468,7 @@ def month_ends(D, start, end):
 
 # ---------------------------------------------------------------- 패널 검증
 def _slim(r, keys=("code", "t", "r", "b", "mkt", "sec", "own", "share", "cls", "cls_s", "biz", "val", "elig", "cand", "ex6m", "ex12m", "sec2",
-                   "r60", "cls60", "r250", "cls250")):
+                   "r60", "cls60", "r250", "cls250", "cls_ew", "jd_n", "f12m")):
     return {k: r.get(k) for k in keys}
 
 
@@ -342,7 +486,7 @@ def study(C, codes, nboot):
         if s["n_elig"] < 100 or s.get("mean_12m") is None:
             log("  달말 %s 뺌 — 적격 %d · 12개월 수익 있는 종목 %s" % (s["t"], s["n_elig"], s.get("n_12m")))
             continue
-        rows.extend(_slim(r) for r in out if r["cls"] is not None or any(r.get("cls%d" % w) for w in SW.W_SENS))
+        rows.extend(_slim(r) for r in out if r["cls"] is not None or r.get("cls_ew") is not None or any(r.get("cls%d" % w) for w in SW.W_SENS))
         elig_all.extend({"code": r["code"], "t": r["t"], "ex6m": r.get("ex6m"), "ex12m": r.get("ex12m"), "biz": r.get("biz"), "val": r.get("val")} for r in el)
         months.append(s)
         if k % 12 == 0:
@@ -391,6 +535,21 @@ def study(C, codes, nboot):
     A2 = [r for r in up if r["cls_s"] == "swept"]
     B2 = [r for r in up if r["cls_s"] == "own"]
     res["sens"]["share"] = dict(SW.compare(A2, B2, "ex12m", nboot, seed=23), n_a=len(A2), n_b=len(B2), what="갈래 경계 ⅓ · ⅔")
+    # 떨어진 모양(2026-12-16 보조, 문턱은 결과를 보기 전에 정함) — 혼자 급락한 날 없음 대 있음. 참고 칸(판정 문장은 주 지표에만)
+    shp = {}
+    for key, base_rows in (("drop_up", up), ("swept_up", A)):
+        z = [r for r in base_rows if r.get("jd_n") == 0]
+        o = [r for r in base_rows if (r.get("jd_n") or 0) >= 1]
+        cmp_ = SW.compare(z, o, "ex12m", nboot, seed=40 + len(shp), vs="혼자 급락한 날 있음", nseed=1)     # 참고 칸 — 씨앗 하나
+        cmp_.pop("verdict", None)
+        shp[key] = {"none": SW.vs_base(z, "ex12m", nboot, seed=42 + len(shp)), "some": SW.vs_base(o, "ex12m", nboot, seed=44 + len(shp)), "diff": cmp_}
+    shp["jump"] = SW.JUMP
+    res["shape"] = shp
+    res["episodes"] = episodes(C, rows, months)
+    # 잣대 — 보통 종목(같은 무게 지수)으로 쪼갠 갈래(2026-12-16 보조, 결과를 보고 고른 것 아님 — 지금 판의 KOSPI 쏠림을 보고 더한 칸)
+    Ee = [r for r in rows if r["elig"] and r.get("cls_ew") is not None and r["biz"] == "up"]
+    Ae, Be = [r for r in Ee if r["cls_ew"] == "swept"], [r for r in Ee if r["cls_ew"] == "own"]
+    res["sens"]["ew"] = dict(SW.compare(Ae, Be, "ex12m", nboot, seed=30), n_a=len(Ae), n_b=len(Be), what="잣대 보통 종목(같은 무게 지수)")
     for w in SW.W_SENS:
         Ew = [r for r in rows if r["elig"] and r.get("cls%d" % w) is not None and r["biz"] == "up"]
         Aw = [r for r in Ew if r["cls%d" % w] == "swept"]
@@ -407,6 +566,118 @@ def study(C, codes, nboot):
 
 
 # ---------------------------------------------------------------- 지금 판
+def flow_of(C, c, p_t, px, w=SW.W):
+    """흐름(2026-12-16 보조, 표시만) — 1년(252 거래일) 고점 대비 · 낙폭 창 안 저점 뒤 반등 · 저점이 몇 거래일 전이었나. 못 재면 None 들."""
+    x = C.px.get(c)
+    out = {"dd_hi": None, "hi_ago": None, "reb": None, "lo_ago": None}
+    if x is None or px is None:
+        return out
+    kp, cl = x["kp"], x["cl"]
+    i1 = int(np.searchsorted(kp, p_t, side="right"))
+    i0 = int(np.searchsorted(kp, p_t - 252, side="left"))
+    if i1 - i0 >= 2:
+        j = i0 + int(np.argmax(cl[i0:i1]))
+        out["dd_hi"], out["hi_ago"] = px / float(cl[j]) - 1, int(p_t - kp[j])
+    iw = int(np.searchsorted(kp, p_t - w, side="left"))
+    if i1 - iw >= 2:
+        j = iw + int(np.argmin(cl[iw:i1]))
+        out["reb"], out["lo_ago"] = px / float(cl[j]) - 1, int(p_t - kp[j])
+    return out
+
+
+def _ym_prev(m):
+    return "%04d%s" % (int(m[:4]) - 1, m[4:])
+
+
+BL_MAX_AGE = 200          # 수주 잔고 시작 보고서가 창 시작보다 이 날 수 넘게 묵으면 안 쓴다(분기 보고서 한 번 + 여유)
+
+
+def _months(after, upto):
+    """after 다음 달부터 upto 까지 YYYYMM 목록(달력 달)."""
+    y, m = int(after[:4]), int(after[4:6])
+    out = []
+    while True:
+        m += 1
+        if m > 12:
+            y, m = y + 1, 1
+        k = "%04d%02d" % (y, m)
+        if k > upto:
+            return out
+        out.append(k)
+
+
+def _cal_shift(d, days):
+    import datetime as _dt
+    return (_dt.datetime.strptime(d[:8], "%Y%m%d") + _dt.timedelta(days=days)).strftime("%Y%m%d")
+
+
+def evidence(code, d0, d1, exp_items):
+    """빠지는 동안의 사업 증거(2026-12-16 보조, 표시만 · 과거 재현 없음) — 다른 탭 캐시를 그대로 읽는다.
+    exp = 수출 추적(지역 · 품목 통관 수출로 본 그 회사 통로): 낙폭 창 안 달들(d0 다음 달 ~ 마지막 달) 합 ÷ 1년 전 같은 달들 합 − 1 · 등급 · 상태.
+    bl  = 수주 잔고(정기보고서 수주상황): 창 시작 전 마지막 보고서(값 있고 BL_MAX_AGE 일 안) → d1 까지 마지막 보고서(값 있고 창 시작 뒤) 변화(접수일 기준).
+    cs  = 컨센서스(다음 분기): 영업이익 · 매출 1년 전 실적 대비, 기록이 쌓인 뒤 영업이익 추정 변화(기록은 2026-11 부터라 창 전체를 덮지 못한다)."""
+    out = {}
+    it = exp_items.get(code)
+    if it and it.get("status") == "ok" and isinstance(it.get("series"), dict):
+        sr = it["series"]
+        # 달력 달(d0 다음 달 ~ min(d1 달, 자료 마지막 달)) — 빈 달은 두 해 모두 0(수출추적.py 와 같이). 있는 달만 고르면 두 해가 다른 달을 견준다(검토 12-19)
+        last = max((m for m in sr if re.fullmatch(r"\d{6}", str(m))), default=None)
+        ms = _months(d0[:6], min(d1[:6], last)) if last else []
+        num = lambda v: v if isinstance(v, (int, float)) else 0
+        cur = sum(num(sr.get(m)) for m in ms)
+        prv = sum(num(sr.get(_ym_prev(m))) for m in ms)
+        sig = it.get("signals") or {}
+        ch = (it.get("channels") or [{}])[0]
+        if len(ms) >= 2 and prv > 0:
+            out["exp"] = {"win": cur / prv - 1, "m0": ms[0], "m1": ms[-1], "grade": it.get("grade"), "state": sig.get("state"),
+                          "item": ch.get("item"), "where": ch.get("sgg"),
+                          "corr": (it.get("validation") or {}).get("corr"), "nq": (it.get("validation") or {}).get("n"), "cover": (it.get("validation") or {}).get("coverage")}
+    S = _json(os.path.join(CACHE, "수주", code + ".json")) or {}
+    # 보고서 전부(값 없는 보고서 포함) — 시작 = 창 시작 전 '마지막' 보고서, 끝 = d1 까지 마지막 보고서. 둘 다 값이 있어야 하고
+    # 시작은 창 시작 BL_MAX_AGE 일 안(값 없는 보고서를 건너뛰어 몇 년 전 값과 견주지 않게 — 검토 12-19), 끝은 창 시작 뒤.
+    pts = sorted((k[:8], v.get("value") if isinstance(v.get("value"), (int, float)) and v["value"] > 0 else None)
+                 for k, v in S.items() if isinstance(v, dict) and re.match(r"^\d{8}", k))
+    a = [x for x in pts if x[0] <= d0]
+    b = [x for x in pts if x[0] <= d1]
+    if a and b and a[-1][1] and b[-1][1] and d0 < b[-1][0] and a[-1][0] >= _cal_shift(d0, -BL_MAX_AGE):
+        out["bl"] = {"d0": a[-1][0], "d1": b[-1][0], "v0": a[-1][1], "v1": b[-1][1], "chg": b[-1][1] / a[-1][1] - 1}
+    Q = _json(os.path.join(CACHE, "consensus", code + "_quarter.json")) or {}
+    rows = Q.get("rows") or {}
+    kq = next((c["key"] for c in Q.get("cols") or [] if c.get("consensus")), None)
+    if kq:
+        op, rv = (rows.get("영업이익") or {}), (rows.get("매출액") or {})
+        o1, o0 = op.get(kq), op.get(_ym_prev(kq))
+        r1, r0 = rv.get(kq), rv.get(_ym_prev(kq))
+        cs = {"q": kq, "op": o1, "op_yoy": (o1 / o0 - 1) if (isinstance(o1, (int, float)) and isinstance(o0, (int, float)) and o0 > 0) else None,
+              "rev_yoy": (r1 / r0 - 1) if (isinstance(r1, (int, float)) and isinstance(r0, (int, float)) and r0 > 0) else None,
+              "turn": bool(isinstance(o1, (int, float)) and isinstance(o0, (int, float)) and o0 <= 0 < o1)}
+        H = [h for h in ((_json(os.path.join(CACHE, "consensus", code + "_quarter_기록.json")) or {}).get("_이력") or []) if h.get("분기") == kq
+             and isinstance(h.get("영업이익"), (int, float))]
+        if len(H) >= 2 and H[0]["영업이익"] > 0:
+            cs.update(rev=H[-1]["영업이익"] / H[0]["영업이익"] - 1, rev_from=(H[0].get("기록일") or "").replace("-", ""))
+        if o1 is not None:
+            out["cs"] = cs
+    return out
+
+
+def _ev_round(ev):
+    for k in ("exp", "bl", "cs"):
+        for f in ("win", "chg", "op_yoy", "rev_yoy", "rev"):
+            if ev.get(k) and ev[k].get(f) is not None:
+                ev[k][f] = r_(ev[k][f] * 100, 1)
+    return ev
+
+
+def idx_ret(name, d0, d1):
+    """price_idx/<name>.json 의 d0 → d1 수익률(그날 또는 바로 앞 값). 못 재면 None — 머리 줄 맥락용."""
+    s = _json(os.path.join(CACHE, "price_idx", name + ".json")) or {}
+    s = s.get("bars", s) if isinstance(s, dict) else {}
+    ks = sorted(k for k, v in s.items() if isinstance(v, (int, float)) and v > 0) if isinstance(s, dict) else []
+    a = [k for k in ks if k <= d0]
+    b = [k for k in ks if k <= d1]
+    return (s[b[-1]] / s[a[-1]] - 1) if (a and b and b[-1] > a[-1]) else None
+
+
 def latest(C, codes):
     D = C.D
     cnt = {}
@@ -420,6 +691,9 @@ def latest(C, codes):
     p_t = C.pos[d]
     out, el, s = panel_day(C, codes, p_t, forward=False)
     beads = _json(os.path.join(CACHE, "신호판", "_result.json")) or {}
+    expx = _json(os.path.join(CACHE, "수출추적", "result.json")) or {}
+    exp_items = {i.get("code"): i for i in expx.get("items") or []}
+    d_from = D[p_t - SW.W]
     brow = {r["code"]: r for r in beads.get("rows") or []}
     fear = (_json(os.path.join(CACHE, "공포", "result.json")) or {}).get("now") or {}
     rows = []
@@ -441,6 +715,15 @@ def latest(C, codes):
                      "biz_why": r["biz_why"], "opm": r_(r["opm"], 1),
                      "val": r["val"], "per": r_(r["per"], 1), "pct": r_(r["pct"], 1), "val_n": r["val_n"],
                      "elig": r["elig"], "fin": r["fin"], "hold": r["hold"], "cand": r["cand"],
+                     "b_ew": r_(r.get("b_ew"), 2), "mkt_ew_p": r_(r["mkt_ew"] * 100, 2) if r.get("mkt_ew") is not None else None,
+                     "sec_ew_p": r_(r["sec_ew"] * 100, 2) if r.get("sec_ew") is not None else None,
+                     "own_ew_p": r_(r["own_ew"] * 100, 2) if r.get("own_ew") is not None else None, "share_ew": r_(r.get("share_ew"), 3), "cls_ew": r.get("cls_ew"),
+                     "pbr": r_(r.get("pbr"), 2), "pbr_pct": r_(r.get("pbr_pct"), 1), "pbr_zone": r.get("pbr_zone"), "pbr_n": r.get("pbr_n"),
+                     **{k: (r_(v * 100, 2) if k in ("dd_hi", "reb") and v is not None else v) for k, v in flow_of(C, r["code"], p_t, r["px"]).items()},
+                     "jd_n": r.get("jd_n"), "jd_gap": r_(r.get("jd_gap"), 1), "jd_d": r.get("jd_d"), "jd_r": r_(r["jd_r"] * 100, 1) if r.get("jd_r") is not None else None,
+                     "rel": r_(math.expm1(r["rel_log"]) * 100, 1) if r.get("rel_log") is not None else None,
+                     "jd_rel": r_(math.expm1(r["jd_rel_log"]) * 100, 1) if r.get("jd_rel_log") is not None else None,
+                     "ev": _ev_round(evidence(r["code"], d_from, d, exp_items)),
                      "beads": ({"k": b.get("k"), "k_ref": b.get("k_ref"), "gates": [g.get("name") for g in (b.get("gates") or [])],
                                 "on": [k for k, v in bd.items() if isinstance(v, dict) and v.get("on")],
                                 "su": ({"btb": su.get("btb"), "cover_chg": su.get("cover_chg"), "stage": su.get("stage")} if su.get("known") else None),
@@ -453,13 +736,30 @@ def latest(C, codes):
         for bk, _ in list(SW.BIZ) + [("none", "모름")]:
             grid["%s|%s" % (ck, bk)] = sum(1 for r in rows if r["elig"] and r["cls"] == ck and (r["biz"] or "none") == bk)
     cls_all = {ck: sum(1 for r in out if r["cls"] == ck) for ck, _ in SW.CLS}
+    cand = [r for r in rows if r["cand"]]
+    val_split = {"cheap": sum(1 for r in cand if r["val"] == "cheap"), "mid": sum(1 for r in cand if r["val"] == "mid"), "none": sum(1 for r in cand if r["val"] is None)}
+    E = [r for r in rows if r["elig"]]
+    ew = {"swept": sum(1 for r in E if r.get("cls_ew") == "swept"), "mixed": sum(1 for r in E if r.get("cls_ew") == "mixed"),
+          "own": sum(1 for r in E if r.get("cls_ew") == "own"),
+          "swept_keep": sum(1 for r in E if r["cls"] == "swept" and r.get("cls_ew") == "swept"),
+          "cand_keep": sum(1 for r in cand if r.get("cls_ew") == "swept")}
     return {"asof": d, "p_t": p_t, "win_from": D[p_t - SW.W], "beta_from": D[p_t - SW.W - SW.BETA_WIN], "beta_to": D[p_t - SW.W],
             "kospi": {"m": r_(s["m"] * 100, 2), "dd252": r_(s["kospi_dd"], 2), "last": D[-1]},
             "fear": {"asof": fear.get("asof"), "dd": fear.get("dd"), "vkospi": fear.get("vkospi"), "vkospi_zone": fear.get("vkospi_zone"), "vix": fear.get("vix"), "vix_zone": fear.get("vix_zone")},
             "counts": {"n_live": s["n_live"], "n_elig": s["n_elig"], "n_drop": s["n_drop"], "n_swept": s["n_swept"], "n_mixed": s["n_mixed"], "n_own": s["n_own"],
                        "n_swept_up": s["n_swept_up"], "n_cand": s["n_cand"], "n_drop_all": sum(cls_all.values()), "cls_all": cls_all, "grid": grid,
-                       "n_fin_hold_drop": sum(1 for r in rows if not r["elig"])},
-            "headline": SW.headline(s["n_drop"], s["n_swept"], s["n_swept_up"], s["n_cand"]), "rows": rows,
+                       "n_fin_hold_drop": sum(1 for r in rows if not r["elig"]),
+                       "cand_val": val_split, "cand_runup": sum(1 for r in cand if (r.get("r250") or 0) > 0),
+                       "cand_pbr": {z: sum(1 for r in cand if r.get("pbr_zone") == z) for z in ("cheap", "mid", "rich")}, "ew": ew,
+                       "cand_jd0": sum(1 for r in cand if r.get("jd_n") == 0), "swept_jd0": sum(1 for r in E if r["cls"] == "swept" and r.get("jd_n") == 0),
+                       "drop_jd0": sum(1 for r in E if r.get("jd_n") == 0),
+                       "cand_ev": {k: sum(1 for r in cand if (r.get("ev") or {}).get(k)) for k in ("exp", "bl", "cs")}},
+            "exp_month": expx.get("month"),
+            "shape": {"jump": SW.JUMP},
+            "typ": {"ew": r_(s["m_ew"] * 100, 2) if s.get("m_ew") is not None else None, "med": r_(s["r_med"] * 100, 2) if s.get("r_med") is not None else None,
+                    "mean": r_(s["r_mean"] * 100, 2) if s.get("r_mean") is not None else None, "n": s["n_live"],
+                    "kosdaq": r_((idx_ret("KOSDAQ", D[p_t - SW.W], d) or 0) * 100, 2) if idx_ret("KOSDAQ", D[p_t - SW.W], d) is not None else None},
+            "headline": SW.headline(s["n_drop"], s["n_swept"], s["n_swept_up"], s["n_cand"], val_split), "rows": rows,
             "beads_asof": beads.get("asof"), "beads_at": beads.get("at")}
 
 

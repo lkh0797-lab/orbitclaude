@@ -283,3 +283,24 @@ def test_fear_hist_peak_uses_every_new_york_close():
     e = G.fear_hist(F, us=us)["episodes"][0]
     assert (e["peak"], e["peak_d"], e["ext"]) == (45.79, "20100520", 1)
     assert G.fear_hist(F)["episodes"][0]["peak"] == 40.1                     # 뉴욕 자료 없이는 한국 날에 붙은 값만
+
+
+def test_krx_pbr_empty_response_keeps_cache_stale(tmp_path, monkeypatch, capsys):
+    """검토 12-19 — KRX 가 줄 0 으로 답하면(꼴이 바뀜 · 막힘) 캐시 시각을 새로 찍지 않는다(다음 실행이 다시 받는다)."""
+    import sys, json, types
+    monkeypatch.setattr(G, "CACHE", str(tmp_path))
+    monkeypatch.setattr(G.time, "sleep", lambda s: None)
+    old = {"2025%04d" % i: 1.0 for i in range(101, 301)}
+    (tmp_path / "krx_pbr_kospi.json").write_text(json.dumps({"ts": 1.0, "v": old}), encoding="utf-8")
+    class R:
+        text = "otp"
+        def __init__(self, out): self._o = out
+        def json(self): return {"output": self._o}
+    fake = types.SimpleNamespace(get=lambda *a, **k: R([]), post=lambda *a, **k: R([]))
+    monkeypatch.setitem(sys.modules, "requests", fake)
+    v, ts = G.fetch_krx_pbr("kospi", net=True, ttl=0)
+    assert ts == 1.0 and json.loads((tmp_path / "krx_pbr_kospi.json").read_text(encoding="utf-8"))["ts"] == 1.0
+    assert "빈 응답" in capsys.readouterr().out
+    fake.post = lambda *a, **k: R([{"trd_dd": "2026/12/18", "wt_stkprc_netasst_rto": "1.05"}])
+    v, ts = G.fetch_krx_pbr("kospi", net=True, ttl=0)
+    assert ts > 1.0 and v["20261218"] == 1.05
