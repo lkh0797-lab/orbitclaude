@@ -324,3 +324,94 @@ def test_main_writes_facts_for_watch_but_not_with_codes(tmp_path, monkeypatch):
     os.utime(fp, (1e9, 1e9))
     assert M.main(["--out", out, "--today", "20261218", "--codes", "000001"]) == 0
     assert os.path.getmtime(fp) == 1e9 and open(fp, encoding="utf-8").read() == before
+
+
+# ---------------------------------------------------------------- 4단계 (사전 등록 9절)
+def test_mark_streak_new_vs_continuing():
+    idea = dict(blog_yoy=40.0)                 # P1 켜짐 · 빼기 없음
+    no = dict(blog_yoy=10.0)                   # P1 판정되나 꺼짐
+    P = [R(code="A", lab="2025Q4", **idea), R(code="A", lab="2026Q1", **idea), R(code="A", lab="2026Q2", **idea),
+         R(code="B", lab="2025Q4", **no), R(code="B", lab="2026Q1", **idea),
+         R(code="C", lab="2026Q1", **idea)]     # 앞 분기 행 없음
+    M.mark_streak(P)
+    g = {(r["code"], r["lab"]): r for r in P}
+    assert g[("A", "2025Q4")]["_prev"] is None and g[("A", "2025Q4")]["_run"] == 1
+    assert g[("A", "2026Q1")]["_prev"] is True and g[("A", "2026Q1")]["_run"] == 2      # 해 넘김 Q4 → Q1
+    assert g[("A", "2026Q2")]["_run"] == 3
+    assert g[("B", "2026Q1")]["_prev"] is False and g[("B", "2026Q1")]["_run"] == 1
+    assert g[("B", "2025Q4")]["_run"] == 0 and g[("C", "2026Q1")]["_prev"] is None
+
+
+def test_vc_links_and_point_in_time(tmp_path):
+    comps = [{"code": "100000", "name": "가나(주)"}, {"code": "200000", "name": "다라"}, {"code": "300000", "name": "마바"}]
+    def w(code, years):
+        (tmp_path / (code + ".json")).write_text(json.dumps({"years": years}, ensure_ascii=False), encoding="utf-8")
+    w("100000", {"2020": {"rcept": "20210325000123", "materials": [{"item": "x", "suppliers": [{"name": "주식회사 다라"}]}]},
+                 "2026-06": {"rcept": "20260814000001", "partial": True, "materials": [{"suppliers": [{"name": "마바"}]}]}})
+    w("300000", {"2022": {"rcept": "20230320000009", "customers": [{"kind": "named", "name": "가나"}, {"kind": "type", "name": "다라"}]}})
+    L = M.vc_links(comps, str(tmp_path))
+    assert ("100000", "200000", "20210325") in L                    # 가나의 매입처 다라
+    assert ("100000", "300000", "20230320") in L                    # 마바의 매출처 가나 → 마바가 가나의 공급처
+    assert not any(d == "20260814" for _, _, d in L)                # 반기 부분 칸은 안 씀
+    assert not any(s == "200000" and d == "20230320" for _, s, d in L)   # 이름 없는 유형 줄은 안 씀
+    by = {}
+    for b, s, d in L:
+        by.setdefault(b, []).append((b, s, d))
+    assert M.suppliers_at(by, "100000", "20210324") == []           # 보고서 접수 전엔 모른다
+    assert M.suppliers_at(by, "100000", "20220101") == ["200000"]
+    assert M.suppliers_at(by, "100000", "20230320") == ["200000", "300000"]
+    assert M.suppliers_at(by, "100000", "20230326") == ["300000"]   # 730일 넘은 2021-03-25 보고서는 빠짐
+
+
+def test_bt_step4_finds_planted_effects():
+    rnd = random.Random(3)
+    P, links = [], []
+    for i in range(60):
+        code = "%06d" % i
+        sup = "%06d" % (900000 + i % 20)
+        links += [(code, sup, "%d0301" % y) for y in range(2013, 2026)]
+        for y in range(2014, 2026):
+            for q in (1, 2, 3, 4):
+                on = rnd.random() < .3
+                P.append(dict(code=code, lab="%dQ%d" % (y, q), t="%d%02d15" % (y, q * 3), date="%d%02d14" % (y, q * 3),
+                              rev_yoy=10.0, blog_yoy=40.0 if on else 10.0, ex12m=rnd.gauss(0, 5)))
+    M.mark_streak(P)
+    for r in P:                                  # 새로 켜진 아이디어에 +6 을 심는다
+        if r["_idea"] and r["_prev"] is False:
+            r["ex12m"] += 6
+    idea_at = {(r["code"], r["date"]): r["_idea"] for r in P}
+    seen = {}
+    def exfn(code, t):                           # 공급처 — 사는 쪽이 아이디어인 날 뒤에 +5
+        k = (code, t)
+        if k not in seen:
+            seen[k] = rnd.gauss(0, 5)
+        return seen[k] + (5 if any(idea_at.get((b, t)) for b, s, _ in links if s == code) else 0)
+    res = M.bt_step4(P, links, exfn, nboot=100)
+    assert res["H4"]["pass"] is True and res["H4r"]["pass"] is False
+    assert res["H5"]["pass"] is True and res["decide"] == {"new_badge": True, "run_badge": False, "spill": True}
+    assert set(res["runs"]) <= {"1", "2", "3+"} and res["H5_n"]["buyers"] == 60
+
+
+def test_bt_step4_no_effect_does_not_pass():
+    rnd = random.Random(5)
+    P = []
+    for i in range(60):
+        for y in range(2014, 2026):
+            for q in (1, 2, 3, 4):
+                P.append(dict(code="%06d" % i, lab="%dQ%d" % (y, q), t="%d%02d15" % (y, q * 3), date="%d%02d14" % (y, q * 3),
+                              rev_yoy=10.0, blog_yoy=40.0 if rnd.random() < .3 else 10.0, ex12m=rnd.gauss(0, 5)))
+    res = M.bt_step4(P, [], lambda c, t: None, nboot=100)
+    assert not (res["H4"]["pass"] and res["H4r"]["pass"])
+    assert res["H5"]["n_on"] == 0 and res["H5"]["pass"] is None
+
+
+def test_spill_of_lists_listed_suppliers_of_ideas():
+    links = [("A", "S1", "20260315"), ("B", "S1", "20250320"), ("A", "S2", "20230301"), ("C", "S3", "20260315")]
+    ideas = [{"code": "A", "name": "에이", "pos": ["P1"]}, {"code": "B", "name": "비", "pos": ["P4"]}]
+    ev = {"S1": {"live": True, "pos": ["P3"], "neg": []}}
+    names = {"S1": {"name": "공급1", "ind": "부품"}}
+    sp, of = M.spill_of(ideas, links, ev, "20261218", names)
+    assert [e["code"] for e in sp] == ["S1"]                           # S2 는 730일 넘음 · S3 의 사는 쪽 C 는 아이디어 아님
+    assert [b["code"] for b in sp[0]["buyers"]] == ["A", "B"] and sp[0]["name"] == "공급1"
+    assert sp[0]["self"] == {"idea": True, "pos": ["P3"], "neg": []}
+    assert of == {"A": ["S1"], "B": ["S1"]}

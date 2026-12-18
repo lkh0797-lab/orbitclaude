@@ -10846,6 +10846,7 @@ async function viewQDisc(p, run){
     wd=el('details','dipCond'); wd.open=nm>0;
     wd.appendChild(el('summary',null,'잔고 마름 경고 '+W.length+'곳'+(nm?' — 보유 · 관심 '+nm+'곳 먼저':'')+' — 수주잔고 증가율이 매출보다 15%p 넘게 뒤처졌다(들어오는 일이 나가는 일보다 적다)'));
     wd.appendChild(qdcTable(W,C,'warn',L)); body.appendChild(wd); }
+  if((L.spill||[]).length) body.appendChild(qdcSpill(L));
   if(focus){ if(focus.kind==='excl'&&xd) xd.open=true; if(focus.kind==='warn'&&wd) wd.open=true;
     requestAnimationFrame(()=>{ const tr=body.querySelector('tr[data-code="'+focus.code+'"][data-kind="'+focus.kind+'"]'); if(tr) tr.scrollIntoView({block:'center'}); }); }
   if(B) body.appendChild(qdcEvidence(B));
@@ -10887,6 +10888,31 @@ function qdcTable(rows, C, kind, L){
     t.appendChild(tr); t.appendChild(dt);
   });
   const w=el('div','tpWrap'); w.appendChild(t); return w;
+}
+
+// 파급 — 아이디어 회사의 상장 공급처(4단계 H5, 2026-12-19 · docs/분기발굴_설계.md 9절). 사전 기준은 통과했지만 보조 칸이 약해 그 문장을 같이 적는다
+function qdcSpillRec(B4){
+  const h=(B4||{}).H5; if(!h||h.diff==null) return '과거 성적 파일(bt4.json)이 없다.';
+  const f=v=>v==null?'—':(v>=0?'+':'')+v.toFixed(1), ci=h.ci||[], w=(B4||{}).H5_wo_top3||{}, dm=(B4||{}).H5_demand||{};
+  return '과거(공시 2014~2025, 공급처 짝 '+h.n_on+'건 · '+h.firms_on+'곳): 아이디어 회사의 공급처 − 나머지 회사의 공급처, 12개월 초과수익 중앙 '+f(h.diff)+'%p ['+f(ci[0])+', '+f(ci[1])+'] · 앞 '+f(h.early)+' · 뒤 '+f(h.late)+
+    ' — 사전 기준 통과. 다만 거래가 가장 많은 사는 쪽 셋(삼성전자 · 현대차 · 기아)을 빼면 '+f(w.diff)+'(앞 '+f(w.early)+')로 통과 못 하고, 수요 칩(잔고 · 생산)만 보면 '+f(dm.diff)+'%p다. '+
+    '수주가 공급처로 번진다는 경로는 확인되지 않았다 — 큰 회사 몇 곳 · 최근 몫이 컸다.';
+}
+function qdcSpill(L){
+  const d=el('details','dipCond'), SP=L.spill||[];
+  d.appendChild(el('summary',null,'파급 — 아이디어 회사의 상장 공급처 '+SP.length+'곳 · 연간 보고서 매출처 · 매입처 표에 서로 적힌 곳(2년 안)'));
+  d.appendChild(el('div','qdcEv',qdcSpillRec(L.bt4)));
+  const t=el('table','tbl dipTbl qdcTbl'), hr=el('tr');
+  ['공급처','업종','사 가는 아이디어 회사','공급처 자신'].forEach(x=>hr.appendChild(el('th',null,x))); t.appendChild(hr);
+  SP.forEach(e=>{ const tr=el('tr');
+    const a=el('a',null,e.name||e.code); a.href=location.pathname+'?co='+encodeURIComponent(e.code)+'&tab=qtr'; a.target='_blank'; a.rel='noopener'; a.title='분기 변화 탭을 새 탭으로';
+    const td=el('td'); td.appendChild(a); tr.appendChild(td);
+    tr.appendChild(el('td',null,e.ind||'—'));
+    tr.appendChild(el('td',null,(e.buyers||[]).map(b=>(b.name||b.code)+(b.pos&&b.pos.length?'('+b.pos.join('·')+')':'')).join(', ')));
+    const me=e.self; tr.appendChild(el('td',null,!me?'판정 못 함':me.idea?'이 회사도 아이디어'+(me.pos.length?' ('+me.pos.join('·')+')':''):me.neg.length?'빼기 칩 '+me.neg.join('·'):'아이디어 아님'));
+    t.appendChild(tr); });
+  const wr=el('div','tpWrap'); wr.appendChild(t); d.appendChild(wr);
+  return d;
 }
 
 function qdcCard(r, C, kind, L){
@@ -10938,6 +10964,9 @@ function qdcCard(r, C, kind, L){
       if((V.customers||[]).length) s4.appendChild(el('p',null,'매출처 — '+V.customers.map(x=>x.name+(x.pct!=null?' '+qdcN(x.pct)+'%':'')).join(' · ')+(V.n_customers>V.customers.length?' 외 '+(V.n_customers-V.customers.length)+'곳':'')));
       if((V.suppliers||[]).length){ const its=[...new Set(V.suppliers.map(x=>x.item).filter(Boolean))];
         s4.appendChild(el('p',null,'매입처 — '+V.suppliers.map(x=>x.name).join(' · ')+(V.n_suppliers>V.suppliers.length?' 외 '+(V.n_suppliers-V.suppliers.length)+'곳':'')+(its.length?' (품목: '+its.join(' / ')+')':''))); }
+      const SB=((L||{}).spill_by||{})[r.code]||[];      // 파급(4단계 H5) — 이 아이디어 회사의 상장 공급처
+      if(SB.length){ const nm={}; ((L||{}).spill||[]).forEach(e=>nm[e.code]=e.name);
+        s4.appendChild(el('p','qdcEv','상장 공급처(파급 칸) — '+SB.map(c=>nm[c]||c).join(' · ')+'. 과거엔 아이디어 회사의 공급처가 나았지만 큰 사는 쪽 셋 · 최근 몫이 컸다(탭 아래 파급 칸).')); }
       grid.appendChild(s4);
     }
     box.appendChild(grid);

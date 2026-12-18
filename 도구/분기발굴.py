@@ -181,6 +181,157 @@ def bt_stats(panel, nboot=500):
     return out
 
 
+# ---------------------------------------------------------------- 4단계 (--bt4) — 사전 등록 docs/분기발굴_설계.md 9절 그대로
+VC_DIR = os.path.join(BASE, ".cache", "밸류체인")
+LINK_DAYS = 730                   # 공급 관계를 '아는' 기간 — 그 연간 보고서 접수일이 t 이전 730일 안
+
+
+def qprev(lab):
+    y, q = int(lab[:4]), int(lab[5])
+    return "%dQ4" % (y - 1) if q == 1 else "%dQ%d" % (y, q - 1)
+
+
+def mark_streak(panel):
+    """행마다 _idea(판정) · _prev(같은 회사 바로 앞 분기 행이 있나 · 그 행이 아이디어였나) · _run(이어진 철 수, 아이디어 행만)."""
+    by = {}
+    for r in panel:
+        by[(r["code"], r["lab"])] = r
+    for r in panel:
+        r["_idea"] = judge(r)["idea"]
+    for r in sorted(panel, key=lambda x: (x["code"], x["lab"])):
+        p = by.get((r["code"], qprev(r["lab"])))
+        r["_prev"] = None if p is None else bool(p["_idea"])
+        r["_run"] = ((p.get("_run") or 0) + 1 if p is not None and p["_idea"] else 1) if r["_idea"] else 0
+    return panel
+
+
+def _norm_name(s):
+    return re.sub(r"\(주\)|㈜|주식회사|\(유\)|\s", "", s or "").lower()
+
+
+def vc_links(companies, vc_dir=VC_DIR):
+    """연간 밸류체인 표에서 상장 회사끼리의 공급 관계 — [(사는 쪽, 파는 쪽, 보고서 접수일)].
+    A 의 매입처 표에 B → (A, B), A 의 매출처 표에 B → (B, A). 반기 부분 칸은 안 쓴다. 이름은 완전 일치만."""
+    names = {}
+    for c in companies:
+        if c.get("code") and c.get("name"):
+            names.setdefault(_norm_name(c["name"]), set()).add(c["code"])
+    out = set()
+    for c in companies:
+        a = c.get("code")
+        j = _json(os.path.join(vc_dir, "%s.json" % a)) if a else None
+        for y, yd in ((j or {}).get("years") or {}).items():
+            if not isinstance(yd, dict) or yd.get("partial"):
+                continue
+            d = str(yd.get("rcept") or "")[:8]
+            if not re.fullmatch(r"\d{8}", d):
+                continue
+            for x in yd.get("customers") or []:
+                if isinstance(x, dict) and x.get("kind") == "named":
+                    for b in names.get(_norm_name(x.get("name")), ()):
+                        if b != a:
+                            out.add((b, a, d))
+            for m in yd.get("materials") or []:
+                for s in (m.get("suppliers") or []) if isinstance(m, dict) else []:
+                    for b in names.get(_norm_name((s or {}).get("name") if isinstance(s, dict) else None), ()):
+                        if b != a:
+                            out.add((a, b, d))
+    return sorted(out)
+
+
+def suppliers_at(links, buyer, t):
+    """t 에 알 수 있던 buyer 의 상장 공급처 — 보고서 접수일 ≤ t 이고 t 이전 LINK_DAYS 안."""
+    lo = (dt.datetime.strptime(t, "%Y%m%d") - dt.timedelta(days=LINK_DAYS)).strftime("%Y%m%d")
+    return sorted({s for b, s, d in links.get(buyer, ()) if lo <= d <= t})
+
+
+def bt_step4(panel, links, exfn, nboot=500):
+    """H4 · H4r · H5 + 보조. links = vc_links 결과, exfn(code, t) = t 다음 그 회사 거래일부터 12개월 초과수익(없으면 None)."""
+    mark_streak(panel)
+    U = [r for r in panel if r.get("ex12m") is not None and judge(r)["evaluable"]]
+    out = {"v": VERSION, "at": time.strftime("%Y-%m-%d %H:%M"), "universe": len(U)}
+    I = [r for r in U if r["_idea"] and r["_prev"] is not None]
+    out["H4"] = contrast(I, lambda r: not r["_prev"], nboot=nboot)
+    out["H4r"] = contrast(I, lambda r: r["_prev"], nboot=nboot)
+    runs = {}
+    for r in U:
+        if r["_idea"]:
+            k = "3+" if r["_run"] >= 3 else str(r["_run"])
+            runs.setdefault(k, []).append(r["ex12m"])
+    out["runs"] = {k: {"n": len(v), "med": st.median(v)} for k, v in sorted(runs.items())}
+    by = {}
+    for b, s, d in links:
+        by.setdefault(b, []).append((b, s, d))
+    pairs = []
+    for r in U:
+        for s in suppliers_at(by, r["code"], r["date"]):
+            v = exfn(s, r["date"])
+            if v is not None:
+                pairs.append({"code": s, "buyer": r["code"], "t": r["t"], "ex12m": v, "_f": r["_idea"],
+                              "_dem": bool({"P1", "P2"} & set(judge(r)["pos"]))})
+    f = lambda r: r["_f"]
+    out["H5"] = contrast(pairs, f, nboot=nboot)
+    out["H5_n"] = {"pairs": len(pairs), "buyers": len({p["buyer"] for p in pairs}), "suppliers": len({p["code"] for p in pairs}),
+                   "idea_buyers": len({p["buyer"] for p in pairs if p["_f"]})}
+    top = [b for b, _ in sorted(((b, sum(1 for p in pairs if p["buyer"] == b)) for b in {p["buyer"] for p in pairs}),
+                                key=lambda x: -x[1])[:3]]
+    out["H5_top3"] = top
+    out["H5_wo_top3"] = contrast([p for p in pairs if p["buyer"] not in top], f, nboot=min(nboot, 200))
+    out["H5_demand"] = contrast([p for p in pairs if p["_dem"] or not p["_f"]], f, nboot=min(nboot, 200))
+    out["decide"] = {"new_badge": bool(out["H4"]["pass"]), "run_badge": bool(out["H4r"]["pass"]), "spill": bool(out["H5"]["pass"])}
+    return out
+
+
+def spill_of(ideas, links, ev, asof, names):
+    """판의 아이디어 회사마다 지금 아는 상장 공급처 → ([{code, name, ind, buyers[{code, name, pos}], self{idea, pos, neg}}], {사는 쪽: [공급처]}).
+    공급처는 사는 아이디어 회사가 많은 순, 같으면 코드 순. 사전 등록 H5 가 통과해 화면에 싣는다(9-1절)."""
+    by = {}
+    for b, s, d in links:
+        by.setdefault(b, []).append((b, s, d))
+    sup, of = {}, {}
+    for r in ideas:
+        ss = suppliers_at(by, r["code"], asof)
+        if ss:
+            of[r["code"]] = ss
+        for s in ss:
+            e = sup.setdefault(s, {"code": s, "name": names.get(s, {}).get("name"), "ind": names.get(s, {}).get("ind") or "", "buyers": []})
+            e["buyers"].append({"code": r["code"], "name": r.get("name"), "pos": r.get("pos") or []})
+    for s, e in sup.items():
+        me = ev.get(s)
+        e["self"] = {"idea": bool(me.get("live")), "pos": me.get("pos") or [], "neg": me.get("neg") or []} if me else None
+    return sorted(sup.values(), key=lambda e: (-len(e["buyers"]), e["code"])), of
+
+
+def run_bt4(out, panel_path=PANEL):
+    """4단계 시험 → out/bt4.json. 주가는 분기 변화 도구(QB.W)의 캐시."""
+    panel = _json(panel_path)
+    if not isinstance(panel, list) or not panel:
+        print("분기 변화 패널이 없다", flush=True)
+        return 2
+    QB = load_qb()
+    W = QB.W
+    links = vc_links(QB.S.INDEX["companies"])
+
+    def exfn(code, t):
+        t1 = W.next_day(code, t)
+        if t1 is None:
+            return None
+        a = W.ret(code, t1, W.shift(t1, 365))
+        b = W.grp_ret("__all__", t1, W.shift(t1, 365))
+        return a - b if a is not None and b is not None else None
+    res = bt_step4(panel, links, exfn)
+    res["links"] = len(links)
+    _write_json(os.path.join(out, "bt4.json"), res)
+    f = lambda v: "—" if v is None else "%+.1f" % v
+    for k in ("H4", "H4r", "H5", "H5_wo_top3", "H5_demand"):
+        h = res[k]
+        ci = h.get("ci") or [None, None]
+        print("%-10s %s곳 %s건 vs %s건 · 차 %s [%s, %s] 앞 %s 뒤 %s · 통과 %s" % (
+            k, h["firms_on"], h["n_on"], h["n_off"], f(h["diff"]), f(ci[0]), f(ci[1]), f(h["early"]), f(h["late"]), h["pass"]), flush=True)
+    print("이어진 철 수 %s · 짝 %s · 상위 사는 쪽 %s" % (res["runs"], res["H5_n"], res["H5_top3"]), flush=True)
+    return 0
+
+
 # ---------------------------------------------------------------- 최신 행 — 도구/분기변화_백테스트.one 과 같은 계산(미래 수익률만 뺌)
 PIPE_KEYS = ("rev_ttm", "rev_yoy", "op_ttm", "ni_ttm", "ni_yoy", "blog", "blog_yoy", "liab", "liab_yoy", "wip", "wip_yoy",
              "per", "px", "opm_ttm", "mp_yoy", "cyc")
@@ -563,6 +714,8 @@ def main(argv=None):
     today = opt("--today") or dt.date.today().strftime("%Y%m%d")
     codes = opt("--codes")
     panel_path = opt("--panel", PANEL)
+    if "--bt4" in a:                      # 4단계 시험(사전 등록 9절) — 한 번만
+        return run_bt4(out, panel_path)
     if "--bt" in a:                       # 과거 성적만
         return run_bt(out, panel_path)
     if "--full" in a:                     # 과거 성적 → 판(밤 갱신이 bt.json 이 묵었을 때 · 화면 '검증 포함 다시')
@@ -587,6 +740,14 @@ def main(argv=None):
     if codes is None:                     # 관심 장부 사실(N2 · N3 짝) — 판정 가능 회사 전부. --codes 는 일부라 다른 회사 사실을 지우지 않게 안 쓴다
         _write_json(os.path.join(out, "facts.json"), facts_of(ev, LT))
     LT.update(board(ev, asof or today))
+    # 파급(4단계 H5 통과) — 아이디어 회사의 상장 공급처. 밸류체인 캐시만 읽는다. 실패해도 판은 남긴다
+    LT["bt4"] = _json(os.path.join(out, "bt4.json"))
+    try:
+        comps = QB.S.INDEX.get("companies") or []
+        names = {c["code"]: {"name": c.get("name"), "ind": QB.W.IND.get(c["code"]) or ""} for c in comps if c.get("code")}
+        LT["spill"], LT["spill_by"] = spill_of(LT["ideas"], vc_links(comps), ev, asof or today, names)
+    except Exception as e:
+        LT["spill"], LT["spill_by"], LT["spill_err"] = [], {}, "%s: %s" % (type(e).__name__, str(e)[:160])
     # 카드용 12분기 — 판에 오른 회사만(실전 기록에는 안 싣는다: 기록은 판정 줄만)
     shown = {r["code"] for k in ("ideas", "excluded", "warns") for r in LT[k]}
     LT["pipes"] = {c: pipes.get(c) or [] for c in sorted(shown)}
