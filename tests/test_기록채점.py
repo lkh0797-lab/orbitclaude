@@ -285,7 +285,7 @@ def test_tech_groups_new_pattern_stage():
             _jrow(D[4], "Z", "vcp", "breakout"),                          # 옛 탐지기 기록 — 빠진다
             _jrow(D[5], "Z", "canslim", "forming")]
     res = M.score([], rows, p, UNIV)
-    assert "tech_legacy" not in res and res["schema"] == M.SCHEMA == 5
+    assert "tech_legacy" not in res and res["schema"] == M.SCHEMA == 7
     tech = res["tech"]
     g = {x["key"]: x for x in tech["groups"]}
     assert tech["dates"] == [D[4], D[5]]
@@ -385,7 +385,7 @@ def test_legacy_rows_dropped_current_rule_kept():
     assert "컵 앤 핸들(사용자 식): 백테스트 아직 없음" in ref
     assert "346거래" in ref and "−2.4%" in ref and "승률 31%" in ref        # 보컬은 이미 백테스트됨(손실) — 숨기지 않는다
     assert "+4.0" not in ref                                          # 옛 식 수치를 새 식에 붙이지 않는다
-    assert res["schema"] == M.SCHEMA == 5
+    assert res["schema"] == M.SCHEMA == 7
     assert "pattern:vcp" not in g and "pattern:-" not in g                   # 옛 기록 묶음은 아예 없다
     assert not hasattr(M, "LEGACY_EMPTY") and not hasattr(M, "TECH_LEGACY_REF")
 
@@ -543,3 +543,147 @@ def test_server_beads_mine_uses_score_picks(tmp_path, monkeypatch):
     assert srv._beads_mine() == {}
     monkeypatch.setattr(srv, "READONLY", True)
     assert srv._beads_mine() == {}
+
+
+# ---------------------------------------------------------------- 탑픽 실전 기록 (2026-12-16)
+def _tp(code, cand=False, risk_out=False, L=True, per=10.0, score=None, kind=None, A=True, C1=True, C2=True, label="2026Q3"):
+    r = {"code": code, "name": code, "label": label, "A": A, "B": False, "C1": C1, "C2": C2, "L": L, "cand": cand, "per": per}
+    if cand:
+        r.update(risk_out=risk_out, score=score, kind=kind)
+    return r
+
+
+def test_toppick_groups_follow_backtest_definitions():
+    """묶음 정의 = 백테스트 사건 패널(도구/탑픽_백테스트.groups_event)을 그날 단면에 — 유동(L) 안에서만, 저PER 하위 30% 는 후보를 모두 빼고 PER > 0 안에서."""
+    t = flat_univ()
+    for c in ("P1", "P2", "P3"):
+        t[c] = step(5, 110.0)                                  # 진입(D[5] 종가 100) 뒤 +10%
+    for c in ["N%02d" % k for k in range(10)] + ["R1", "X1", "Z1", "Z2"]:
+        t[c] = flat()
+    p = M.Prices(loader(t))
+    rows = ([_tp("P1", True, per=5.0, score=90.0, kind="new"), _tp("P2", True, per=6.0, score=50.0, kind="held"),
+             _tp("P3", True, per=None, score=10.0, kind="price"),
+             _tp("R1", True, risk_out=True, per=1.0)]                                  # 가장 싸지만 후보(공시 위험) — 저PER 에서 뺀다
+            + [_tp("N%02d" % k, per=2.0 + k, C2=(k % 2 == 0)) for k in range(10)]
+            + [_tp("X1", L=False, per=0.5), _tp("Z1", per=None), _tp("Z2", per=-3.0)])
+    snap = {"file": D[5] + ".json", "data_date": D[4], "v": 3, "rows": rows}
+    tp = M.score([], [], p, UNIV, today=D[100], toppick_snaps=[snap])["toppick"]        # D[100] 까지만 — 120 · 250 거래일은 아직
+    g = {x["key"]: x for x in tp["groups"]}
+    assert [x["key"] for x in tp["groups"]] == ["pick", "lowper", "pick_new", "price", "earn", "all", "risk_out", "score_top", "score_bot"]
+    assert g["pick"]["n_obs"] == 3 and g["risk_out"]["n_obs"] == 1 and g["all"]["n_obs"] == 16      # 유동 아닌 X1 은 아예 안 잰다
+    assert g["lowper"]["n_obs"] == 3 and g["lowper"]["h"]["5"]["median"] == 0.0                   # N00 · N01 · N02 (10곳의 30%)
+    assert g["pick_new"]["n_obs"] == 2 and g["price"]["n_obs"] == 11 and g["earn"]["n_obs"] == 16
+    assert g["score_top"]["n_obs"] == 1 and g["score_top"]["h"]["5"]["median"] == 10.0 and g["score_bot"]["n_obs"] == 1
+    assert g["pick"]["h"]["5"]["median"] == 10.0 and g["pick"]["h"]["5"]["ex_median"] == 10.0
+    vs = tp["vs_lowper"]
+    assert vs["5"] == {"n_dates": 1, "diff_med": 10.0, "pos": 100.0, "n_labels": 1} and vs["now"]["diff_med"] == 10.0
+    assert vs["250"]["n_dates"] == 0 and vs["250"]["diff_med"] is None and vs["120"]["pos"] is None   # 아직 그 기간이 안 지났다
+    assert g["pick"]["h"]["250"]["n"] == 0 and g["pick"]["h"]["250"]["due"]                              # 화면은 '…부터'
+    assert (tp["dates"], tp["first"], tp["last"], tp["n_pick"], tp["n_pick_codes"], tp["versions"]) == ([D[4]], D[4], D[4], 3, 3, [3])
+    c = tp["cohorts"][0]
+    assert (c["n_pick"], c["n_low"], c["n_new"]) == (3, 3, 2) and c["now_pick"]["median"] == 10.0
+    json.dumps(tp, ensure_ascii=False, allow_nan=False)
+
+
+def test_toppick_entry_waits_for_file_date():
+    t = flat_univ()
+    t["P1"] = {d: 100.0 + i for i, d in enumerate(D)}
+    p = M.Prices(loader(t))
+    snap = {"file": D[7] + ".json", "file_date": D[7], "data_date": D[4], "rows": [_tp("P1", True, score=1.0)]}
+    g = {x["key"]: x for x in M.score([], [], p, UNIV, toppick_snaps=[snap])["toppick"]["groups"]}["pick"]
+    assert g["h"]["5"]["median"] == round((112.0 / 107.0 - 1) * 100, 2)     # 진입 D[7](파일 쓴 날) — 기준일 다음 날 D[5] 가 아니다
+
+
+def test_toppick_absent_or_present_leaves_value_and_tech_alone():
+    p, snaps = _value_setup()
+    a = M.score(snaps, [], p, UNIV)
+    assert a["toppick"]["n_obs"] == 0 and a["toppick"]["groups"][0]["n_obs"] == 0 and a["toppick"]["vs_lowper"]["250"]["n_dates"] == 0
+    p2, snaps2 = _value_setup()
+    b = M.score(snaps2, [], p2, UNIV, toppick_snaps=[{"data_date": D[4], "rows": [_tp("000010", True, score=1.0)]}])
+    assert a["value"] == b["value"] and a["tech"] == b["tech"] and b["toppick"]["n_pick"] == 1
+
+
+def test_load_forward_prefers_asof_and_run_reads_toppick_dir(tmp_path):
+    fd = tmp_path / "tp"
+    fd.mkdir()
+    rows = [_tp("000010", True, score=1.0), dict(_tp("000020"), price_d=D[2])]          # 묵은 종가 한 줄만 price_d 가 있다 — 기준일은 asof
+    (fd / (D[5] + ".json")).write_text(json.dumps({"asof": D[4], "v": 3, "at": "x", "rows": rows}), encoding="utf-8")
+    (fd / (D[6] + ".json")).write_text(json.dumps({"asof": D[4], "v": 3, "rows": rows}), encoding="utf-8")   # 같은 기준일 — 버린다
+    s = M.load_forward(str(fd))
+    assert [(x["data_date"], x["file"], x["v"]) for x in s] == [(D[4], D[5] + ".json", 3)]
+    t = flat_univ()
+    t["000010"], t["000020"] = step(5, 110.0), flat()
+    res = M.run(str(tmp_path / "없음"), str(tmp_path / "없음.csv"), loader(t), UNIV, toppick_dir=str(fd))
+    back = json.loads(json.dumps(res, ensure_ascii=False, allow_nan=False))
+    assert back["toppick"]["dates"] == [D[4]] and back["toppick"]["n_pick"] == 1 and back["value"]["n_obs"] == 0
+    assert back["toppick"]["groups"][0]["h"]["5"]["median"] == 10.0 and "250" in back["toppick"]["ref"]["text"]
+
+
+# ---------------------------------------------------------------- 분기 발굴 실전 기록 (2026-12-18)
+def _qd(code, idea=False, pos=(), neg=(), per_pct=50.0, fresh=True, lab="2026Q3"):
+    return {"code": code, "name": code, "lab": lab, "pos": list(pos), "neg": list(neg), "idea": idea,
+            "fresh": fresh, "live": idea and fresh, "per_pct": per_pct, "gaps": {"blog": 1.0}, "now": {"entry": 1.0}}
+
+
+def _qd_setup():
+    t = flat_univ()
+    t["I1"], t["I0"], t["C2"] = step(5, 110.0), step(5, 110.0), step(5, 95.0)
+    t["I2"] = step(8, 121.0, 110.0)
+    for c in ("C1", "R1", "E1", "W1", "S1"):
+        t[c] = flat()
+    s1 = {"file": D[5] + ".json", "data_date": D[4], "v": 1, "rows": [
+        _qd("I1", True, ["P1"]), _qd("I0", True, ["P4"], per_pct=None),
+        _qd("C1", per_pct=20.0), _qd("C2", per_pct=30.0), _qd("R1", per_pct=80.0),
+        _qd("E1", pos=["P1"], neg=["N2"], per_pct=90.0), _qd("W1", neg=["N1"]),
+        _qd("S1", True, ["P1"], fresh=False),                        # 공시 140일 넘음 — 어느 묶음에도 안 넣고 센다
+        _qd("I1", True, ["P1"])]}                                    # 같은 기록 안 두 번째 줄 — 버린다
+    s2 = {"file": D[6] + ".json", "data_date": D[5], "v": 1, "rows": [
+        _qd("I1", True, ["P1"]), _qd("I2", True, ["P2"]), _qd("R1", per_pct=80.0)]}
+    return M.Prices(loader(t)), [s1, s2]
+
+
+def test_qdisc_groups_follow_preregistered_definitions():
+    """아이디어 = live · 나머지 = 판정 가능 · 아이디어 아님 · 그냥 싼 곳 = 나머지 중 공시일 PER 자기 역사 ≤ 30% (도구/분기발굴.bt_stats 와 같다)."""
+    p, snaps = _qd_setup()
+    q = M.score([], [], p, UNIV, today=D[100], qdisc_snaps=snaps)["qdisc"]
+    g = {x["key"]: x for x in q["groups"]}
+    assert [x["key"] for x in q["groups"]] == ["idea", "rest", "cheap", "idea_new", "P1", "P2", "P3", "P4", "excluded", "warn", "all"]
+    assert (g["idea"]["n_obs"], g["rest"]["n_obs"], g["cheap"]["n_obs"], g["idea_new"]["n_obs"]) == (4, 6, 2, 1)
+    assert (g["P1"]["n_obs"], g["P2"]["n_obs"], g["P3"]["n_obs"], g["P4"]["n_obs"]) == (2, 1, 0, 1)
+    assert (g["excluded"]["n_obs"], g["warn"]["n_obs"], g["all"]["n_obs"]) == (1, 1, 10)
+    assert g["cheap"]["h"]["5"]["median"] == -2.5 and g["idea_new"]["h"]["5"]["median"] == 10.0
+    assert (q["n_stale"], q["n_idea"], q["n_idea_codes"], q["n_obs"], q["versions"]) == (1, 4, 3, 10, [1])
+    assert q["vs_rest"]["5"] == {"n_dates": 2, "diff_med": 7.5, "pos": 100.0, "n_labels": 1}       # D[4] +10 · D[5] +5
+    assert q["vs_cheap"]["5"] == {"n_dates": 1, "diff_med": 12.5, "pos": 100.0, "n_labels": 1}      # PER 자리 없는 I0 은 뺀다
+    assert q["vs_rest"]["250"]["n_dates"] == 0 and q["vs_rest"]["250"]["diff_med"] is None       # 아직 그 기간이 안 지났다
+    c1, c2 = q["cohorts"]
+    assert (c1["n_idea"], c1["n_rest"], c1["n_cheap"], c1["n_new"]) == (2, 5, 2, 0)                # 첫 기록은 '새로' 를 모른다
+    assert (c2["n_idea"], c2["n_rest"], c2["n_cheap"], c2["n_new"]) == (2, 1, 0, 1)
+    assert "250" in q["ref"]["text"] and q["first"] == D[4] and q["last"] == D[5]
+    json.dumps(q, ensure_ascii=False, allow_nan=False)
+
+
+def test_qdisc_absent_or_present_leaves_other_parts_alone():
+    p, snaps = _value_setup()
+    a = M.score(snaps, [], p, UNIV, toppick_snaps=[{"data_date": D[4], "rows": [_tp("000010", True, score=1.0)]}])
+    assert a["qdisc"]["n_obs"] == 0 and a["qdisc"]["groups"][0]["n_obs"] == 0 and a["qdisc"]["vs_rest"]["250"]["n_dates"] == 0
+    p2, snaps2 = _value_setup()
+    b = M.score(snaps2, [], p2, UNIV, toppick_snaps=[{"data_date": D[4], "rows": [_tp("000010", True, score=1.0)]}],
+                qdisc_snaps=[{"data_date": D[4], "rows": [_qd("000010", True, ["P1"])]}])
+    assert a["value"] == b["value"] and a["tech"] == b["tech"] and a["toppick"] == b["toppick"] and b["qdisc"]["n_idea"] == 1
+
+
+def test_run_reads_qdisc_dir_and_keeps_only_scoring_fields(tmp_path):
+    fd = tmp_path / "qd"
+    fd.mkdir()
+    rows = [_qd("000010", True, ["P1"]), _qd("000020", per_pct=10.0)]
+    (fd / (D[5] + ".json")).write_text(json.dumps({"asof": D[4], "v": 1, "at": "x", "rows": rows}), encoding="utf-8")
+    s = M.load_forward(str(fd), keep=M.QDISC_KEEP)
+    assert s[0]["data_date"] == D[4] and set(s[0]["rows"][0]) <= set(M.QDISC_KEEP) and "gaps" not in s[0]["rows"][0]
+    assert "gaps" in M.load_forward(str(fd))[0]["rows"][0]                                       # 기본은 그대로
+    t = flat_univ()
+    t["000010"], t["000020"] = step(5, 110.0), flat()
+    res = M.run(str(tmp_path / "없음"), str(tmp_path / "없음.csv"), loader(t), UNIV, qdisc_dir=str(fd))
+    back = json.loads(json.dumps(res, ensure_ascii=False, allow_nan=False))
+    assert back["schema"] == 7 and back["qdisc"]["dates"] == [D[4]] and back["qdisc"]["n_idea"] == 1
+    assert back["qdisc"]["vs_cheap"]["5"]["diff_med"] == 10.0 and back["toppick"]["n_obs"] == 0

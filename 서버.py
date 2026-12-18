@@ -1974,7 +1974,12 @@ def _druck_auto_loop():
         except Exception as e:
             print("우량 급락 밤 갱신: %s" % e, flush=True)
         try:
-            _orb2_nightly()                         # 궤도 v2 — 9칸 기저율(7일 넘게 묵었으면)
+            _qdisc_nightly()                        # 분기 발굴 — 새 분기 숫자 · 어제 종가로 판 · 그날 첫 실전 기록(과거 성적이 묵었으면 그것부터)
+        except Exception as e:
+            print("분기 발굴 밤 갱신: %s" % e, flush=True)
+        _watch_kick("분기 발굴 갱신 뒤")              # 관심 장부 — 새 facts.json(N2 · N3 짝)으로 다시 판정(위 가속도 뒤 한 번은 이 사실을 몰랐다)
+        try:
+            _orb2_nightly()                        # 궤도 v2 — 9칸 기저율(7일 넘게 묵었으면)
         except Exception as e:
             print("궤도 v2 밤 갱신: %s" % e, flush=True)
         try:
@@ -10585,6 +10590,31 @@ def _val_rank(r, spec):
     r["per_then"] = r["per"] / (1 + r["comp"] / 100) if (r.get("per") and r.get("comp") is not None and r["comp"] > -100) else None
 
 
+def _val_forward_write(fdir, day, payload):
+    """저평가 실전 기록 하루 한 장(fdir/day.json, 쓴 날 이름) — 그날 첫 기록만 남기고, 이미 있으면 False(덮어쓰지 않는다, 2026-12-16).
+    전엔 같은 날 다시 세면('다시 계산' · 다른 PC · 뷰어 다시 켜기) 먼저 남긴 기록을 덮어써, 아침 기록(전날 종가)이 저녁 계산(그날 종가)으로
+    바뀌면 그 기준일 하루치가 빠질 수 있었다. 지난 67장(10-06~12-16)에서는 하루 두 번 돈 날이 모두 같은 기준일이라 빠진 날은 없다 — 기준일이
+    빈 다섯 날(10-12 · 10-14 · 11-02 · 11-23 · 12-03)은 다음 날 아침 뷰어가 꺼져 있어 첫 계산이 늦었던 탓이다(공시위험_auto.log 의 그날 첫 실행 시각).
+    읽는 쪽(기록채점.load_forward)은 같은 기준일 파일이 여럿이면 가장 이른 것 하나를 쓴다. 임시 파일에 다 쓴 뒤 이름을 바꾼다 — 윈도의 os.rename 은
+    있는 파일을 덮지 않고(조회 전용 shadow 도 같다), 반쯤 쓴 파일도 남지 않는다(도구/탑픽_백테스트.fwd_write 와 같은 규칙)."""
+    import tempfile
+    os.makedirs(fdir, exist_ok=True)
+    path = os.path.join(fdir, day + ".json")
+    if os.path.exists(path):
+        return False
+    fd, tmp = tempfile.mkstemp(prefix=day + ".", suffix=".tmp", dir=fdir)     # 스레드마다 다른 이름 — 채점의 파일 이름 규칙(YYYYMMDD.json) 밖
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, ensure_ascii=False)
+        os.rename(tmp, path)
+        return True
+    except FileExistsError:
+        return False
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
 def _val_out_of(r):
     """저평가 후보 밖 한 회사의 까닭 — 신호판 눌림이 '−25% 안 빠짐'과 '빠졌지만 후보 밖'(까닭) · '재지 못함'을 가르게(2026-12-16).
     이름은 신호판.DIP_OUT_KNOWN(up · ni · ni? · loss · per — 끝까지 잰 판정) · DIP_OUT_UNKNOWN(fin · stale · nodata — 못 잼).
@@ -10647,14 +10677,14 @@ def _run_value():
         with open(os.path.join(VAL_DIR, "_result.json"), "w", encoding="utf-8") as fh:
             json.dump({"v": VAL_V, "at": VAL["at"], "rows": rows, "n_fell": fell, "n_univ": len(cos), "out": outs}, fh, ensure_ascii=False)
         # 실전 기록(2026-10-06~) — 그날의 저평가 · 관찰 목록을 남겨 두고 나중에 실제 수익률로 잰다(백테스트가 아닌 앞으로의 검증).
-        # 같은 날은 덮어쓴다. 공시 위험으로 내린 등급까지 그대로(_val_apply_risk).
+        # 공시 위험으로 내린 등급까지 그대로(_val_apply_risk). 그날 첫 기록만 남긴다(2026-12-16 — 전엔 같은 날 덮어썼다, _val_forward_write).
         try:
-            fdir = os.path.join(VAL_DIR, "forward")
-            os.makedirs(fdir, exist_ok=True)
             snap = [{k: r.get(k) for k in ("code", "name", "tier", "score", "price", "price_d", "per", "per_pct", "comp", "dd", "lab")} |
                     {"risk": (r.get("risk") or {}).get("level")} for r in _val_apply_risk(rows)]
-            with open(os.path.join(fdir, dt.date.today().strftime("%Y%m%d") + ".json"), "w", encoding="utf-8") as fh:
-                json.dump({"at": VAL["at"], "score_spec": "score.json weights (2026-10-03, 6항목)", "rows": snap}, fh, ensure_ascii=False)
+            day = dt.date.today().strftime("%Y%m%d")
+            if not _val_forward_write(os.path.join(VAL_DIR, "forward"), day,
+                                      {"at": VAL["at"], "score_spec": "score.json weights (2026-10-03, 6항목)", "rows": snap}):
+                print("실전 기록: %s 것이 이미 있어 그대로 둔다(그날 첫 기록만)" % day, flush=True)
         except Exception as e:
             print("실전 기록 실패: %s" % e, flush=True)
         try:
@@ -12890,10 +12920,25 @@ def _px_dir_sig():
     return n, mx
 
 
+def _score_toppick_dir():
+    """탑픽 실전 기록 폴더(도구/탑픽_백테스트.forward_step 이 밤 갱신 때 하루 한 장 — 2026-12-16)."""
+    return _toppick_path("forward")
+
+
+def _score_qdisc_dir():
+    """분기 발굴 실전 기록 폴더(도구/분기발굴.forward_step 이 밤 갱신 때 하루 한 장 — 2026-12-18)."""
+    return _qdisc_path("forward")
+
+
 def _score_inputs_mtime():
     ts = [0.0]
-    for p in [_score_journal_path()] + ([os.path.join(SCORE_FWD, f) for f in os.listdir(SCORE_FWD)]
-                                         if os.path.isdir(SCORE_FWD) else []):
+    files = [_score_journal_path()]
+    for d in (SCORE_FWD, _score_toppick_dir(), _score_qdisc_dir()):
+        try:                                   # 없는 폴더 · 그새 사라진 폴더(드라이브 동기화 · 조회 전용 shadow 에만 있는 폴더)는 건너뛴다
+            files += [os.path.join(d, f) for f in os.listdir(d)]
+        except OSError:
+            pass
+    for p in files:
         try:
             ts.append(os.path.getmtime(p))
         except OSError:
@@ -12919,7 +12964,8 @@ def _run_score():
                     except Exception:
                         pass
         mt = _score_inputs_mtime()
-        res = SCR.run(SCORE_FWD, jp, _px_file, _score_universe())
+        res = SCR.run(SCORE_FWD, jp, _px_file, _score_universe(), toppick_dir=_score_toppick_dir(),
+                      qdisc_dir=_score_qdisc_dir())
         res["inputs_mtime"] = mt
         with SCORE_LOCK:                 # 화면에는 바로 — 파일 저장은 덤(드라이브가 잡고 있어도 결과는 안 버린다)
             SCORE.update(result=res, at=time.time(), error=None)
@@ -13165,6 +13211,13 @@ def _watch_backlog(c, rev, asb=None):
     return WATCH.backlog_facts(tr, BACK.VERSION, rev, as_of=tr.get("to"), reliable_why=why)
 
 
+def _watch_qdisc(code, last_reg=None):
+    """분기 발굴 빼기 칩 N2 · N3 의 짝 사실 — 도구/분기발굴.py 가 밤마다 쓰는 facts.json(판정 가능 회사 전부)만 읽는다(2026-12-18)."""
+    F_ = _ind_file("qdisc_facts", _qdisc_path("facts.json")) or {}
+    row = (F_.get("rows") or {}).get(code) if isinstance(F_, dict) else None
+    return WATCH.qdisc_facts(row, F_.get("v"), last_reg) if row else {}
+
+
 def _watch_facts(code):
     """회사 하나의 사실 — 캐시만. 관심장부.step 에 들어간다."""
     c = company_by_code(code)
@@ -13177,6 +13230,7 @@ def _watch_facts(code):
     regs = [r for r in c["reports"] if not r["tag"] and r["label"] in REG_LABELS]
     last = c["reports"][-1]["rcept"] if c["reports"] else None
     out.update(WATCH.per_facts(_land_read(c["code"]), LAND_V, last))
+    out.update(_watch_qdisc(c["code"], regs[-1]["rcept"] if regs else None))
     out.update(_watch_export(c["code"]))
     rk = _disc_risk() or {}
     out.update(WATCH.risk_facts((rk.get("codes") or {}).get(c["code"]), rk.get("기준일")))
@@ -14815,6 +14869,149 @@ def qualdip_view():
     return {"latest": _ind_file("qualdip_latest", _qualdip_path("latest.json")), "bt": _ind_file("qualdip_bt", _qualdip_path("bt.json")),
             "causes": _ind_file("qualdip_causes", _qualdip_path("origin_causes.json")),
             "run": dict(QUALDIP), "files": {"latest": mt("latest.json"), "bt": mt("bt.json")}}
+
+
+# ---------------------------------------------------------------- 분기 발굴 — 분기 보고서의 표 숫자로 고른 아이디어(2026-12-18, docs/분기발굴_설계.md)
+# 칩(잔고 · 생산 · 업황 재고 순환 · 수출물가 / 잔고 마름 · 가격 앞섬 · PER 상위)은 사전 등록 문턱 그대로, 계산 · 실전 기록은 도구/분기발굴.py
+# (64비트 BT_PY 자식 프로세스 · 캐시만). 서버는 파일을 읽어 주고 띄우기만 한다 — 카드도 캐시만 읽는다(계산 · 네트워크 없음).
+QDISC_DIR = os.path.join(CACHE_DIR, "분기발굴")
+QDISC = {"running": None, "mode": None, "at": None, "rc": None, "py": None, "secs": None, "error": None}
+QDISC_LOCK = threading.Lock()
+QDISC_BT_MAX_AGE = 7 * 86400
+QDISC_Q_END = {1: "0331", 2: "0630", 3: "0930", 4: "1231"}
+
+
+def _qdisc_path(name):
+    return os.path.join(QDISC_DIR, name)
+
+
+def _qdisc_run(mode="latest"):
+    """mode 'latest' = 판만(캐시만, 몇 분) · 'full' = 과거 성적(bt.json) → 판. 이미 돌면 False."""
+    mode = "full" if mode == "full" else "latest"
+    ok = _tool_run(QDISC, QDISC_LOCK, os.path.join(BASE, "도구", "분기발굴.py"), _qdisc_path("run.log"),
+                   ["qdisc", mode] + (["--full"] if mode == "full" else []))
+    if ok:
+        QDISC["mode"] = mode
+    return ok
+
+
+def qdisc_kick(mode="latest"):
+    if QDISC["running"] or READONLY:        # 조회 전용 — 계산은 메인 PC 에서
+        return False
+    threading.Thread(target=_qdisc_run, args=(mode,), daemon=True).start()
+    return True
+
+
+def _qdisc_nightly():
+    """밤 가속도 계산 뒤 — 판을 다시(새 분기 숫자 · 어제 종가 · 그날 첫 실전 기록). 과거 성적(bt.json)이 7일 넘게 묵었거나 없으면 그것부터."""
+    try:
+        old = (time.time() - os.path.getmtime(_qdisc_path("bt.json"))) > QDISC_BT_MAX_AGE
+    except OSError:
+        old = True
+    return _qdisc_run("full" if old else "latest")
+
+
+def _qdisc_mine():
+    """분기 발굴 줄 표시용 — {code: {"watch": True, "wq": True(분기 발굴 카드에서 넣음), "hold": True}}. 개인 자료라 조회 전용이면 비운다.
+    보유는 열린 로트만 보면 되므로 가격을 부르지 않는다(_trd_price 는 네이버를 부를 수 있다)."""
+    out = {}
+    if READONLY:
+        return out
+    try:
+        if WATCH is not None:
+            with WATCH_LOCK:
+                data = WATCH.load(WATCH.default_path())
+            for e in data.get("entries") or []:
+                if not e.get("closed") and e.get("code"):
+                    m = out.setdefault(e["code"], {})
+                    m["watch"] = True
+                    if (e.get("src") or {}).get("tab") == "qdisc" or str(e.get("why") or "").startswith("분기 발굴 "):
+                        m["wq"] = True
+    except Exception:
+        pass
+    try:
+        if TRD is not None:
+            with TRD_LOCK:
+                data = TRD.load(TRD.default_path())
+            for lot in TRD.book(data.get("trades") or [], lambda c: (None, None), None).get("open") or []:
+                if lot.get("code"):
+                    out.setdefault(lot["code"], {})["hold"] = True
+    except Exception:
+        pass
+    return out
+
+
+def qdisc_view(mine=False):
+    """판(latest.json — 카드용 pipes 는 빼고) · 과거 성적(bt.json) · 실행 상태 · 파일 시각.
+    mine = 이 PC 화면(로컬 호스트)이면 보유 · 관심 표시(_qdisc_mine) — 아니면 빈 dict."""
+    def mt(name):
+        try:
+            return dt.datetime.fromtimestamp(os.path.getmtime(_qdisc_path(name))).isoformat(timespec="seconds")
+        except OSError:
+            return None
+    L = _ind_file("qdisc_latest", _qdisc_path("latest.json"))
+    if isinstance(L, dict):
+        L = {k: v for k, v in L.items() if k != "pipes"}            # 캐시된 dict 는 건드리지 않는다(얕은 사본)
+    return {"latest": L, "bt": _ind_file("qdisc_bt", _qdisc_path("bt.json")),
+            "run": dict(QDISC), "files": {"latest": mt("latest.json"), "bt": mt("bt.json")},
+            "mine": _qdisc_mine() if mine else {}}
+
+
+def _qdisc_num(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def qdisc_card(code):
+    """아이디어 카드 — 판의 그 회사 줄 · 12분기 숫자(판의 pipes) · 분기 말 뒤 단일판매 · 공급계약 체결(수주 공시 캐시만) ·
+    밸류체인 매출처 · 매입처(캐시만). 계산 · 네트워크 없음. 회사가 없으면 None."""
+    c = company_by_code(code) if code else None
+    if not c:
+        return None
+    L = _ind_file("qdisc_latest", _qdisc_path("latest.json")) or {}
+    row, where = None, None
+    for k in ("ideas", "excluded", "warns"):
+        row = next((r for r in L.get(k) or [] if isinstance(r, dict) and r.get("code") == code), None)
+        if row:
+            where = k
+            break
+    lab = (row or {}).get("lab")
+    out = {"code": code, "name": c.get("name"), "lab": lab, "where": where, "row": row,
+           "pipe": ((L.get("pipes") or {}).get(code) or []) if isinstance(L, dict) else []}
+    # 수주 공시 — 분기 말 뒤(다음 보고서의 잔고를 먼저 보여 준다). 목록 캐시가 없으면 have=False(분기 변화 탭을 열면 받는다)
+    qe = ("%s%s" % (lab[:4], QDISC_Q_END.get(int(lab[5]), "1231"))) if lab and len(lab) >= 6 and lab[5].isdigit() else None
+    have = os.path.exists(os.path.join(ORD_DIR, code + ".json"))
+    items = []
+    if have and qe:
+        try:
+            for o in _ord_series(c, net=False):
+                if o.get("kind") == "체결" and not o.get("sub") and (o.get("date") or "") > qe:
+                    items.append({k: o.get(k) for k in ("date", "rcept", "party", "title", "amount", "pct", "read")})
+        except Exception as e:
+            out["orders_error"] = _no_secret("%s: %s" % (type(e).__name__, e))
+    items.sort(key=lambda o: o.get("date") or "", reverse=True)
+    amt = sum(_qdisc_num(o.get("amount")) or 0 for o in items)
+    out["orders"] = {"have": have, "after": qe, "n": len(items), "amount": amt or None,
+                     "unread": sum(1 for o in items if not o.get("read")), "items": items[:12]}
+    # 밸류체인 — 반기 부분 칸이 아닌 마지막 해(없으면 마지막 칸)
+    ys = _vcmap_vc_years(code)
+    full = [y for y in sorted(ys) if not (ys.get(y) or {}).get("partial")]
+    y = full[-1] if full else (sorted(ys)[-1] if ys else None)
+    yd = (ys.get(y) or {}) if y else {}
+    cust = [{"name": x.get("name"), "pct": _qdisc_num(x.get("pct")), "country": x.get("country")}
+            for x in yd.get("customers") or [] if isinstance(x, dict) and x.get("kind") == "named" and x.get("name")]
+    cust.sort(key=lambda x: -(x["pct"] or 0))
+    sup, seen = [], set()
+    for m in yd.get("materials") or []:
+        if not isinstance(m, dict):
+            continue
+        for s in m.get("suppliers") or []:
+            nm = (s or {}).get("name") if isinstance(s, dict) else None
+            if nm and nm not in seen:
+                seen.add(nm)
+                sup.append({"name": nm, "item": m.get("item"), "pct": _qdisc_num(m.get("pct"))})
+    out["vc"] = {"year": y, "label": yd.get("label"), "customers": cust[:6], "suppliers": sup[:6],
+                 "n_customers": len(cust), "n_suppliers": len(sup)}
+    return out
 
 
 # ---------------------------------------------------------------- 공포 국면 — 지금 얼마나 무서운가 · 공포 때 샀다면 · 공포 때 싸진 회사(2026-10-26, EXHIBIT 10)
@@ -18396,6 +18593,15 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(403, {"error": "이 PC 의 화면에서 온 요청만 받습니다"})
                     toppick_kick(q["run"])
                 return self._send(200, toppick_view())
+            if path == "/api/qdisc":            # 분기 발굴 — ?run=latest|full 은 이 PC 의 이 화면에서만(같은 출처)
+                if q.get("run") in ("latest", "full"):
+                    if not self._same_origin_get():
+                        return self._send(403, {"error": "이 PC 의 화면에서 온 요청만 받습니다"})
+                    qdisc_kick(q["run"])
+                return self._send(200, qdisc_view(mine=self._local_host()))
+            if path == "/api/qdisc/card":       # 분기 발굴 카드 — 캐시만 읽는다(계산 · 네트워크 없음)
+                d = qdisc_card(q.get("code", ""))
+                return self._send(200, d) if d else self._send(404, {"error": "회사를 찾지 못했습니다"})
             if path == "/api/beads":            # 신호판 — ?run=1 은 이 PC 의 이 화면에서만(같은 출처). 캐시만 읽어 다시 계산한다(1~3분)
                 if q.get("run") == "1":
                     if not self._same_origin_get():

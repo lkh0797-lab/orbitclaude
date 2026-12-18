@@ -64,6 +64,17 @@ TEMPLATES = [
     {"key": "per_zone", "label": "PER 이 자기 역사에서 비싼 자리(상위 25%)로 가지 않는다", "fact": "per_pct", "op": "le",
      "th": 75.0, "unit": "%", "hyst": 3.0, "grade": "검증됨",
      "ev": "비싼 구간 1년 초과수익 −3.4%p, 30% 넘게 뒤처진 비율 15.0% vs 보통 10.3% (보통값 백테스트 11,949건) · PER 상위 30% −5.0 [−6.5, −3.6]"},
+    # 분기 발굴 빼기 칩의 짝(2026-12-18) — 사실은 분기 발굴 판(.cache/분기발굴/facts.json)의 공시일 값이라 새 보고서 때만 바뀐다.
+    # 경계: 칩은 −30 · 70 '에서' 켜지고 가설은 그 값에서 아직 지킴 — 값이 소수 한 자리라 딱 걸리는 일은 드물다.
+    # 히스테리시스 0 — 값이 보고서 때만 바뀌어 매일 흔들림이 없다. 띠를 두면 칩은 켜졌는데(−33) 가설은 '지킴'으로 남는다(검토 12-18).
+    {"key": "px_lead", "label": "주가가 순이익보다 30%p 넘게 앞서 가지 않는다(분기 발굴 빼기 칩 N2 — 순이익 증가율 − 주가 1년, 공시일)",
+     "fact": "ni_px", "op": "ge", "th": -30.0, "unit": "%p", "hyst": 0.0, "grade": "검증됨",
+     "ev": "순이익 − 주가 ≤ −30%p(가격이 앞서 감)는 12개월 −3.5%p [−4.9, −2.3], 앞 −1.7 · 뒤 −4.4 (분기 변화 백테스트 4,047건 · 709곳) — "
+           "4분기 뒤 매출 증가는 오히려 나머지보다 +8.4%p 컸는데도 주가는 뒤처졌다. 분기 발굴 빼기 칩 셋으로 거르기 +3.9 [+0.5, +6.3]"},
+    {"key": "qd_per_zone", "label": "PER 이 자기 역사 상위 30% 로 가지 않는다(분기 발굴 빼기 칩 N3 — 공시일 PER, 최대 40분기 역사)",
+     "fact": "qd_per_pct", "op": "le", "th": 70.0, "unit": "%", "hyst": 0.0, "grade": "검증됨",
+     "ev": "PER 자기 역사 상위 30% 는 12개월 −5.0%p [−6.5, −3.6], 앞 −5.4 · 뒤 −4.8 (분기 변화 백테스트 3,630건 · 614곳). "
+           "'PER 비싼 자리'(풍경 판 · 오늘 주가)와 달리 보고서 공시일 값이라 다음 보고서 때만 다시 본다"},
     {"key": "risk_none", "label": "공시 위험(상폐 절차 · 보고서 없음 · 작전주 꼴)에 들지 않는다", "fact": "risk", "op": "not_in",
      "th": list(RISK_RED), "unit": "", "hyst": 0, "grade": "검증됨",
      "ev": "작전주 꼴은 상장사 8.2% 를 거르고 24개월 사망의 64% [56, 72] 를 피했다(걸린 쪽 14.1% vs 남은 쪽 0.72%, 2019~2024 표본 밖)"},
@@ -90,7 +101,7 @@ TPL = {t["key"]: t for t in TEMPLATES}
 FACT_LABEL = {"accel_b": "가속 B", "phase": "국면", "turn": "변곡", "rev_yoy": "매출 1년(최근 4분기)", "inv_d4": "재고일수 1년 변화",
               "blog_yoy": "수주잔고 1년", "btb": "북투빌", "blog_gap": "잔고 − 매출", "per_pct": "PER 자기 역사 자리",
               "export": "수출 통관(분기 맞춤)", "risk": "공시 위험", "filing": "마지막 정기보고서", "price": "주가",
-              "cust": "가장 큰 고객 몫"}
+              "cust": "가장 큰 고객 몫", "ni_px": "순이익 − 주가 1년(공시일)", "qd_per_pct": "PER 자기 역사 자리(분기 발굴 · 공시일)"}
 
 
 # ---------------------------------------------------------------- 사실 만들기(순수 — 이미 읽은 dict 를 받는다)
@@ -219,6 +230,29 @@ def per_facts(land, land_v, latest_rcept=None):
                          {"per": _num(dc.get("per")), "n": band.get("n")})}
 
 
+def qdisc_facts(row, file_v=None, latest_rcept=None):
+    """분기 발굴 facts.json 의 rows[code] → ni_px(순이익 증가율 − 주가 1년, %p) · qd_per_pct(공시일 PER 자기 역사 백분위).
+    기준(as_of) = 그 보고서 공시일 — 새 보고서 때만 'new' 가 된다. 판이 마지막 정기보고서보다 옛것이면 ok=False(판정 보류).
+    ver = 'q{판}' — 칩 계산이 바뀌면 조용히 다시 잡는다."""
+    if not isinstance(row, dict):
+        return {}
+    d = str(row.get("date") or "")
+    stale = bool(latest_rcept and d and d < str(latest_rcept)[:8])
+    sw = "분기 발굴 판이 마지막 보고서보다 옛것 — 밤 갱신 뒤 다시 본다" if stale else None
+    ny, py = _num(row.get("ni_yoy")), _num(row.get("px_yoy"))
+    v = _num(row.get("ni_px"))
+    if v is None and ny is not None and py is not None:
+        v = ny - py
+    v = round(v, 1) if v is not None else None
+    why = sw or (None if v is not None else "순이익 증가율 없음(최근 4분기 적자 등)" if ny is None else "공시일 1년 주가 없음")
+    lab, ver = row.get("lab"), "q%s" % file_v
+    x = {"lab": lab, "pos": row.get("pos") or [], "neg": row.get("neg") or []}
+    pp = _num(row.get("per_pct"))
+    return {"ni_px": F(v, d or None, ver, "%s|%s|%s" % (lab, ny, py), not stale, why, dict(x, ni_yoy=ny, px_yoy=py)),
+            "qd_per_pct": F(round(pp, 1) if pp is not None else None, d or None, ver, "%s|%s" % (lab, pp), not stale,
+                            sw or (None if pp is not None else "PER 역사 없음(적자 · 기록 짧음)"), x)}
+
+
 def export_facts(item, aligned, file_v=None):
     """수출 추적 — 분기 맞춤 통관 증가율(aligned.cur). 기준 = (분기, 들어간 달들) — 같은 분기에 달이 늘면 '새 달'.
     통로(시군구 · HS) 서명이 바뀌면 ver 가 바뀌어 다시 기준을 잡는다. 덩어리 수출 · 통로 없음은 ok=False."""
@@ -342,11 +376,11 @@ def judge(h, fact, prev=None):
 def fmt(key, v):
     if v is None or v == "":
         return "—" if key != "risk" else "없음"
-    if key in ("accel_b", "blog_gap"):
+    if key in ("accel_b", "blog_gap", "ni_px"):
         return "%+.1f%%p" % v
     if key in ("rev_yoy", "blog_yoy", "export"):
         return "%+.1f%%" % v
-    if key == "per_pct":
+    if key in ("per_pct", "qd_per_pct"):
         return "%.0f%%" % v
     if key == "btb":
         return "%.2f" % v
@@ -676,6 +710,29 @@ def clean_hyp(h):
     return out
 
 
+SRC_TABS = ("qdisc",)
+_SRC_CHIPS = ("P1", "P2", "P3", "P4", "N1", "N2", "N3")
+
+
+def clean_src(v):
+    """어디서 넣었나(2026-12-18) — {tab:'qdisc', lab:'2026Q3', date:'YYYYMMDD', asof:'YYYYMMDD', kind:'idea'|'excl', chips:[…]}.
+    메타 정보라 모르는 꼴은 버리고(None) 넣기는 실패시키지 않는다."""
+    if not isinstance(v, dict) or v.get("tab") not in SRC_TABS:
+        return None
+    o = {"tab": v["tab"]}
+    if isinstance(v.get("lab"), str) and re.fullmatch(r"\d{4}Q[1-4]", v["lab"]):
+        o["lab"] = v["lab"]
+    for k in ("date", "asof"):
+        if isinstance(v.get(k), str) and re.fullmatch(r"\d{8}", v[k]):
+            o[k] = v[k]
+    if v.get("kind") in ("idea", "excl"):
+        o["kind"] = v["kind"]
+    ch = [c for c in (v.get("chips") if isinstance(v.get("chips"), list) else []) if c in _SRC_CHIPS]
+    if ch:
+        o["chips"] = list(dict.fromkeys(ch))
+    return o
+
+
 def apply(data, action, payload, today, now_iso, name_of=None):
     """장부 바꾸기 — 순수(입력은 그대로, 바뀐 사본을 돌려준다). action:
     add {code, why, hyps:[{tpl, th?, note?}], snap?} · update {id, why?, hyps?} · delete {id} · close {id, why} · reopen {id}
@@ -694,6 +751,9 @@ def apply(data, action, payload, today, now_iso, name_of=None):
         e = {"id": uuid.uuid4().hex[:12], "code": code, "name": (name_of(code) if name_of else "") or code,
              "added": today.isoformat(), "why": _text(payload.get("why"), "why"), "hyps": hyps,
              "snap": payload.get("snap") or {}, "closed": None, "created": now_iso, "updated": now_iso}
+        src = clean_src(payload.get("src"))
+        if src:                             # 준 때만 — 옛 항목 꼴은 그대로
+            e["src"] = src
         d["entries"].append(e)
         d["state"].pop(code, None)          # 다시 넣은 종목은 새 기준에서 시작
         return d, e

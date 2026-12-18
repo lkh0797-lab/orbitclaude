@@ -2,11 +2,15 @@
 """
 기록 채점 — 매일 남긴 판단 기록을 그 뒤 실제 주가로 잰다(백테스트가 아닌 진짜 표본 밖 성적).
 
-기록 두 가지:
-  저평가 실전 기록  .cache/value/forward/YYYYMMDD.json — 아침 06:30, 장 열기 전에 price_d 까지의 종가로 고른 목록
+기록 세 가지:
+  저평가 실전 기록  .cache/value/forward/YYYYMMDD.json — 아침 06:30, 장 열기 전에 price_d 까지의 종가로 고른 목록(그날 첫 기록만, 2026-12-16~)
   Tech 스캔 일지    Tech/output/journal.csv — asof 장 마감 뒤에 쓴 목록(읽기만 한다)
                     rule 칸이 빈 행(2026-10-14 Tech 패턴 초기화 전 옛 탐지기 기록 — 제거된 식)은 채점에서 뺀다
                     (2026-10-16 사용자 요청 — 원본 일지 파일에는 남아 있다).
+  탑픽 실전 기록    .cache/toppick/forward/YYYYMMDD.json — 밤 갱신(02:00 안팎)이 asof(어제) 종가로 판정한 적격 회사 전부
+                    (2026-12-16 — 도구/탑픽_백테스트.forward_step). 묶음은 백테스트 사건 패널과 같은 정의를 그날 단면에 쓴다.
+  분기 발굴 실전 기록 .cache/분기발굴/forward/YYYYMMDD.json — 밤 갱신이 asof(어제) 종가 기준으로 판정 가능한 회사 전부
+                    (2026-12-18 — 도구/분기발굴.forward_step). 아이디어 · 나머지 · 그냥 싼 곳 = 사전 등록 정의.
 
 규칙(저장소 백테스트와 같게):
   진입   기록 기준일 다음 거래일 종가. 거래일 = 그 종목 자기 주가 날짜.
@@ -50,9 +54,21 @@ VALUE_REF = {"label": "백테스트 기대(README)",
 RESET_DAY = "2026-10-14"
 # 결과 형식 판 — 서버가 캐시(.cache/score/_result.json)의 schema 가 이것과 다르면 옛 코드가 쓴 결과로 보고 보이지 않고 다시 잰다
 # (2 = 패턴 초기화: tech / tech_legacy 분리 · 지금 식 손절 비율 규칙, 3 = 옛 탐지기 기록 묶음(tech_legacy) 뺌 2026-10-16,
-# 4 = 칸마다 due(첫 숫자가 나오는 날) 2026-10-16, 5 = 종목마다 처음 뽑힌 기록의 지금 성적 picks — 신호판 '내 기록' 2026-10-22).
+# 4 = 칸마다 due(첫 숫자가 나오는 날) 2026-10-16, 5 = 종목마다 처음 뽑힌 기록의 지금 성적 picks — 신호판 '내 기록' 2026-10-22,
+# 6 = 탑픽 실전 기록 toppick 2026-12-16, 7 = 분기 발굴 실전 기록 qdisc 2026-12-18).
 # 형식을 바꾸면 올린다.
-SCHEMA = 5
+SCHEMA = 7
+QDISC_REF = {"label": "사전 등록 주 지표(분기 발굴 탭 '과거 성적' · docs/분기발굴_설계.md 3C)",
+             "text": "아이디어 − 나머지, 250거래일(약 12개월) — 과거 패널 +5.2%p [+3.6, +7.4](보통 해 +3.5 안팎) · 보조: 아이디어 − 그냥 싼 곳"
+                     "(공시일 PER 자기 역사 하위 30%) +4.5 [+2.0, +6.9]. 과거 숫자는 공시 다음 거래일 진입, 여기는 기록한 날마다(공시 뒤 며칠 ~ 140일) "
+                     "진입이라 그대로 견줄 수 없다. 규칙을 찾은 그 패널 안이라 낙관적이었다 — 이 표가 진짜 시험이고, 이 숫자로 칩 문턱을 바꾸지 않는다"}
+QDISC_CHEAP = 30.0    # 그냥 싼 곳 — 공시일 PER 자기 역사 백분위 ≤ 30 (도구/분기발굴.bt_stats vs_cheap 와 같다)
+QDISC_CHIPS = (("P1", "잔고"), ("P2", "생산"), ("P3", "업황 재고 순환"), ("P4", "수출물가"))
+QDISC_KEEP = ("code", "name", "lab", "idea", "live", "fresh", "pos", "neg", "per_pct")   # 채점에 쓰는 칸만 들고 있는다
+TOPPICK_REF = {"label": "백테스트 주 지표(탑픽 탭 '과거 검증')",
+               "text": "사건 패널 12개월 · 같은 철 저PER 하위 30% 와의 철별 중앙 차이 — 이 표의 250거래일(약 12개월) 칸과 '저PER 대비' 줄이 "
+                       "그것의 실전 짝이다. 그 앞 칸은 참고 — 이 숫자로 규칙을 바꾸지 않는다(사용자 원칙: 문턱은 고정)"}
+TOPPICK_LOW = 0.3     # 같은 날 저PER 하위 비율 — 도구/탑픽_백테스트.groups_event 와 같다(후보는 빼고 PER > 0 안에서)
 TECH_REF = {"label": "지금 식 백테스트",
             "text": "컵 앤 핸들(사용자 식): 백테스트 아직 없음 · 보컬(관찰용): 기업추적 보컬 백테스트(2013~2026 눌림목) "
                     "346거래 거래당 −2.4% · 승률 31% · 20일 초과 중앙 −4.8%p(손실) · 《차트의 기술》 기법 6개"
@@ -485,9 +501,11 @@ def _data_date(rows):
     return max(ds) if ds else None
 
 
-def load_forward(dir_path):
-    """실전 기록 폴더 → [{"file", "file_date", "data_date", "at", "rows"}] 기준일 순.
-    같은 기준일(휴일 · 주말에 다시 쓴 파일)은 가장 이른 파일 하나만 — 가장 먼저 진입할 수 있던 기록."""
+def load_forward(dir_path, keep=None):
+    """실전 기록 폴더 → [{"file", "file_date", "data_date", "at", "v", "rows"}] 기준일 순.
+    기준일 = 파일의 asof(탑픽 기록 — 행에는 묵은 종가만 price_d 가 있다), 없으면 행들의 price_d(저평가 기록), 그것도 없으면 쓴 날 전날.
+    같은 기준일(휴일 · 주말에 다시 쓴 파일)은 가장 이른 파일 하나만 — 가장 먼저 진입할 수 있던 기록.
+    keep = 행에서 남길 열쇠(분기 발굴 기록은 하루 ~835줄 · 476KB — 채점에 쓰는 칸만 들고 있는다. 32비트 뷰어 메모리)."""
     best = {}
     try:
         names = sorted(os.listdir(dir_path))
@@ -505,13 +523,15 @@ def load_forward(dir_path):
         if not isinstance(j, dict):
             continue
         rows = [r for r in (j.get("rows") or []) if isinstance(r, dict)]
+        if keep:
+            rows = [{k: r[k] for k in keep if k in r} for r in rows]
         fdate = m.group(1)
         if not _d8(fdate):
             continue
-        dd = _data_date(rows) or _shift(fdate, -1)
+        dd = _d8(j.get("asof")) or _data_date(rows) or _shift(fdate, -1)
         cur = best.get(dd)
         if cur is None or fn < cur["file"]:
-            best[dd] = {"file": fn, "file_date": fdate, "data_date": dd, "at": j.get("at"), "rows": rows}
+            best[dd] = {"file": fn, "file_date": fdate, "data_date": dd, "at": j.get("at"), "v": j.get("v"), "rows": rows}
     return [best[k] for k in sorted(best)]
 
 
@@ -592,6 +612,151 @@ def _value_part(snaps, prices, univ, cutoff, glast=None):
             "picks": _picks([o for o in obs_all if o["tier"] == V_TIER])}
 
 
+def _tp_ex(o, k):
+    """관측 하나의 초과(소수) — k = 'now' 또는 기간 글자. 아직 없으면 None."""
+    ev = o["ev"]
+    if not ev:
+        return None
+    t = ev["now"] if k == "now" else ev["h"].get(int(k))
+    return t[1] if t else None
+
+
+def _vs_dates(uniq, fa, fb):
+    """기준일마다 (A 초과 중앙 − B 초과 중앙)의 중앙 · 앞선 날 비율 · A 의 신호 분기(label) 수 — 기간마다.
+    기준일끼리 겹치므로 독립 표본은 사실상 신호 분기 수다(탑픽 '후보 − 저PER' · 분기 발굴 '아이디어 − 나머지')."""
+    by_d = {}
+    for o in uniq:
+        by_d.setdefault(o["date"], []).append(o)
+    vs = {}
+    for key in ["now"] + [str(h) for h in HORIZONS]:
+        diffs, labs = [], set()
+        for d in sorted(by_d):
+            a = [(x, o["label"]) for o in by_d[d] if fa(o) for x in [_tp_ex(o, key)] if x is not None]
+            b = [x for x in (_tp_ex(o, key) for o in by_d[d] if fb(o)) if x is not None]
+            if a and b:
+                diffs.append(_median([x for x, _ in a]) - _median(b))
+                labs.update(lb for _, lb in a if lb)
+        vs[key] = {"n_dates": len(diffs), "diff_med": _pct(_median(diffs)),
+                   "pos": round(100.0 * sum(1 for x in diffs if x > 0) / len(diffs), 2) if diffs else None, "n_labels": len(labs)}
+    return vs
+
+
+def _toppick_part(snaps, prices, univ, cutoff, glast=None):
+    """탑픽 실전 기록 — 기록마다 유동(L) 적격 회사 전부를 잰다. 묶음 정의는 백테스트 사건 패널(도구/탑픽_백테스트.groups_event)을
+    그날 단면에 쓴 것: 탑픽 후보(공시 위험으로 뺀 것은 아님) · 같은 날 저PER 하위 30%(후보는 모두 빼고 PER > 0 안에서) ·
+    실적만(A 또는 B) · 가격만(C1 · C2) · 적격 전 종목. vs_lowper = 기준일마다 (후보 초과 중앙 − 저PER 초과 중앙)의 중앙 ·
+    앞선 날 비율 — 기준일끼리 겹치므로 독립 표본은 사실상 신호 분기(label) 수다."""
+    snaps = sorted(((_d8(s.get("data_date")), s) for s in snaps if _d8(s.get("data_date"))), key=lambda t: t[0])
+    obs_all, cohorts, dates, vers = [], [], [], set()
+    for d, s in snaps:
+        nb = _file_date(s)
+        dates.append(d)
+        if s.get("v") is not None:
+            vers.add(s.get("v"))
+        seen, obs = set(), []
+        for r in s.get("rows") or []:
+            code = _code(r.get("code"))
+            if not code or code in seen or not r.get("L"):
+                continue
+            seen.add(code)
+            cand = bool(r.get("cand"))
+            obs.append({"code": code, "date": d, "row": r, "label": r.get("label") or "", "cand": cand,
+                        "pick": cand and not r.get("risk_out"), "new": r.get("kind") in ("new", "price"),
+                        "earn": bool(r.get("A") or r.get("B")), "price": bool(r.get("C1") and r.get("C2")),
+                        "per": _num(r.get("per")), "score": _num(r.get("score")),
+                        "ev": _evaluate(prices, univ, code, d, cutoff, nb, glast=glast)})
+        pe = sorted((o for o in obs if not o["cand"] and o["per"] is not None and o["per"] > 0), key=lambda o: (o["per"], o["code"]))
+        low = {o["code"] for o in pe[:max(1, int(len(pe) * TOPPICK_LOW))]} if pe else set()
+        sc = sorted((o for o in obs if o["pick"] and o["score"] is not None), key=lambda o: (-o["score"], o["code"]))
+        k = len(sc) // 3
+        top = {o["code"] for o in sc[:k]}
+        bot = {o["code"] for o in sc[len(sc) - k:]} if k else set()
+        for o in obs:
+            o["low"], o["top"], o["bot"] = o["code"] in low, o["code"] in top, o["code"] in bot
+        op = [o for o in obs if o["pick"]]
+        ol = [o for o in obs if o["low"]]
+        cohorts.append({"date": d, "file": s.get("file"), "n_pick": len(op), "n_low": len(ol), "n_new": sum(1 for o in op if o["new"]),
+                        "now_pick": _stats([o["ev"]["now"] for o in op if o["ev"] and o["ev"]["now"]], len(op), True),
+                        "now_low": _stats([o["ev"]["now"] for o in ol if o["ev"] and o["ev"]["now"]], len(ol), True)})
+        obs_all.extend(obs)
+    spec = (("pick", "탑픽 후보", lambda o: o["pick"]),
+            ("lowper", "같은 날 저PER 하위 30%(후보 뺌)", lambda o: o["low"]),
+            ("pick_new", "후보 — 새로 들어온 날만", lambda o: o["pick"] and o["new"]),
+            ("price", "가격만(C1 · C2)", lambda o: o["price"]),
+            ("earn", "실적만(A 또는 B)", lambda o: o["earn"]),
+            ("all", "적격 전 종목(유동)", lambda o: True),
+            ("risk_out", "공시 위험으로 뺀 후보", lambda o: o["cand"] and not o["pick"]),
+            ("score_top", "후보 점수 위 ⅓", lambda o: o["top"]),
+            ("score_bot", "후보 점수 아래 ⅓", lambda o: o["bot"]))
+    uniq = _dedupe(obs_all)
+    vs = _vs_dates(uniq, lambda o: o["pick"], lambda o: o["low"])
+    picks = [o for o in uniq if o["pick"]]
+    return {"dates": dates, "first": dates[0] if dates else None, "last": dates[-1] if dates else None,
+            "n_codes": len({o["code"] for o in uniq}), "n_obs": len(uniq), "n_noprice": sum(1 for o in uniq if o["ev"] is None),
+            "n_pick": len(picks), "n_pick_codes": len({o["code"] for o in picks}), "versions": sorted(vers),
+            "groups": [_group(k, lab, [o for o in obs_all if f(o)]) for k, lab, f in spec],
+            "vs_lowper": vs, "cohorts": cohorts, "ref": dict(TOPPICK_REF)}
+
+
+def _qdisc_part(snaps, prices, univ, cutoff, glast=None):
+    """분기 발굴 실전 기록 — 기록마다 판정 가능 회사 전부(더하기 칩 하나라도 판정 가능)를 잰다. 묶음 정의는 사전 등록
+    (docs/분기발굴_설계.md 1절 · 3C)을 그날 단면에 쓴 것:
+      아이디어 = live(더하기 칩 하나↑ · 빼기 칩 없음 · 공시 뒤 140일 안) · 나머지 = 재료 안 묵음 · 아이디어 아님 ·
+      그냥 싼 곳 = 나머지 가운데 공시일 PER 자기 역사 ≤ 30%(백테스트 vs_cheap 와 같다).
+    공시 뒤 140일이 넘은 줄(묵음)은 판에서처럼 어느 묶음에도 넣지 않고 n_stale 로 센다.
+    vs_rest(사전 등록 주 지표 — 250거래일) · vs_cheap(보조) = 기준일마다 중앙 차이의 중앙(_vs_dates)."""
+    snaps = sorted(((_d8(s.get("data_date")), s) for s in snaps if _d8(s.get("data_date"))), key=lambda t: t[0])
+    obs_all, cohorts, dates, vers, n_stale, prev = [], [], [], set(), 0, None
+    for d, s in snaps:
+        nb = _file_date(s)
+        dates.append(d)
+        if s.get("v") is not None:
+            vers.add(s.get("v"))
+        seen, obs = set(), []
+        for r in s.get("rows") or []:
+            code = _code(r.get("code"))
+            if not code or code in seen:
+                continue
+            seen.add(code)
+            if not r.get("fresh"):
+                n_stale += 1
+                continue
+            idea = bool(r.get("live"))
+            pp = _num(r.get("per_pct"))
+            pos = [c for c in (r.get("pos") or []) if isinstance(c, str)]
+            neg = [c for c in (r.get("neg") or []) if isinstance(c, str)]
+            obs.append({"code": code, "date": d, "row": r, "label": r.get("lab") or "", "idea": idea, "pos": pos, "neg": neg,
+                        "pp": pp, "cheap": (not idea) and pp is not None and pp <= QDISC_CHEAP,
+                        "new": idea and prev is not None and code not in prev,
+                        "ev": _evaluate(prices, univ, code, d, cutoff, nb, glast=glast)})
+        prev = {o["code"] for o in obs if o["idea"]}
+        oi = [o for o in obs if o["idea"]]
+        orr = [o for o in obs if not o["idea"]]
+        oc = [o for o in obs if o["cheap"]]
+        nowx = lambda xs: _stats([o["ev"]["now"] for o in xs if o["ev"] and o["ev"]["now"]], len(xs), True)
+        cohorts.append({"date": d, "file": s.get("file"), "n_idea": len(oi), "n_rest": len(orr), "n_cheap": len(oc),
+                        "n_new": sum(1 for o in oi if o["new"]), "now_idea": nowx(oi), "now_rest": nowx(orr), "now_cheap": nowx(oc)})
+        obs_all.extend(obs)
+    spec = [("idea", "아이디어(더하기 칩 · 빼기 칩 없음)", lambda o: o["idea"]),
+            ("rest", "나머지(판정 가능 · 아이디어 아님)", lambda o: not o["idea"]),
+            ("cheap", "그냥 싼 곳 — 공시일 PER 자기 역사 하위 30%(아이디어 뺌)", lambda o: o["cheap"]),
+            ("idea_new", "아이디어 — 새로 들어온 날만", lambda o: o["new"])]
+    for cid, nm in QDISC_CHIPS:
+        spec.append((cid, "아이디어 · " + cid + " " + nm, lambda o, c=cid: o["idea"] and c in o["pos"]))
+    spec += [("excluded", "빼기 칩으로 뺀 곳(더하기 켜짐 + 빼기)", lambda o: bool(o["pos"]) and bool(o["neg"])),
+             ("warn", "잔고 마름(N1)", lambda o: "N1" in o["neg"]),
+             ("all", "판정 가능 전 종목(재료 안 묵음)", lambda o: True)]
+    uniq = _dedupe(obs_all)
+    ideas = [o for o in uniq if o["idea"]]
+    return {"dates": dates, "first": dates[0] if dates else None, "last": dates[-1] if dates else None,
+            "n_codes": len({o["code"] for o in uniq}), "n_obs": len(uniq), "n_noprice": sum(1 for o in uniq if o["ev"] is None),
+            "n_idea": len(ideas), "n_idea_codes": len({o["code"] for o in ideas}), "n_stale": n_stale, "versions": sorted(vers),
+            "groups": [_group(k, lab, [o for o in obs_all if f(o)]) for k, lab, f in spec],
+            "vs_rest": _vs_dates(uniq, lambda o: o["idea"], lambda o: not o["idea"]),
+            "vs_cheap": _vs_dates(uniq, lambda o: o["idea"] and o["pp"] is not None, lambda o: o["cheap"]),
+            "cohorts": cohorts, "ref": dict(QDISC_REF)}
+
+
 def is_legacy(r):
     """rule 칸이 빈 일지 행 = 2026-10-14 패턴 초기화 전 옛 탐지기 기록."""
     return not (r.get("rule") or "").strip()
@@ -636,8 +801,8 @@ def _tech_part(rows, prices, univ, cutoff, glast=None):
             "groups": groups, "ref": dict(TECH_REF), "picks": _picks(obs_all, pats=True)}
 
 
-def score(forward_snaps, journal_rows, prices, universe_codes, today=None):
-    """두 기록을 채점해 JSON 으로 그대로 내보낼 수 있는 dict 를 돌려준다.
+def score(forward_snaps, journal_rows, prices, universe_codes, today=None, toppick_snaps=None, qdisc_snaps=None):
+    """네 기록을 채점해 JSON 으로 그대로 내보낼 수 있는 dict 를 돌려준다(탑픽 · 분기 발굴 기록이 없으면 그 부분은 빈 묶음).
     today('YYYYMMDD' 등)를 주면 그 뒤 주가는 없는 것으로 본다."""
     cutoff = _d8(today)
     univ = universe_codes if isinstance(universe_codes, (list, tuple)) else list(universe_codes or ())
@@ -649,19 +814,23 @@ def score(forward_snaps, journal_rows, prices, universe_codes, today=None):
     value = _value_part(forward_snaps or [], prices, univ, cutoff, glast)
     jr = journal_rows or []
     tech = _tech_part([r for r in jr if not is_legacy(r)], prices, univ, cutoff, glast)      # 옛 탐지기 기록(제거된 식)은 뺀다
+    toppick = _toppick_part(toppick_snaps or [], prices, univ, cutoff, glast)
+    qdisc = _qdisc_part(qdisc_snaps or [], prices, univ, cutoff, glast)
     last = prices.last
     if cutoff and last and last > cutoff:
         last = cutoff
     return {"schema": SCHEMA, "at": dt.datetime.now().isoformat(timespec="seconds"), "cutoff": cutoff,
             "basis": BASIS, "price_last": last, "horizons": list(HORIZONS),
-            "value": value, "tech": tech, "notes": list(NOTES)}
+            "value": value, "tech": tech, "toppick": toppick, "qdisc": qdisc, "notes": list(NOTES)}
 
 
-def run(fwd_dir, journal_path, price_load, universe_codes, today=None):
+def run(fwd_dir, journal_path, price_load, universe_codes, today=None, toppick_dir=None, qdisc_dir=None):
     """읽기부터 채점까지 한 번에. 주가는 기록 첫날 조금 앞부터만 들고 있는다."""
     snaps = load_forward(fwd_dir) if fwd_dir and os.path.isdir(fwd_dir) else []
+    tsnaps = load_forward(toppick_dir) if toppick_dir and os.path.isdir(toppick_dir) else []
+    qsnaps = load_forward(qdisc_dir, keep=QDISC_KEEP) if qdisc_dir and os.path.isdir(qdisc_dir) else []
     rows = load_journal(journal_path) if journal_path and os.path.isfile(journal_path) else []
-    ds = [s["data_date"] for s in snaps] + [r["asof"] for r in rows]
+    ds = [s["data_date"] for s in snaps] + [s["data_date"] for s in tsnaps] + [s["data_date"] for s in qsnaps] + [r["asof"] for r in rows]
     since = _shift(min(ds), -(BENCH_BACK + 5)) if ds else None
     prices = Prices(price_load, since=since)
-    return score(snaps, rows, prices, list(universe_codes or ()), today)
+    return score(snaps, rows, prices, list(universe_codes or ()), today, toppick_snaps=tsnaps, qdisc_snaps=qsnaps)

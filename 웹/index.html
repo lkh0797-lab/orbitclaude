@@ -3000,6 +3000,28 @@ details.infclockwrap{margin-top:12px}details.infclockwrap>summary{cursor:pointer
 .tpEvd p,.tpEvd li{font-size:var(--fs-3);line-height:1.55;color:var(--dim)}
 .tpEvd table{margin:4px 0 6px}
 .bdStr{display:inline-flex;gap:3px;align-items:center;flex-wrap:wrap}
+/* ---------- 분기 발굴 (2026-12-18) ---------- */
+.qdcMine{font-size:var(--fs-2);padding:0 5px;margin-left:4px;border-radius:6px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.qdcMine.hold{background:rgba(180,69,58,.12);color:#b4453a}
+.wtSrc{font-size:var(--fs-2);padding:0 6px;margin-left:6px;border-radius:6px;background:var(--accent-soft);color:var(--accent);white-space:nowrap;text-decoration:none}
+.qdcChips{display:inline-flex;gap:3px;flex-wrap:wrap}
+.qdcChip{font-style:normal;font-size:var(--fs-2);padding:0 6px;border-radius:6px;background:rgba(46,125,50,.12);color:#2e7d32;white-space:nowrap}
+.qdcChip.n{background:rgba(180,69,58,.12);color:#b4453a}
+.qdcEv{font-size:var(--fs-2);color:var(--dim);margin-top:2px}
+.qdcOdd{font-size:var(--fs-2);color:var(--warn);margin-top:2px}
+.qdcBar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 10px;font-size:var(--fs-3);color:var(--dim)}
+.qdcBar button.on{outline:2px solid var(--accent);color:var(--accent)}
+.qdcTbl td.why{max-width:440px}
+.qdcCard{padding:8px 4px 12px}
+.qdcGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px}
+@media (max-width:1100px){.qdcGrid{grid-template-columns:1fr}}
+.qdcCard h5{margin:4px 0 6px;font-size:var(--fs-4);color:var(--accent)}
+.qdcCard ul{margin:0;padding-left:18px}.qdcCard li{font-size:var(--fs-3);line-height:1.55;margin:2px 0}
+.qdcCard li.qdcBad{color:var(--warn)}
+.qdcCard p{font-size:var(--fs-3);line-height:1.55;color:var(--dim);margin:3px 0}
+.qdcPipe{overflow-x:auto;margin:12px 0 6px}.qdcPipe table{font-size:var(--fs-2)}.qdcPipe th{white-space:nowrap}
+.qdcPipe .cur{background:var(--accent-soft)}
+.qdcRule td.why{font-size:var(--fs-2)}
 /* 궤도 v2 (2026-10-21) — 앱 테마 · 한 회사 한 장 */
 .o2{max-width:var(--content-max);word-break:keep-all}
 .o2Head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin:2px 0 10px}
@@ -4603,6 +4625,7 @@ table.csTbl td.num.dn,table.vclYr td.num.dn,.vclNums .n.dn b,.vclNums .n.dn smal
 .wtMsg.warn{border-left-color:var(--del)}
 .wtLr.warn{color:var(--del)}
 .tpFlag.r{color:var(--del);background:var(--del-bg)}
+.tpFlag.n{color:var(--add);background:var(--add-bg)}
 .dipTbl td.pos{color:var(--add)}.dipTbl td.neg{color:var(--del)}
 .dl.del{text-decoration-color:color-mix(in srgb,var(--del) 40%,transparent)}
 .pitem.a,.dl.add{background:color-mix(in srgb,var(--add-bg) 55%,var(--panel))}
@@ -4815,6 +4838,7 @@ p.sub,.qtrHead .sub,.expHead .sub,.finnote,.pipeNote,.pipeHead span,.pipeCalls .
         <a data-t="ann" href="?tab=ann" title="이번 실적 시즌에 누가 예상을 넘었고(잠정실적 × 발표 전에 기록해 둔 컨센서스 — 서프라이즈 · 보통 · 미스 · 쇼크), 발표 다음 거래일 주가가 시장보다 올랐나 빠졌나 — 좋은데 빠짐 · 나쁜데 오름, 내일 · 다음 주 발표 예정, 관심종목 발표 전날 알림. 줄을 누르면 분기 실적과 주가 반응 그림">실적발표추적</a>
         <a data-t="val" href="?tab=val">저평가</a>
         <a data-t="top" href="?tab=top">탑픽</a>
+        <a data-t="qdisc" href="?tab=qdisc" title="분기 보고서 표 숫자(수주잔고 · 재고+계약자산 · 선수금)와 업황(출하 · 재고 · 수출물가)으로 고른 이번 철 아이디어 — 칩 문턱은 미리 정해 둔 그대로. 과거 성적 · 실전 기록 · 아이디어 카드(12분기 · 분기 말 뒤 수주 공시 · 고객 · 생각을 바꿀 조건)">분기 발굴</a>
         <a data-t="beads" href="?tab=beads">신호판</a>
         <a data-t="qd" href="?tab=qd" hidden title="2026-10-20 숨김 — 탭 · 서버 · 밤 갱신은 그대로, 지우려면 hidden 만 뺀다">우량 급락</a>
         <a data-t="tech" href="?tab=tech">차트 발굴</a>
@@ -4852,7 +4876,7 @@ p.sub,.qtrHead .sub,.expHead .sub,.finnote,.pipeNote,.pipeHead span,.pipeCalls .
           <div style="margin-top:8px"><button class="ghost" onclick="S.tab='ovl';jump('ovl')">수출 겹쳐보기 — 섹터별 통관 수출 × 상장사 실적 17장 · 변곡점 레이더(공시 전 통관으로 매출 증감 추정)</button></div>
           <div style="margin-top:8px"><button class="ghost" onclick="S.tab='grow';jump('grow')">산업 성장률 — 섹터별 매출 · 이익 · 생산 · 수출 추이와 시장 규모 · 시가총액 · 전망</button></div>
           <div style="margin-top:8px"><button class="ghost" onclick="S.tab='tech';jump('tech')">차트 발굴 — 전 종목 차트 패턴(컵 앤 핸들 사용자 식 · 《차트의 기술》 기법 6개 · 보컬 관찰)</button></div>
-          <div style="margin-top:8px"><button class="ghost" onclick="S.tab='score';jump('score')">기록 채점 — 매일 남긴 판정(저평가 · 차트 발굴)이 그 뒤 실제로 어땠나</button></div>
+          <div style="margin-top:8px"><button class="ghost" onclick="S.tab='score';jump('score')">기록 채점 — 매일 남긴 판정(저평가 · 탑픽 · 차트 발굴)이 그 뒤 실제로 어땠나</button></div>
           <div style="margin-top:8px"><button class="ghost" onclick="S.tab='trd';jump('trd')">매매 일지 — 산 이유 · 생각을 바꿀 조건 · 결과를 도구별로</button></div>
           <div style="margin-top:8px"><button class="ghost" onclick="S.tab='watch';jump('watch')">관심 장부 — 넣은 종목의 새 숫자 · 가설 깨짐만 알림함으로</button></div>
         </div>
@@ -5206,7 +5230,7 @@ function show(t){
   ({orbit:viewOrbit, fund:viewFund, orbit2:viewOrbit2, land:viewLand, story:viewStory, brief:viewBrief, qtr:viewQuarter, earn:viewBriefClassic, druck:viewDruck,
     tl:viewTimeline, rep:viewReports, read:viewRead,
     traj:viewTraj, diff:viewDiff, find:viewFind, trend:viewTrend,
-    cat:viewCatalyst, exp:viewExport, ovl:viewOverlay, fear:viewFear, swept:viewSwept, surge:viewSurge, ann:viewAnn, val:viewValue, top:viewTop, beads:viewBeads, qd:viewQd, vocal:viewVocal, tech:viewTech, grow:viewGrowth, score:viewScore, trd:viewTrades, watch:viewWatch}[t])(p);
+    cat:viewCatalyst, exp:viewExport, ovl:viewOverlay, fear:viewFear, swept:viewSwept, surge:viewSurge, ann:viewAnn, val:viewValue, top:viewTop, qdisc:viewQDisc, beads:viewBeads, qd:viewQd, vocal:viewVocal, tech:viewTech, grow:viewGrowth, score:viewScore, trd:viewTrades, watch:viewWatch}[t])(p);
 }
 
 // ---------------------------------------------------------- 분기 변화 — 보고서가 나올 때마다 직전 공시(3개월 전)와 맞댄다
@@ -7972,6 +7996,42 @@ function tpFlags(r){
   else if(r.risk_proc){ const s_=el('span','tpFlag r','실질심사 진행'); s_.title='상장적격성 실질심사 등 절차 진행 중('+tpD(r.risk_proc)+')'; w.appendChild(s_); }
   return w;
 }
+// 실전 기록(도구/탑픽_백테스트.forward_step, 2026-12-16) — 앞 기록과 견준 후보 줄 표시: 새로 들어옴(새 보고서 · 가격) · 언제부터 후보였나.
+// kind 가 없으면(첫 기록 · 옛 latest.json) 아무것도 안 붙인다. since 가 없는 held = 기록 첫날 전부터 후보 — 시작을 모르니 날짜를 안 붙인다
+function tpSince(r){
+  if(!r||!r.kind) return null;
+  if(r.kind==='new'||r.kind==='price'){
+    const s=el('span','tpFlag n',r.kind==='new'?'새로 · 새 보고서':'새로 · 가격');
+    s.title=r.kind==='new'?'앞 실전 기록에선 후보가 아니었다 — 새 분기 보고서(또는 새로 적격)로 들어옴':'앞 실전 기록에선 후보가 아니었다 — 같은 분기인데 가격(C1 · C2) · 유동성 · 공시 위험 풀림으로 들어옴';
+    return s;
+  }
+  if(r.kind==='held'&&r.since){
+    const sd=tpD(r.since), s=el('span','tpFlag',(sd.slice(0,4)===String(new Date().getFullYear())?sd.slice(5):sd)+'부터');
+    s.title='실전 기록에서 '+sd+' 기준일부터 이어서 후보'; return s;
+  }
+  return null;
+}
+// 탑픽 탭 셋째 줄 — 실전 기록 장 수 · 앞 기록과 견준 것(새로 들어옴 · 빠짐과 까닭) · 기록 채점 탭으로
+function tpChangeLine(L){
+  const w=el('div','tpLine sub'), ch=L&&L.changes, fw=L&&L.fwd;
+  const go=el('a',null,'기록 채점 탭'); go.href='#'; go.onclick=e=>{ e.preventDefault(); S.tab='score'; jump('score'); };
+  const tx=s=>w.appendChild(document.createTextNode(s));
+  if(!fw){ w.appendChild(el('b',null,'실전 기록: ')); tx('아직 없다 — 밤 갱신이 돌 때마다 그날 판정을 하루 한 장 남기고(.cache/toppick/forward), 그 뒤 성적은 '); w.appendChild(go); tx('이 잰다.'); return w; }
+  w.appendChild(el('b',null,'실전 기록 '+(fw.n||0)+'장'));
+  const wd=fw.written?String(fw.written):'';
+  tx((fw.first?' — 첫 기준일 '+tpD(fw.first):'')+(wd?' · 이번 계산이 '+wd.slice(4,6)+'-'+wd.slice(6,8)+' 기록을 남겼다':fw.skip?' · 이번엔 남기지 않음('+fw.skip+')':'')+'. ');
+  if(ch){
+    const ins=ch.in||[], outs=ch.out||[];
+    tx('앞 기록('+tpD(ch.prev_asof)+' 종가 기준)보다 새로 들어옴 '+ins.length+' · 빠짐 '+outs.length+(ch.v_changed?' — 규칙 판이 바뀐 뒤라 견준 것이 섞여 있다':''));
+    const chips=(arr,cls,lab)=>{ if(!arr.length) return; tx(' · '+lab+' ');
+      arr.slice(0,12).forEach(x=>{ const why=(x.why||[]).join(' · '); const s=el('span','tpFlag'+cls,x.name+(why?' ('+why+')':''));
+        s.title=x.name+' '+x.code+(x.label?' · '+tpQ(x.label):'')+(why?' — '+why:''); w.appendChild(s); });
+      if(arr.length>12) tx(' …외 '+(arr.length-12)+'곳'); };
+    chips(ins,' n','들어옴'); chips(outs,'','빠짐'); tx('. ');
+  } else if(fw.n) tx('견줄 앞 기록이 없다(첫 기록). ');
+  tx('성적은 '); w.appendChild(go); tx(' — 12개월(250거래일) 칸이 주 지표이고 첫 숫자는 첫 기록에서 약 1년 뒤. 그 숫자로 문턱을 바꾸지 않는다.');
+  return w;
+}
 function tpRow(r, cols){
   const m=r.m||{}, j=r.j||{}, tr=el('tr','dipRow');
   const nm=el('td'); if(r.rank) nm.appendChild(el('b',null,r.rank+' '));
@@ -7979,6 +8039,7 @@ function tpRow(r, cols){
   const a=el('a',null,r.name); a.href=location.pathname+'?co='+encodeURIComponent(r.code)+'&tab=land'; a.target='_blank'; a.rel='noopener';
   a.onclick=e=>e.stopPropagation(); a.title='풍경 탭을 새 탭으로 열기'; nm.appendChild(a);
   nm.appendChild(el('small',null,' '+r.code+(r.market?' · '+r.market:'')+(r.cap_rank?' · 시총 '+r.cap_rank+'위':'')+(r.industry?' · '+r.industry:'')));
+  const sb=tpSince(r); if(sb) nm.appendChild(sb);
   nm.appendChild(tpFlags(r)); tr.appendChild(nm);
   cols.forEach(([k])=>{
     let v='—', cls='num', tip='';
@@ -10632,6 +10693,7 @@ async function viewTop(p, run){
   if(B&&pp&&gT&&gP){ const [vw,why]=tpVerdict(pp); l2.appendChild(el('b',null,'과거 검증: '+vw)); l2.appendChild(document.createTextNode(' — '+B.dates[0].slice(0,4)+'~'+B.dates[1].slice(0,4)+' 보고서가 접수된 날마다 들어가 12개월 뒤를 쟀다. 같은 철 저PER 하위 30% 보다 탑픽이 나았던 철 '+pp.wins+'/'+pp.n_seasons+', 철별 차이 중앙 '+tpPp(pp.diff_med,1)+' (90% 구간 '+tpCI(pp.ci)+' — '+why+'). 12개월 초과수익 중앙 탑픽 '+tpP(gT.med12m,1)+' vs 저PER '+tpP(gP.med12m,1)+' · 이긴 비율 '+tpPc(gT.hit)+' vs '+tpPc(gP.hit)+'. 지금 상장된 회사만이라 수준이 부풀어 있고, 우위가 "그때 작고 지금 큰" 회사에 몰리면 생존 편향이다 — 아래 검증 상자의 나눠 보기 · 한계를 같이 본다.')); }
   else l2.appendChild(document.createTextNode('과거 검증 전 — "검증 전체 다시"를 누른다(5분 안팎).'));
   body.appendChild(l2);
+  if(L) body.appendChild(tpChangeLine(L));            // 실전 기록 — 앞 기록과 견준 것(2026-12-16)
   // 조건 상자
   body.appendChild(tpRuleBox(L, th));
   if(!L) return;
@@ -10660,6 +10722,278 @@ async function viewTop(p, run){
   const F=d.files||{};
   body.appendChild(el('div','finnote','분기 숫자 = 가속도 캐시(DART 원장, 4분기는 연간 − 3분기 누적 · 값은 마지막으로 받은 원장). 주가 = 네이버 수정주가(분할 보정, 그대로). 주식 수 = 지배주주 순이익 ÷ EPS 역산(우선주 포함 가중평균에 가깝다 — 시가총액 수준은 흔히 5~15% 크고 증가율 · 자기 자리엔 영향이 작다). '+
     '거래대금 = 보정 종가 × 거래량 × 분할 배수(거래량이 뛴 날짜로). 공시 위험 꼬리표 = 공시목록 분류'+(L.risk_at?'('+tpD(L.risk_at)+')':'')+'. 최신 후보 파일 '+(F.latest?F.latest.replace('T',' ').slice(0,16):'없음')+' · 검증 파일 '+(F.bt?F.bt.replace('T',' ').slice(0,16):'없음')+(R.py?' · 실행기 '+R.py:'')+'. "후보"는 싸다는 뜻이지 오른다는 뜻은 아니다 — 왜 싼지 마지막 확인은 사람이 한다.'));
+}
+
+// ---------------------------------------------------------- 분기 발굴 — 분기 보고서의 표 숫자로 고른 아이디어 (/api/qdisc · 도구/분기발굴.py, 2026-12-18 · docs/분기발굴_설계.md)
+// 칩 문턱은 사전 등록 그대로. 칩 수로 줄을 세우지 않는다(H2 탈락) — 공시일 새것 먼저. 카드는 /api/qdisc/card(캐시만 — 계산 · 네트워크 없음).
+const qdcD=s=>s&&/^\d{8}$/.test(String(s))?String(s).slice(0,4)+'-'+String(s).slice(4,6)+'-'+String(s).slice(6):'—';
+const qdcN=(v,dg)=>v==null||!isFinite(v)?'—':(+v).toFixed(dg==null?1:dg);
+const qdcCls=v=>v==null||!isFinite(v)||v===0?'':v>0?' pos':' neg';
+function qdcEvid(r, id){      // 칩 하나의 근거 숫자 한 줄
+  const g=r.gaps||{};
+  if(id==='P1'||id==='N1') return '잔고 '+qPct(r.blog_yoy)+' vs 매출 '+qPct(r.rev_yoy)+' → '+qPp(g.blog);
+  if(id==='P2') return '재고+계약자산 '+qPct(r.wip_yoy)+' vs 매출 '+qPct(r.rev_yoy)+' → '+qPp(g.wip)+' · 앞단 잔고 '+qPp(g.blog)+' · 선수금 '+qPp(g.liab);
+  if(id==='P3') return '업종 출하 − 재고 '+qPp(r.cyc)+' · 회사 매출 '+qPct(r.rev_yoy);
+  if(id==='P4') return '업종 수출물가 '+qPct(r.mp_yoy)+' · 회사 매출 '+qPct(r.rev_yoy);
+  if(id==='N2') return '순이익 '+qPct(r.ni_yoy)+' vs 주가 1년 '+qPct(r.px_yoy)+' → '+qPp(g.ni_px);
+  if(id==='N3') return 'PER '+qdcN(r.per)+' · 자기 역사 '+qdcN(r.per_pct,0)+'% 자리';
+  return '';
+}
+function qdcOdd(r){           // 칩은 그대로 두되 원 숫자를 사람이 봐야 하는 줄(설계 5절 — 코오롱 +22,052%p · 삼부토건 매출 −70%)
+  const g=r.gaps||{}, w=[];
+  if([g.blog,g.wip].some(v=>v!=null&&Math.abs(v)>=300)) w.push('증가율 차가 ±300%p 넘음 — 1년 전 기저가 아주 작았을 수 있다');
+  if(r.rev_yoy!=null&&r.rev_yoy<=-30) w.push('매출이 1년 전보다 30% 넘게 줄었다');
+  if(r.ni_ttm!=null&&r.ni_ttm<0) w.push('최근 4분기 순손실');
+  return w;
+}
+function qdcChips(ids, C){
+  const s=el('span','qdcChips');
+  (ids||[]).forEach(id=>{ const m=C[id]||{}; const b=el('i','qdcChip'+(id[0]==='N'?' n':''),id+' '+(m.name||'')); b.title=m.desc||''; s.appendChild(b); });
+  return s;
+}
+function qdcRec(m){           // 칩의 과거 성적 한 줄(분기 변화 검증 — 해당 − 나머지)
+  const x=m&&m.ex12m, v=m&&m.drev4;
+  if(!x||x.diff==null) return '과거 성적 없음';
+  return '12개월 초과수익 해당 − 나머지 '+qPp(x.diff)+(x.ci&&x.ci[0]!=null?' [90% '+qPp(x.ci[0])+' ~ '+qPp(x.ci[1])+']':'')+(x.early!=null?' · 앞 '+qPp(x.early)+' · 뒤 '+qPp(x.late):'')+
+    (v&&v.diff!=null?' · 4분기 뒤 매출 '+qPp(v.diff):'')+(x.n_on?' · '+fmt(x.n_on)+'건':'');
+}
+
+async function viewQDisc(p, run){
+  p.innerHTML='';
+  const box=el('div','valBox'); p.appendChild(box);
+  const hd=el('div','dipHead'); hd.appendChild(el('b',null,'분기 발굴'));
+  hd.appendChild(el('span',null,'분기 보고서 표 숫자(수주잔고 · 재고+계약자산 · 선수금)와 업황(출하 · 재고 · 수출물가)으로 고른 아이디어 — 칩 문턱은 미리 정해 둔 그대로, 어제 종가와 그때까지 접수된 보고서로'));
+  if(!RO.on){       // 조회 전용 — 계산은 메인 PC 에서(누르면 403)
+    const b1=el('button','ghost','판 다시'); b1.style.marginLeft='auto'; b1.title='받아 둔 보고서 · 어제 종가로 판을 다시 센다(캐시만, 몇 분). 실전 기록은 그날 첫 판만 남는다'; b1.onclick=()=>viewQDisc(p,'latest');
+    const b2=el('button','ghost','과거 성적 포함 다시'); b2.title='분기 변화 패널로 아이디어 묶음의 과거 성적을 다시 잰 뒤 판을 센다. 문턱은 바뀌지 않는다'; b2.onclick=()=>viewQDisc(p,'full');
+    hd.appendChild(b1); hd.appendChild(b2); }
+  box.appendChild(hd);
+  const body=el('div'); box.appendChild(body);
+  let d;
+  try{ d=await (await fetch('/api/qdisc'+(run?'?run='+run:''))).json(); }catch(e){ d={error:'불러오지 못했습니다'}; }
+  const fc0=S.qdFocus; S.qdFocus=null;      // 관심 장부에서 넘어온 회사 — 이번 한 번만(판이 없거나 실패해도 다음 방문에 남지 않게)
+  if(!box.isConnected) return;
+  if(!d||d.error){ body.appendChild(el('div','err',(d&&d.error)||'불러오지 못했습니다')); return; }
+  const L=d.latest, B=d.bt, R=d.run||{}, F=d.files||{};
+  S.qdMine=d.mine||{};          // 이 PC 화면에서만 — {code:{watch, wq(여기서 넣음), hold}}
+  if(R.running){ const pr=el('div','prog'); pr.appendChild(el('span',null,(R.running==='full'?'과거 성적 → 판':'판')+' 계산 중 — 캐시만 읽는다(네트워크 없음)'));
+    const bar=el('div','bar'); const i=el('i'); i.style.width='30%'; bar.appendChild(i); pr.appendChild(bar); body.appendChild(pr);
+    setTimeout(()=>{ if(box.isConnected&&S.tab==='qdisc') viewQDisc(p,false); },5000); }
+  else if(R.at&&(R.error||(R.rc!=null&&R.rc!==0))) body.appendChild(el('div','err','마지막 계산이 실패했다('+(R.error||'코드 '+R.rc)+', '+R.at.replace('T',' ')+') — .cache/분기발굴/run.log 를 본다'));
+  if(!L){ body.appendChild(el('div','tpLine','판이 아직 없다 — '+(RO.on?'메인 PC 의 밤 갱신(가속도 계산 뒤)이 처음 만든다.':'"판 다시"를 누른다(캐시만, 몇 분). 밤 갱신(가속도 계산 뒤)도 날마다 만든다.')));
+    if(B) body.appendChild(qdcEvidence(B)); return; }
+  const C=Object.fromEntries((L.chips||[]).map(c=>[c.id,c]));
+  const N=L.n||{}, RU=L.run||{}, ideas=L.ideas||[];
+  let focus=null;               // 관심 장부 카드의 '분기 발굴' 표에서 왔다 — 그 회사 줄 · 카드를 연다
+  if(fc0){ const fc=fc0;
+    const kd=ideas.some(r=>r.code===fc)?'idea':(L.excluded||[]).some(r=>r.code===fc)?'excl':(L.warns||[]).some(r=>r.code===fc)?'warn':null;
+    if(kd){ S.qdF={chip:null,ind:null}; S.qdOpen=S.qdOpen||new Set(); S.qdOpen.add(kd+':'+fc); focus={kind:kd,code:fc}; }
+    else body.appendChild(el('div','tpLine sub','관심 장부에서 고른 회사('+fc+')는 지금 판(아이디어 · 빼기 · 잔고 마름)에 없다 — 아래 "들고 난 곳"에서 까닭을 본다')); }
+  // 한 줄 결론 셋 — 지금 아이디어 · 과거 성적 · 실전 기록
+  const l1=el('div','tpLine'); l1.appendChild(el('b',null,'지금 아이디어 '+ideas.length+'곳'));
+  l1.appendChild(document.createTextNode(' — '+qdcD(L.asof)+' 종가와 그때까지 접수된 분기 보고서로. 판정할 수 있었던 '+fmt(RU.evaluable||0)+'곳 가운데 더하기 칩(P)이 하나 이상 켜지고 빼기 칩(N)이 없으며, 공시 뒤 '+(L.stale_days||140)+'일 안인 곳'+
+    (Object.keys(N.by_label||{}).length?' — 보고서별 '+Object.entries(N.by_label).map(([k,v])=>k+' '+v+'곳').join(' · '):'')+(L.at?' (센 때 '+L.at+')':'')));
+  body.appendChild(l1);
+  const H=B&&B.H1, l2=el('div','tpLine sub');
+  if(H&&H.diff!=null){
+    const yv=Object.values(B.years||{}).map(y=>y.diff).filter(v=>v!=null).sort((a,b)=>a-b), ym=yv.length?(yv.length%2?yv[(yv.length-1)/2]:(yv[yv.length/2-1]+yv[yv.length/2])/2):null;
+    l2.appendChild(el('b',null,'과거 성적: '+(H.pass?'통과':'탈락')));
+    l2.appendChild(document.createTextNode(' — '+String((B.dates||[])[0]||'').slice(0,4)+'~'+String((B.dates||[])[1]||'').slice(0,4)+' 보고서 공시일에 들어가 12개월 뒤 시장 대비를 쟀다. 아이디어 − 나머지 중앙 '+qPp(H.diff)+
+      ' (90% 구간 '+qPp(H.ci[0])+' ~ '+qPp(H.ci[1])+' · 앞 '+qPp(H.early)+' · 뒤 '+qPp(H.late)+'). 해마다의 차이 중앙 '+qPp(ym)+' · 아이디어가 나았던 해 '+yv.filter(v=>v>0).length+'/'+yv.length+
+      '. 칩 2개 이상이 1개보다 나았나는 '+(B.H2&&B.H2.pass?'통과':'탈락')+' — 그래서 칩 수로 줄을 세우지 않고 공시일 새것부터 둔다. 규칙을 찾은 그 패널 안이라 낙관적이고 지금 상장된 회사만이다 — 진짜 시험은 실전 기록.'));
+  } else l2.appendChild(document.createTextNode('과거 성적 전 — '+(RO.on?'메인 PC 의 밤 갱신이 만든다.':'"과거 성적 포함 다시"를 누른다.')));
+  body.appendChild(l2);
+  const CH=L.changes, FW=L.fwd||{}, l3=el('div','tpLine sub');
+  if(CH){ l3.appendChild(el('b',null,'앞 기록('+qdcD(CH.prev_asof)+')과 견주면')); l3.appendChild(document.createTextNode(' 새로 든 곳 '+(CH.in||[]).length+' · 빠진 곳 '+(CH.out||[]).length+(CH.v_changed?' (판 버전이 바뀌어 견줌이 거칠다)':''))); }
+  else l3.appendChild(document.createTextNode('앞 기록이 없어 들고 남을 아직 못 센다'));
+  l3.appendChild(document.createTextNode(' · 오늘 실전 기록: '+(FW.written?FW.written+' 남김':(FW.skip||'—'))+' — 그날 첫 판만 남고 고치지 않는다.'));
+  body.appendChild(l3);
+  if(CH&&((CH.in||[]).length||(CH.out||[]).length)){ const cd=el('details','dipCond'); cd.appendChild(el('summary',null,'들고 난 곳 — 새로 '+CH.in.length+' · 빠짐 '+CH.out.length));
+    const ul=el('ul'); CH.in.forEach(x=>ul.appendChild(el('li',null,'＋ '+x.name+' ('+x.lab+' · '+(x.pos||[]).join('·')+') — '+x.why)));
+    CH.out.forEach(x=>ul.appendChild(el('li',null,'－ '+x.name+' ('+(x.lab||'—')+') — '+(x.why||[]).join(' · ')))); cd.appendChild(ul); body.appendChild(cd); }
+  // 칩 상자 — 뜻 · 판정한 회사 · 지금 켜진 수 · 과거 성적
+  const cov=L.coverage||{}, dead=Object.keys(cov).filter(k=>!cov[k]);
+  if(dead.length) body.appendChild(el('div','err','판정한 회사가 0곳인 칩 '+dead.join(' · ')+' — 재료(본문 잔고 · 업황 캐시 · 주가)가 빠졌다. 그 칩은 지금 켜질 수 없다'));
+  const rb=el('details','dipCond qdcRule'); rb.appendChild(el('summary',null,'칩 일곱 개 — 뜻 · 판정한 회사 · 지금 켜진 곳 · 과거 성적(분기 변화 검증)'));
+  const rt=el('table','tbl dipTbl'); const rh=el('tr'); ['칩','뜻','판정한 회사','지금 켜진 곳','과거 성적'].forEach((h,i)=>rh.appendChild(el('th',i>=2&&i<4?'r':null,h))); rt.appendChild(rh);
+  (L.chips||[]).forEach(c=>{ const tr=el('tr'); const a=el('td'); a.appendChild(qdcChips([c.id],C)); tr.appendChild(a); tr.appendChild(el('td',null,c.desc));
+    const on=c.sign==='+'?ideas.filter(r=>(r.pos||[]).includes(c.id)).length:(L.excluded||[]).filter(r=>(r.neg||[]).includes(c.id)).length+(c.id==='N1'?' (잔고 마름 '+(L.warns||[]).length+')':'');
+    tr.appendChild(el('td','num',cov[c.id]==null?'—':fmt(cov[c.id]))); tr.appendChild(el('td','num',String(on))); tr.appendChild(el('td','why',qdcRec(c))); rt.appendChild(tr); });
+  rb.appendChild(rt);
+  rb.appendChild(el('p','finnote','아이디어 = 더하기 칩 하나 이상 · 빼기 칩 없음. 지금 켜진 곳 = 더하기는 아이디어 가운데, 빼기는 더하기 칩이 켜졌는데 빼기로 빠진 곳. 과거 성적은 칩 하나씩 본 것(분기 변화 백테스트 · 지금 상장된 회사만).'));
+  body.appendChild(rb);
+  // 거르기 — 칩 · 업종
+  S.qdF=S.qdF||{chip:null, ind:null};
+  const fb=el('div','qdcBar'); fb.appendChild(el('span','dim','거르기'));
+  const btn=(t,on,f,tip)=>{ const b=el('button','ghost'+(on?' on':''),t); if(tip) b.title=tip; b.onclick=f; fb.appendChild(b); };
+  btn('전체 '+ideas.length,!S.qdF.chip&&!S.qdF.ind,()=>{ S.qdF={chip:null,ind:null}; viewQDisc(p,false); });
+  ['P1','P2','P3','P4'].forEach(id=>{ const n=ideas.filter(r=>(r.pos||[]).includes(id)).length; if(n) btn(id+' '+((C[id]||{}).name||'')+' '+n,S.qdF.chip===id,()=>{ S.qdF.chip=S.qdF.chip===id?null:id; viewQDisc(p,false); },(C[id]||{}).desc); });
+  (L.inds||[]).slice(0,8).forEach(e=>btn(e.ind+' '+e.ideas+'/'+e.n,S.qdF.ind===e.ind,()=>{ S.qdF.ind=S.qdF.ind===e.ind?null:e.ind; viewQDisc(p,false); },
+    '이 업종에서 판정한 '+e.n+'곳 가운데 아이디어 '+e.ideas+'곳('+e.share+'%) — 한 업종에 몰리면 회사 이야기보다 업황 이야기일 수 있다'));
+  body.appendChild(fb);
+  const pick=r=>(!S.qdF.chip||(r.pos||[]).includes(S.qdF.chip))&&(!S.qdF.ind||(r.ind||'(업종 없음)')===S.qdF.ind);
+  const rows=ideas.filter(pick);
+  const blk=el('div','dipBlock'); const bh=el('div','dipBH'); bh.appendChild(el('b',null,'아이디어 '+rows.length+'곳'+(S.qdF.chip||S.qdF.ind?' — '+[S.qdF.chip,S.qdF.ind].filter(Boolean).join(' · '):'')));
+  bh.appendChild(el('span',null,'공시일 새것 먼저(칩 수로 세우지 않는다) — 줄을 누르면 아이디어 카드(12분기 · 분기 말 뒤 수주 공시 · 고객 · 생각을 바꿀 조건), 회사 이름은 분기 변화 탭을 새 탭으로'));
+  blk.appendChild(bh);
+  blk.appendChild(rows.length?qdcTable(rows,C,'idea',L):el('div','empty','이 거르기에는 아이디어가 없다.'));
+  body.appendChild(blk);
+  let xd=null, wd=null;
+  if((L.excluded||[]).length){ xd=el('details','dipCond'); xd.appendChild(el('summary',null,'빼기 칩으로 뺀 곳 '+L.excluded.length+'곳 — 더하기 칩은 켜졌지만 잔고 마름 · 가격 앞섬 · PER 상위에 걸렸다(빼기가 과거에 나았다: H3)'));
+    xd.appendChild(qdcTable(L.excluded,C,'excl',L)); body.appendChild(xd); }
+  if((L.warns||[]).length){ const MI=S.qdMine||{}, rk=r=>{ const m=MI[r.code]; return m&&m.hold?0:m&&m.watch?1:2; };
+    const W=L.warns.slice().sort((a,b)=>rk(a)-rk(b)), nm=W.filter(r=>rk(r)<2).length;     // 보유 · 관심 먼저 — 같은 묶음 안은 공시일 순 그대로(안정 정렬)
+    wd=el('details','dipCond'); wd.open=nm>0;
+    wd.appendChild(el('summary',null,'잔고 마름 경고 '+W.length+'곳'+(nm?' — 보유 · 관심 '+nm+'곳 먼저':'')+' — 수주잔고 증가율이 매출보다 15%p 넘게 뒤처졌다(들어오는 일이 나가는 일보다 적다)'));
+    wd.appendChild(qdcTable(W,C,'warn',L)); body.appendChild(wd); }
+  if(focus){ if(focus.kind==='excl'&&xd) xd.open=true; if(focus.kind==='warn'&&wd) wd.open=true;
+    requestAnimationFrame(()=>{ const tr=body.querySelector('tr[data-code="'+focus.code+'"][data-kind="'+focus.kind+'"]'); if(tr) tr.scrollIntoView({block:'center'}); }); }
+  if(B) body.appendChild(qdcEvidence(B));
+  body.appendChild(el('div','finnote','분기 숫자 = 분기 변화 탭과 같은 재무 캐시(DART 원장 · 매트릭스) · 수주잔고 = 본문 표 · 업황 = 업종 출하 · 재고와 수출물가(ECOS · 통계 캐시) · 주가 = 수정주가. '+
+    '오래된 판정 '+(N.stale||0)+'곳(공시 뒤 '+(L.stale_days||140)+'일 넘음)은 판에서 뺐다. 판 파일 '+(F.latest?F.latest.replace('T',' ').slice(0,16):'없음')+' · 과거 성적 파일 '+(F.bt?F.bt.replace('T',' ').slice(0,16):'없음')+(R.py?' · 실행기 '+R.py:'')+
+    '. 아이디어는 "더 볼 만하다"는 뜻이지 오른다는 뜻이 아니다 — 카드의 원 숫자와 수주 공시 원문을 사람이 확인한다.'));
+}
+
+function qdcTable(rows, C, kind, L){
+  const t=el('table','tbl dipTbl qdcTbl');
+  const hr=el('tr'); [['회사'],['보고서'],[kind==='idea'?'칩':'걸린 칩'],['근거 숫자'],['매출 1년','r'],['순이익 1년','r'],['PER(자기 자리)','r'],['공시 뒤 주가','r'],[kind==='idea'?'아이디어 된 지':'',null],['',null]].forEach(([h,c])=>hr.appendChild(el('th',c||null,h)));
+  t.appendChild(hr);
+  S.qdOpen=S.qdOpen||new Set();
+  rows.forEach(r=>{
+    const key=kind+':'+r.code;
+    const tr=el('tr','dipRow'); tr.dataset.code=r.code; tr.dataset.kind=kind;
+    const td=el('td'); const a=el('a',null,r.name||r.code); a.href=location.pathname+'?co='+encodeURIComponent(r.code)+'&tab=qtr'; a.target='_blank'; a.rel='noopener';
+    a.title='분기 변화 탭을 새 탭으로'; a.onclick=e=>e.stopPropagation(); td.appendChild(a); td.appendChild(el('small',null,' '+(r.ind||'')));
+    const mi=(S.qdMine||{})[r.code];
+    if(mi){ if(mi.hold){ const h=el('span','qdcMine hold','보유'); h.title='매매 일지에 열린 로트가 있다'; td.appendChild(h); }
+      if(mi.watch){ const w=el('span','qdcMine','관심'+(mi.wq?' · 여기서':'')); w.title=mi.wq?'분기 발굴 카드에서 관심 장부에 넣었다':'관심 장부에 있다'; td.appendChild(w); } }
+    tr.appendChild(td);
+    const tl=el('td'); tl.appendChild(document.createTextNode(r.lab||'—')); tl.appendChild(el('small',null,' '+qdcD(r.date)+(r.age!=null?' · '+r.age+'일 전':''))); tr.appendChild(tl);
+    const ids=kind==='idea'?r.pos:kind==='warn'?['N1']:r.neg;
+    const tc=el('td'); tc.appendChild(qdcChips(ids,C)); if(kind==='excl'){ tc.appendChild(el('div','qdcEv','켜진 더하기: '+(r.pos||[]).join(' · '))); } tr.appendChild(tc);
+    const te=el('td','why'); (ids||[]).forEach(id=>te.appendChild(el('div','qdcEv',id+' '+qdcEvid(r,id)))); qdcOdd(r).forEach(w=>te.appendChild(el('div','qdcOdd','! '+w))); tr.appendChild(te);
+    tr.appendChild(el('td','num'+qdcCls(r.rev_yoy),qPct(r.rev_yoy)));
+    tr.appendChild(el('td','num'+qdcCls(r.ni_yoy),qPct(r.ni_yoy)));
+    const nw=r.now||{};
+    const tp=el('td','num'); tp.appendChild(document.createTextNode(qdcN(r.per))); tp.appendChild(el('small',null,' '+(r.per_pct==null?'—':qdcN(r.per_pct,0)+'%')+(nw.per_pct_now!=null?' → '+qdcN(nw.per_pct_now,0)+'%':'')));
+    tp.title='공시일 PER · 자기 역사(최근 10년)에서 몇 % 자리 → 지금 자리. 70% 넘으면 빼기 칩 N3'; tr.appendChild(tp);
+    const tx=el('td','num'+qdcCls(nw.px_since),nw.px_since==null?'—':qPct(nw.px_since,1)); tx.title='공시 다음 거래일('+qdcD(nw.entry)+') 종가부터 '+qdcD(L.asof)+'까지'; tr.appendChild(tx);
+    tr.appendChild(el('td','num',kind==='idea'?(r.since?qdcD(r.since):'오늘 판'):''));
+    tr.appendChild(el('td','caret','▾'));
+    const dt=el('tr','dipDet'); dt.hidden=!S.qdOpen.has(key); const dd=el('td'); dd.colSpan=10; dt.appendChild(dd);
+    const fill=()=>{ if(!dd.firstChild) dd.appendChild(qdcCard(r,C,kind,L)); };
+    if(!dt.hidden){ fill(); tr.classList.add('open'); }
+    tr.onclick=()=>{ dt.hidden=!dt.hidden; if(!dt.hidden) fill(); tr.classList.toggle('open',!dt.hidden); S.qdOpen[dt.hidden?'delete':'add'](key); };
+    t.appendChild(tr); t.appendChild(dt);
+  });
+  const w=el('div','tpWrap'); w.appendChild(t); return w;
+}
+
+function qdcCard(r, C, kind, L){
+  const box=el('div','qdcCard'); box.appendChild(el('div','loading','카드 불러오는 중…'));
+  (async()=>{
+    let d;
+    try{ const rs=await fetch('/api/qdisc/card?code='+encodeURIComponent(r.code)); d=await rs.json(); if(!rs.ok&&!(d&&d.error)) d={error:'HTTP '+rs.status}; }
+    catch(e){ d={error:'카드를 불러오지 못했습니다'}; }
+    box.innerHTML='';
+    if(!d||d.error){ box.appendChild(el('div','err',(d&&d.error)||'카드를 불러오지 못했습니다')); }
+    const g=r.gaps||{}, nw=r.now||{}, pos=r.pos||[], neg=r.neg||[];
+    const grid=el('div','qdcGrid');
+    // 1) 왜 — 칩마다 숫자와 과거 성적
+    const s1=el('div'); s1.appendChild(el('h5',null,kind==='idea'?'왜 아이디어인가':kind==='warn'?'왜 경고인가':'왜 뺐나'));
+    const u1=el('ul');
+    (kind==='warn'?['N1']:pos.concat(kind==='excl'?neg:[])).forEach(id=>{ const li=el('li'); li.appendChild(qdcChips([id],C)); li.appendChild(document.createTextNode(' '+qdcEvid(r,id))); li.appendChild(el('div','qdcEv',qdcRec(C[id])));  u1.appendChild(li); });
+    s1.appendChild(u1);
+    qdcOdd(r).forEach(w=>s1.appendChild(el('div','qdcOdd','! '+w+' — 칩은 미리 정한 문턱대로 켰다. 원 숫자를 확인할 것')));
+    s1.appendChild(el('p',null,'매출(최근 4분기) '+qWon(r.rev_ttm)+' · 영업이익 '+qWon(r.op_ttm)+' · 순이익 '+qWon(r.ni_ttm)+(r.blog!=null?' · 수주잔고 '+qWon(r.blog)+(r.cover!=null?' (매출의 '+qdcN(r.cover)+'배)':''):'')));
+    grid.appendChild(s1);
+    // 2) 생각을 바꿀 조건 — 칩에서 나온 것(다음 보고서 · 주가 · 시간)
+    const s2=el('div'); s2.appendChild(el('h5',null,'생각을 바꿀 조건'));
+    const u2=el('ul'); const cond=(t,now,bad)=>{ const li=el('li',bad?'qdcBad':null,(bad?'⚠ ':'')+t); if(now) li.appendChild(el('span','qdcEv',' — 지금 '+now)); u2.appendChild(li); };
+    if(pos.includes('P1')||pos.includes('P2')) cond('다음 보고서에서 잔고 증가율이 매출보다 15%p 넘게 뒤처진다(N1 잔고 마름)',qPp(g.blog),g.blog!=null&&g.blog<=-15);
+    if(pos.includes('P2')) cond('재고+계약자산이 쌓이는데 잔고 · 선수금이 안 는다(주문 없는 생산)','잔고 '+qPp(g.blog)+' · 선수금 '+qPp(g.liab),!((g.blog!=null&&g.blog>=0)||(g.liab!=null&&g.liab>=0)));
+    if(pos.includes('P3')) cond('업종 출하 − 재고가 +10%p 아래로 내려온다',qPp(r.cyc),r.cyc!=null&&r.cyc<10);
+    if(pos.includes('P4')) cond('업종 수출물가 1년 상승이 +10% 아래로 내려온다',qPct(r.mp_yoy),r.mp_yoy!=null&&r.mp_yoy<10);
+    if(pos.includes('P3')||pos.includes('P4')) cond('회사 매출이 업황을 따라오지 않은 채 두 보고서가 더 지난다','매출 '+qPct(r.rev_yoy),false);
+    cond('주가가 순이익보다 30%p 넘게 앞서 간다(N2 가격 앞섬)','공시일 '+qPp(g.ni_px)+(nw.px_since!=null?' · 공시 뒤 주가 '+qPct(nw.px_since,1):''),g.ni_px!=null&&g.ni_px<=-30);
+    cond('PER 이 자기 역사 상위 30% 로 간다(N3)','공시일 '+(r.per_pct==null?'—':qdcN(r.per_pct,0)+'%')+(nw.per_pct_now!=null?' → 지금 '+qdcN(nw.per_pct_now,0)+'%':''),nw.per_pct_now!=null&&nw.per_pct_now>=70);
+    cond('공시 뒤 '+(L.stale_days||140)+'일이 지나도록 새 보고서가 없다',r.age!=null?r.age+'일':'',r.age!=null&&r.age>(L.stale_days||140));
+    s2.appendChild(u2);
+    s2.appendChild(el('p',null,'⚠ = 지금 숫자가 이미 그 조건에 닿았다. 다음 보고서가 들어오면 밤 갱신이 판정을 다시 한다.'));
+    grid.appendChild(s2);
+    if(d&&!d.error){
+      // 3) 분기 말 뒤 수주 공시 — 다음 보고서의 잔고를 먼저 보여 준다
+      const s3=el('div'); s3.appendChild(el('h5',null,'분기 말 뒤 수주 공시'));
+      const O=d.orders||{};
+      if(!O.have) s3.appendChild(el('p',null,'이 회사 수주 공시 목록을 아직 받지 않았다 — 분기 변화 탭을 열면 받는다(조회 전용 PC 에선 안 받음).'));
+      else if(!O.n) s3.appendChild(el('p',null,qdcD(O.after)+' 뒤 단일판매 · 공급계약 체결 공시가 없다(자회사 · 해지 · 정정 빼고).'));
+      else{ const q=r.rev_ttm?r.rev_ttm/4:null;
+        s3.appendChild(el('p',null,qdcD(O.after)+' 뒤 체결 '+O.n+'건'+(O.amount?' · 합계 '+qWon(O.amount)+(q?' (분기 매출 평균의 '+qdcN(O.amount/q*100,0)+'%)':''):'')+(O.unread?' · 원문 금액 못 읽음 '+O.unread+'건':'')));
+        const u3=el('ul'); (O.items||[]).forEach(o=>u3.appendChild(el('li',null,qdcD(o.date)+' · '+(o.party&&o.party.trim()!=='-'?o.party:'상대 미상')+' · '+(o.amount!=null?qWon(o.amount):'금액 —')+(o.pct!=null?' (매출 대비 '+qdcN(o.pct)+'%)':'')+(o.title?' · '+o.title:''))));
+        s3.appendChild(u3); if(O.n>(O.items||[]).length) s3.appendChild(el('p',null,'… 최근 '+(O.items||[]).length+'건만')); }
+      grid.appendChild(s3);
+      // 4) 밸류체인 — 사업보고서 매출처 · 매입처(캐시)
+      const V=d.vc||{}, s4=el('div'); s4.appendChild(el('h5',null,'고객 · 공급처'+(V.label?' ('+V.label+')':V.year?' ('+V.year+')':'')));
+      if(!(V.customers||[]).length&&!(V.suppliers||[]).length) s4.appendChild(el('p',null,'밸류체인 캐시에 이름 적힌 매출처 · 매입처가 없다.'));
+      if((V.customers||[]).length) s4.appendChild(el('p',null,'매출처 — '+V.customers.map(x=>x.name+(x.pct!=null?' '+qdcN(x.pct)+'%':'')).join(' · ')+(V.n_customers>V.customers.length?' 외 '+(V.n_customers-V.customers.length)+'곳':'')));
+      if((V.suppliers||[]).length){ const its=[...new Set(V.suppliers.map(x=>x.item).filter(Boolean))];
+        s4.appendChild(el('p',null,'매입처 — '+V.suppliers.map(x=>x.name).join(' · ')+(V.n_suppliers>V.suppliers.length?' 외 '+(V.n_suppliers-V.suppliers.length)+'곳':'')+(its.length?' (품목: '+its.join(' / ')+')':''))); }
+      grid.appendChild(s4);
+    }
+    box.appendChild(grid);
+    // 5) 12분기 — 잔고 → 매출 → 이익이 이어지나
+    const P=(d&&d.pipe)||[];
+    if(P.length){ const pw=el('div','qdcPipe'); pw.appendChild(el('h5',null,'12분기 — 잔고 · 생산이 매출 · 이익으로 이어지나(분기 말 숫자, 증가율은 1년 전 대비)'));
+      const t=el('table','tbl dipTbl'); const h=el('tr'); h.appendChild(el('th',null,''));
+      P.forEach(q=>{ const th=el('th','r'+(q.lab===r.lab?' cur':''),q.lab.replace(/^20/,'')); th.title=q.filed?'공시 '+qdcD(q.filed):'공시일 없음'; h.appendChild(th); }); t.appendChild(h);
+      const line=(nm,f,cls)=>{ const tr=el('tr'); tr.appendChild(el('th',null,nm)); P.forEach(q=>{ const v=f(q); tr.appendChild(el('td','num'+(cls?qdcCls(v):'')+(q.lab===r.lab?' cur':''),v==null?'—':cls==='p'?qPp(v):cls?qPct(v):qWon(v))); }); t.appendChild(tr); };
+      line('매출(4분기 합)',q=>q.rev_ttm);
+      line('매출 1년',q=>q.rev_yoy,'%');
+      line('수주잔고',q=>q.blog);
+      line('잔고 1년',q=>q.blog_yoy,'%');
+      line('잔고 − 매출',q=>q.blog_yoy!=null&&q.rev_yoy!=null?q.blog_yoy-q.rev_yoy:null,'p');
+      line('재고+계약자산 1년',q=>q.wip_yoy,'%');
+      line('선수금 1년',q=>q.liab_yoy,'%');
+      line('영업이익(4분기 합)',q=>q.op_ttm);
+      line('순이익 1년',q=>q.ni_yoy,'%');
+      const tr=el('tr'); tr.appendChild(el('th',null,'PER')); P.forEach(q=>tr.appendChild(el('td','num'+(q.lab===r.lab?' cur':''),qdcN(q.per)))); t.appendChild(tr);
+      pw.appendChild(t); box.appendChild(pw); }
+    // 6) 다음으로 — 새 창(이 표 자리를 잃지 않게) · 관심 장부
+    const bt=el('div','vcAct');
+    [['분기 변화','qtr'],['궤도 v2','orbit2'],['본문 읽기','read'],['기본적분석','fund']].forEach(([t,tab])=>{ const b=el('button',null,t);
+      b.onclick=e=>{ e.stopPropagation(); window.open(location.pathname+'?co='+encodeURIComponent(r.code)+'&tab='+tab,'_blank','noopener'); }; bt.appendChild(b); });
+    const inW=((S.qdMine||{})[r.code]||{}).watch;
+    if(!RO.on&&kind!=='warn'&&inW){ const wb=el('button',null,'관심 장부에 있음 — 관심 장부 탭'); wb.onclick=ev=>{ ev.stopPropagation(); jump('watch'); }; bt.appendChild(wb); }
+    else if(!RO.on&&kind!=='warn'){ const wb=el('button',null,'＋ 관심 장부에 넣기');
+      wb.title='오늘 숫자를 사진으로 남기고, 새 보고서마다 빼기 칩의 짝 가설(잔고 − 매출 N1 · 가격 앞섬 N2 · PER 자기 역사 N3) · 공시 위험을 다시 따져 깨지면 알린다. 이 회사에 없는 숫자의 가설은 서버가 뺀다. 넣은 뒤 가설은 관심 장부 탭에서 고친다';
+      wb.onclick=async e=>{ e.stopPropagation(); wb.disabled=true;
+        const hy=[{tpl:'blog_gap'},{tpl:'px_lead'},{tpl:'qd_per_zone'},{tpl:'risk_none'}];     // auto — 잔고가 없는 회사의 blog_gap 등은 서버가 뺀다
+        const why=('분기 발굴 '+(r.lab||'')+' — '+pos.map(id=>id+' '+((C[id]||{}).name||'')+': '+qdcEvid(r,id)).join(' / ')).slice(0,1000);
+        const src={tab:'qdisc',lab:r.lab,date:r.date,asof:L.asof,kind:kind==='excl'?'excl':'idea',chips:pos.concat(r.neg||[])};
+        const go=ev=>{ ev.stopPropagation(); jump('watch'); };
+        try{ await wtPost({action:'add',code:r.code,why,hyps:hy,auto:true,src}); wb.disabled=false; wb.textContent='넣었다 — 관심 장부 탭으로'; wb.onclick=go;
+          S.qdMine=S.qdMine||{}; S.qdMine[r.code]=Object.assign({},S.qdMine[r.code],{watch:true,wq:true}); }
+        catch(x){ wb.disabled=false; const dup=/이미/.test(x.message); wb.textContent=dup?'이미 장부에 있음 — 관심 장부 탭':'실패: '+x.message; if(dup) wb.onclick=go; } };
+      bt.appendChild(wb); }
+    box.appendChild(bt);
+  })();
+  return box;
+}
+
+function qdcEvidence(B){      // 과거 성적 상자 — 사전 등록 세 가설 · 보조 · 해마다
+  const bx=el('details','tpEvd'); bx.appendChild(el('summary',null,'과거 성적 자세히 — 사전 등록 세 가설 · 보조 지표 · 해마다'));
+  bx.appendChild(el('p',null,'분기 변화 패널 '+fmt(B.panel||0)+'건 가운데 판정할 수 있었던 '+fmt(B.universe||0)+'건('+fmt(B.firms||0)+'곳, '+qdcD((B.dates||[])[0])+' ~ '+qdcD((B.dates||[])[1])+'). 공시 다음 거래일에 들어가 12개월 시장 대비 수익(중앙값)을 견줬다. 90% 구간은 회사 단위 부트스트랩, 앞 · 뒤 = 2020년 앞 · 뒤.'));
+  const t=el('table','tbl dipTbl'); const h=el('tr'); ['견준 것','해당','나머지','차이','90% 구간','앞 · 뒤','판정'].forEach((x,i)=>h.appendChild(el('th',i?'r':null,x))); t.appendChild(h);
+  [['H1 아이디어 vs 나머지',B.H1,'%'],['H2 칩 2개 이상 vs 1개(아이디어 안)',B.H2,'%'],['H3 빼기 칩 없음 vs 있음(더하기 켜진 곳)',B.H3,'%'],['보조 — 6개월',B.m6,'%'],['보조 — 4분기 뒤 매출 증가율',B.rev4,'%'],['보조 — 아이디어 vs 싼 곳(PER 자기 역사 하위 30%)',B.vs_cheap,'%']].forEach(([nm,x])=>{
+    if(!x) return; const tr=el('tr'); tr.appendChild(el('td',null,nm));
+    tr.appendChild(el('td','num',qPct(x.on,1)+' ('+fmt(x.n_on||0)+')')); tr.appendChild(el('td','num',qPct(x.off,1)+' ('+fmt(x.n_off||0)+')'));
+    tr.appendChild(el('td','num'+qdcCls(x.diff),qPp(x.diff))); tr.appendChild(el('td','num',x.ci&&x.ci[0]!=null?qPp(x.ci[0])+' ~ '+qPp(x.ci[1]):'—'));
+    tr.appendChild(el('td','num',qPp(x.early)+' · '+qPp(x.late))); tr.appendChild(el('td','num',x.pass==null?'—':x.pass?'통과':'탈락')); t.appendChild(tr); });
+  bx.appendChild(t);
+  const ys=Object.entries(B.years||{}).filter(([,v])=>v.diff!=null);
+  if(ys.length) bx.appendChild(el('p',null,'해마다 아이디어 − 나머지: '+ys.map(([y,v])=>y+' '+qPp(v.diff)+'('+v.n+')').join(' · ')));
+  const R=B.rules||{}; bx.appendChild(el('p',null,'화면 규칙(사전 등록 그대로) — 아이디어 판 '+(R.idea?'켬':'끔')+' · 칩 수로 줄 세우기 '+(R.rank_by_chips?'켬':'끔(공시일 순)')+' · 빼기 칩으로 거르기 '+(R.neg_filter?'켬':'끔')+'. 규칙을 찾은 그 패널 안의 숫자라 낙관적이다.'));
+  return bx;
 }
 
 // ---------------------------------------------------------- 신호판 — 흩어진 탭의 신호를 회사마다 한 줄로 (/api/beads · 신호판.py · 도구/신호판_백테스트.py, 2026-10-20)
@@ -12042,12 +12376,37 @@ function scSection(title, part, tech, sub, hz){
   if(part.ref) w.appendChild(el('div','finnote','비교 — '+(part.ref.label||'백테스트')+': '+part.ref.text));
   return w;
 }
+// 실전 기록 견주기 — 기준일마다 (A 초과 중앙 − B 초과 중앙)의 중앙 · A 가 앞선 날 비율(기록채점._vs_dates)
+// rows = [[줄 이름, vs, A 이름, B 이름], …] — 탑픽 '후보 − 저PER'(2026-12-16) · 분기 발굴 '아이디어 − 나머지 · 그냥 싼 곳'(2026-12-18)
+function scVs(rows, hz){
+  const keys=['now'].concat(hz.map(String));
+  const t=el('table','tbl scTbl'), hr=el('tr');
+  ['견주기','기준일','지금까지'].concat(hz.map(x=>x+'거래일')).forEach((x,i)=>hr.appendChild(el('th',i?'r':null,x))); t.appendChild(hr);
+  rows.forEach(([lab,vs0,na,nb])=>{
+    const vs=vs0||{}, tr=el('tr'); tr.appendChild(el('td',null,lab));
+    tr.appendChild(el('td','num',Math.max(0,...keys.map(k=>(vs[k]||{}).n_dates||0))+'일'));
+    keys.forEach(k=>{
+      const x=vs[k]||{}, td=el('td','num');
+      if(!x.n_dates||x.diff_med==null){ td.appendChild(el('span','scWait','—')); td.title='아직 이 기간이 지난 기준일이 없다('+na+' · '+nb+' 둘 다 숫자가 있는 날만 센다)'; }
+      else{
+        const v=x.diff_med;
+        td.appendChild(el('b',v>0?'pos':v<0?'neg':null,(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1)+'%p'));
+        td.appendChild(el('small',null,' '+(x.pos==null?'':Math.round(x.pos)+'% · ')+x.n_dates+'일'));
+        td.title='기준일마다 ('+na+' 초과 중앙 − '+nb+' 초과 중앙)의 중앙 '+(v>0?'+':'')+v+'%p · '+na+'가 앞선 기준일 '+x.pos+'% · 기준일 '+x.n_dates+'일 · 신호 분기 '+x.n_labels+'개'+
+          '\n기준일끼리 같은 종목 · 같은 기간이 겹친다 — 독립 표본은 사실상 신호 분기 수다';
+      }
+      tr.appendChild(td);
+    });
+    t.appendChild(tr);
+  });
+  const w=el('div','tblwrap'); w.appendChild(t); return w;
+}
 async function viewScore(p, force){
   p.innerHTML='';
   const box=el('div','scBox'); p.appendChild(box);
   const hd=el('div','dipHead');
   hd.appendChild(el('b',null,'기록 채점'));
-  hd.appendChild(el('span',null,'매일 남긴 판정(저평가 실전 기록 · 차트 발굴 일지)이 그 뒤 실제로 어땠나 — 백테스트가 아닌 진짜 표본 밖 성적'));
+  hd.appendChild(el('span',null,'매일 남긴 판정(저평가 실전 기록 · 탑픽 실전 기록 · 분기 발굴 실전 기록 · 차트 발굴 일지)이 그 뒤 실제로 어땠나 — 백테스트가 아닌 진짜 표본 밖 성적'));
   const rf=el('button','ghost','다시 채점'); rf.style.marginLeft='auto'; rf.onclick=()=>viewScore(p,true); hd.appendChild(rf);
   box.appendChild(hd);
   const body=el('div'); box.appendChild(body);
@@ -12083,6 +12442,49 @@ async function viewScore(p, force){
       tr.appendChild(el('td','num',String(c.n_v))); tr.appendChild(el('td','num',String(c.n_o)));
       tr.appendChild(scCell(c.now_v)); tr.appendChild(scCell(c.now_o)); t.appendChild(tr); });
     det.appendChild(t); body.appendChild(det);
+  }
+  // 탑픽 실전 기록(2026-12-16) — 옛 서버(형식 판 5)의 결과엔 없다: 그땐 이 묶음을 그리지 않는다
+  const tp=r.toppick;
+  if(tp){
+    body.appendChild(scSection('탑픽 실전 기록',tp,false,'밤 갱신이 매일 남긴 적격 회사 판정(후보 · 같은 날 저PER · 가격만 …) — '+
+      (tp.n_obs?'기준일 '+(tp.dates||[]).length+'일('+scD(tp.first)+' ~ '+scD(tp.last)+') · 후보 관측 '+(tp.n_pick||0)+'건 · '+(tp.n_pick_codes||0)+'곳':'기록 기준일 없음'),hz));
+    if(tp.n_obs){
+      body.appendChild(el('div','finnote','아래 줄 — 기준일마다 (후보 초과 중앙 − 같은 날 저PER 초과 중앙)을 낸 뒤 그 중앙 · 후보가 앞선 기준일 비율 · 센 기준일 수. 기준일끼리 같은 종목 · 기간이 겹쳐 독립 표본은 사실상 신호 분기 수다.'+
+        ((tp.versions||[]).length>1?' 규칙 판이 섞였다: v'+tp.versions.join(' · v')+'.':'')));
+      body.appendChild(scVs([['후보 − 같은 날 저PER',tp.vs_lowper,'후보','저PER']],hz));
+    }
+    if((tp.cohorts||[]).length){
+      const det=el('details','dipCond'); det.appendChild(el('summary',null,'기록 기준일별 — 탑픽 후보 · 같은 날 저PER 의 지금까지(최근 것부터)'));
+      const t=el('table','tbl scTbl'); const hr=el('tr');
+      ['기준일','파일','후보','새로','저PER','후보 지금까지','저PER 지금까지'].forEach((x,i)=>hr.appendChild(el('th',i>1?'r':null,x))); t.appendChild(hr);
+      tp.cohorts.slice().reverse().forEach(c=>{ const tr=el('tr');
+        tr.appendChild(el('td',null,scD(c.date))); tr.appendChild(el('td',null,c.file||''));
+        [c.n_pick,c.n_new,c.n_low].forEach(x=>tr.appendChild(el('td','num',x==null?'—':String(x))));
+        tr.appendChild(scCell(c.now_pick)); tr.appendChild(scCell(c.now_low)); t.appendChild(tr); });
+      det.appendChild(t); body.appendChild(det);
+    }
+  }
+  // 분기 발굴 실전 기록(2026-12-18) — 형식 판 6 이하 결과엔 없다
+  const q=r.qdisc;
+  if(q){
+    body.appendChild(scSection('분기 발굴 실전 기록',q,false,'밤 갱신이 매일 남긴 판정 가능 회사(아이디어 · 나머지 · 그냥 싼 곳 · 칩별) — '+
+      (q.n_obs?'기준일 '+(q.dates||[]).length+'일('+scD(q.first)+' ~ '+scD(q.last)+') · 아이디어 관측 '+(q.n_idea||0)+'건 · '+(q.n_idea_codes||0)+'곳'+(q.n_stale?' · 공시 140일 넘은 줄 '+q.n_stale+'건 뺌':''):'기록 기준일 없음'),hz));
+    if(q.n_obs){
+      body.appendChild(el('div','finnote','아래 두 줄 — 사전 등록 주 지표는 "아이디어 − 나머지"의 250거래일 칸(과거 패널 +5.2%p), "아이디어 − 그냥 싼 곳(공시일 PER 자기 역사 하위 30%)"은 보조다. '+
+        '기준일마다 두 묶음의 초과 중앙 차이를 낸 뒤 그 중앙 · 아이디어가 앞선 기준일 비율 · 센 기준일 수. 칩 문턱은 이 숫자로 바꾸지 않는다.'+
+        ((q.versions||[]).length>1?' 규칙 판이 섞였다: v'+q.versions.join(' · v')+'.':'')));
+      body.appendChild(scVs([['아이디어 − 나머지',q.vs_rest,'아이디어','나머지'],['아이디어 − 그냥 싼 곳',q.vs_cheap,'아이디어','그냥 싼 곳']],hz));
+    }
+    if((q.cohorts||[]).length){
+      const det=el('details','dipCond'); det.appendChild(el('summary',null,'기록 기준일별 — 아이디어 · 나머지 · 그냥 싼 곳의 지금까지(최근 것부터)'));
+      const t=el('table','tbl scTbl'); const hr=el('tr');
+      ['기준일','파일','아이디어','새로','나머지','싼 곳','아이디어 지금까지','나머지 지금까지','싼 곳 지금까지'].forEach((x,i)=>hr.appendChild(el('th',i>1?'r':null,x))); t.appendChild(hr);
+      q.cohorts.slice().reverse().forEach(c=>{ const tr=el('tr');
+        tr.appendChild(el('td',null,scD(c.date))); tr.appendChild(el('td',null,c.file||''));
+        [c.n_idea,c.n_new,c.n_rest,c.n_cheap].forEach(x=>tr.appendChild(el('td','num',x==null?'—':String(x))));
+        tr.appendChild(scCell(c.now_idea)); tr.appendChild(scCell(c.now_rest)); tr.appendChild(scCell(c.now_cheap)); t.appendChild(tr); });
+      det.appendChild(t); body.appendChild(det);
+    }
   }
   body.appendChild(scSection('차트 발굴 일지',tc,true,'Tech 스캔이 매일 남긴 후보 — 기록일 '+((tc.dates||[]).map(scD).join(' · ')||'없음'),hz));
   const ul=el('ul','scNotes'); (r.notes||[]).forEach(n=>ul.appendChild(el('li',null,n))); body.appendChild(ul);
@@ -13900,7 +14302,7 @@ function dipDetail(r){
 // 개인 자료: 서버가 기업추적/개인/관심장부.json 에 쓴다(.gitignore). 사실은 서버가 캐시만 읽어 만든다(새 호출 없음).
 // 알림 = 전날과 달라진 것만(새 분기 숫자 · 수주잔고 새 점 · 수출 흐름 · 공시 위험 · 가설 깨짐/다시 지켜짐). 식 버전 · 정정 · 공시 당일 빈 원장은 걸러 낸다.
 const WT_FACTS=[['rev_yoy','매출 1년'],['accel_b','가속 B'],['phase','국면'],['blog_yoy','잔고 1년'],['btb','북투빌'],['blog_gap','잔고 − 매출'],
-  ['per_pct','PER 자리'],['export','수출 통관'],['risk','공시 위험'],['price','주가']];
+  ['per_pct','PER 자리'],['ni_px','순이익 − 주가'],['qd_per_pct','PER 자리(분기)'],['export','수출 통관'],['risk','공시 위험'],['price','주가']];
 const WT_GRADE={'검증됨':'g','약함':'w','관계 없음':'n','반박됨':'b','검증 안 됨':'n'};
 async function wtPost(body){
   const r=await fetch('/api/watch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -13966,6 +14368,10 @@ function wtCard(p, d, e){
   const nm=el('a','wtName',e.name||e.code); nm.href='#'; nm.title='이 회사 가속도 탭으로';
   nm.onclick=ev=>{ ev.preventDefault(); pick(e.code).then(()=>{ $('#tabs').hidden=false; jump('druck'); }); };
   h.appendChild(nm); h.appendChild(el('small',null,' '+e.code));
+  const qs=e.src&&e.src.tab==='qdisc'?e.src:(/^분기 발굴 (\d{4}Q[1-4])/.exec(e.why||'')?{tab:'qdisc',lab:RegExp.$1}:null);   // 옛 항목은 까닭 글머리로 안다
+  if(qs){ const a=el('a','wtSrc','분기 발굴 '+(qs.lab||'')+((qs.chips||[]).length?' · '+qs.chips.join('·'):''));
+    a.href='?tab=qdisc'; a.title='분기 발굴 탭에서 이 회사 줄 · 카드를 연다'+(qs.asof?' (넣을 때 판 기준일 '+qs.asof+')':'');
+    a.onclick=ev=>{ ev.preventDefault(); S.qdFocus=e.code; jump('qdisc'); }; h.appendChild(a); }
   h.appendChild(el('span','wtMeta',e.added+' 편입'+(e.ret!=null?' · 그 뒤 주가 '+(e.ret>=0?'+':'−')+Math.abs(e.ret).toFixed(1)+'%':'')+
     (e.closed?' · '+e.closed.date+' 닫음'+(e.closed.why?' ('+e.closed.why+')':''):'')+(e.at?' · '+e.at+' 판':'')));
   c.appendChild(h);

@@ -71,3 +71,37 @@ def test_run_falls_back_to_server_python_on_quick_failure(monkeypatch, tmp_path)
     assert SRV.TOPPICK["rc"] == 0 and SRV.TOPPICK["running"] is None and SRV.TOPPICK["mode"] == "latest"
     assert os.path.exists(tmp_path / "run.log")
     assert SRV._toppick_run("full") is True and seen[-1][-1].endswith("탑픽_백테스트.py")     # full 은 --latest 없이
+
+
+def test_score_reads_toppick_forward(monkeypatch, tmp_path):
+    """기록 채점이 탑픽 실전 기록 폴더를 읽고(_run_score), 그 폴더에 새 기록이 오면 '재료가 새로 왔다'로 센다(_score_inputs_mtime) — 2026-12-16."""
+    _dir(monkeypatch, tmp_path)
+    fwd = tmp_path / "forward"
+    fwd.mkdir()
+    f = fwd / "20261217.json"
+    f.write_text("{}", encoding="utf-8")
+    os.utime(f, (1.9e9, 1.9e9))
+    monkeypatch.setattr(SRV, "SCORE_FWD", str(tmp_path / "저평가_기록_없음"))
+    monkeypatch.setattr(SRV, "QDISC_DIR", str(tmp_path / "분기발굴_없음"))
+    monkeypatch.setattr(SRV, "_score_journal_path", lambda: str(tmp_path / "일지_없음.csv"))
+    assert SRV._score_inputs_mtime() == 1.9e9
+    seen = {}
+
+    class FakeSCR:
+        SCHEMA = 7
+
+        def run(self, fwd_dir, jp, load, univ, today=None, toppick_dir=None, qdisc_dir=None):
+            seen.update(fwd=fwd_dir, tp=toppick_dir, qd=qdisc_dir)
+            return {"schema": 7}
+
+        def load_journal(self, p):
+            return []
+    monkeypatch.setattr(SRV, "SCR", FakeSCR())
+    monkeypatch.setattr(SRV, "FIN", None)
+    monkeypatch.setattr(SRV, "TRD", None)
+    monkeypatch.setattr(SRV, "SCORE_DIR", str(tmp_path / "score"))
+    monkeypatch.setattr(SRV, "SCORE", {"running": True, "at": None, "result": None, "error": None})
+    monkeypatch.setattr(SRV, "_score_universe", lambda: [])
+    SRV._run_score()
+    assert seen["tp"] == str(fwd) and SRV.SCORE["result"]["inputs_mtime"] == 1.9e9 and SRV.SCORE["running"] is False
+    assert SRV.SCORE["error"] is None and (tmp_path / "score" / "_result.json").exists()

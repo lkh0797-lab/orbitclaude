@@ -258,3 +258,64 @@ def test_cust_conc_and_big_customer_event():
     assert kinds == ["cust", "hyp"]
     c = next(e for e in ev if e["kind"] == "cust")
     assert "생김 고객병 12%" in c["title"] and "25% → 35%" in c["lines"][0]
+
+
+# ---------------------------------------------------------------- 분기 발굴 빼기 칩의 짝(2026-12-18)
+def _qrow(ni=10.0, px=20.0, per=55.0, date="20261114", lab="2026Q3", ni_px="auto"):
+    r = {"lab": lab, "date": date, "ni_yoy": ni, "px_yoy": px, "per_pct": per, "pos": ["P1"], "neg": [], "idea": True, "live": True}
+    if ni_px != "auto":
+        r["ni_px"] = ni_px
+    return r
+
+
+def test_qdisc_facts_value_stale_and_missing():
+    f = W.qdisc_facts(_qrow(10.0, 45.0), 1, "20261114000123")
+    assert f["ni_px"]["v"] == -35.0 and f["ni_px"]["ok"] and f["ni_px"]["as_of"] == "20261114" and f["ni_px"]["ver"] == "q1"
+    assert f["ni_px"]["x"]["ni_yoy"] == 10.0 and f["qd_per_pct"]["v"] == 55.0 and f["qd_per_pct"]["ok"]
+    assert W.qdisc_facts(_qrow(ni_px=-12.3), 1)["ni_px"]["v"] == -12.3                       # 도구가 낸 값을 먼저 쓴다
+    st = W.qdisc_facts(_qrow(), 1, "20261201000001")                                         # 더 새 정기보고서가 나왔는데 판은 옛것
+    assert not st["ni_px"]["ok"] and not st["qd_per_pct"]["ok"] and "옛것" in st["ni_px"]["why"]
+    loss = W.qdisc_facts(_qrow(ni=None, per=None), 1)
+    assert not loss["ni_px"]["ok"] and "순이익" in loss["ni_px"]["why"] and not loss["qd_per_pct"]["ok"]
+    assert W.qdisc_facts(None, 1) == {} and W.qdisc_facts("x", 1) == {}
+    assert W.fmt("ni_px", -35.0) == "-35.0%p" and W.fmt("qd_per_pct", 71.0) == "71%"
+    assert W.TPL["px_lead"]["fact"] == "ni_px" and W.TPL["qd_per_zone"]["fact"] == "qd_per_pct"
+    assert W.FACT_LABEL["ni_px"] and W.FACT_LABEL["qd_per_pct"]
+
+
+def test_px_lead_judge_and_break_on_new_report():
+    h = {"id": "p1", "tpl": "px_lead"}                                    # 순이익 − 주가 ≥ −30, 띠 없음 — 칩 N2 와 같은 자리에서 뒤집힌다
+    f = lambda v: W.F(v, "d", "q1", "")                                   # noqa: E731
+    assert W.judge(h, f(-30.0)) == "ok" and W.judge(h, f(-30.1)) == "broken"
+    assert W.judge(h, f(-33.0), "ok") == "broken" and W.judge(h, f(-29.0), "broken") == "ok"
+    q = {"id": "q1", "tpl": "qd_per_zone"}
+    assert W.judge(q, f(71.0), "ok") == "broken" and W.judge(q, f(69.0), "broken") == "ok"
+    hy = [{"id": "p1", "tpl": "px_lead"}, {"id": "q1", "tpl": "qd_per_zone"}]
+    st, ev = W.step(None, W.qdisc_facts(_qrow(10.0, 20.0), 1), hy, "2026-11-15")
+    assert ev == [] and st["hyp"] == {"p1": "ok", "q1": "ok"}
+    st, ev = W.step(st, W.qdisc_facts(_qrow(10.0, 20.0), 1), hy, "2026-11-16")        # 같은 보고서 — 아무 일 없음
+    assert ev == []
+    st, ev = W.step(st, W.qdisc_facts(_qrow(5.0, 47.0, 80.0, date="20270214", lab="2026Q4"), 1), hy, "2027-02-15")
+    hv = [e for e in ev if e["kind"] == "hyp"]
+    assert len(hv) == 2 and all(e["level"] == "warn" and e["title"].startswith("가설 깨짐") for e in hv)
+    assert any("순이익 − 주가 1년(공시일) -42.0%p (문턱 ≥ -30.0%p)" in x for e in hv for x in e["lines"])
+    assert st["hyp"] == {"p1": "broken", "q1": "broken"}
+    st2, ev = W.step(st, W.qdisc_facts(_qrow(5.0, 47.0, 80.0, date="20270214", lab="2026Q4"), 2), hy, "2027-02-16")
+    assert ev == []                                                       # 도구 판(버전)이 바뀜 — 조용히 다시 기준
+
+
+def test_apply_add_keeps_clean_src_only():
+    d = W.empty()
+    d, e = W.apply(d, "add", {"code": "005930", "hyps": [{"tpl": "px_lead"}],
+                              "src": {"tab": "qdisc", "lab": "2026Q3", "date": "20261114", "asof": "20261217", "kind": "idea",
+                                      "chips": ["P1", "P1", "N9", "<b>"], "x": "버림"}}, "2026-12-18", "t")
+    assert e["src"] == {"tab": "qdisc", "lab": "2026Q3", "date": "20261114", "asof": "20261217", "kind": "idea", "chips": ["P1"]}
+    assert e["hyps"][0]["tpl"] == "px_lead" and e["hyps"][0]["th"] == -30.0
+    d, e2 = W.apply(d, "add", {"code": "000660", "src": {"tab": "모름", "lab": "2026Q3"}}, "2026-12-18", "t")
+    assert "src" not in e2
+    d, e3 = W.apply(d, "add", {"code": "035420", "src": {"tab": "qdisc", "lab": "26Q3", "date": "2026-11-14", "chips": "P1"}}, "2026-12-18", "t")
+    assert e3["src"] == {"tab": "qdisc"}
+    d, e4 = W.apply(d, "add", {"code": "051910"}, "2026-12-18", "t")
+    assert "src" not in e4
+    d2, _ = W.apply(d, "update", {"id": e["id"], "why": "바꿈"}, "2026-12-18", "t")
+    assert d2["entries"][0]["src"]["lab"] == "2026Q3"                     # 고쳐도 남는다

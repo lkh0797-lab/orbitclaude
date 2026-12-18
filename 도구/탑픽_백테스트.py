@@ -18,6 +18,9 @@
   (3) 민감도  문턱마다 ×0.5 · ×1.5 하나씩(탑픽.sens_variants) + 규칙 변형(C1 상한 · 기저 1% 규칙 없이 · 적격 없이 · 정정 분기 제외 · 사건 신호일 하루 뒤).
       후보 수 · 중앙 초과수익 · 이긴 비율만(구간 없음). 문턱은 바꾸지 않는다, 표만 낸다.
   (4) 최신 후보  오늘 s: 어제(마지막 시세일)까지 알게 된 분기 · 어제 종가 → 후보 · 순위 · 아깝게 빠진 회사 · 금융 · 지주(참고) · 못 본 회사와 까닭.
+  (5) 실전 기록(2026-12-16)  최신 후보를 셀 때마다 그날 판정(적격 회사마다 관문 · 후보 · PER)을 forward/YYYYMMDD.json(쓴 날)에 남긴다 —
+      그날 첫 기록만(덮어쓰지 않는다) · 같은 기준일 기록이 있으면 안 쓴다 · --asof · --codes · 다른 --out 은 안 쓴다(--forward 로 시험 폴더를 주면 쓴다).
+      앞 기록과 견준 것(새로 들어온 · 빠진 후보와 까닭, 후보마다 since · kind)은 latest.json 의 changes · fwd 에 싣는다. 채점은 기록채점.py(기록 채점 탭).
 재료 — 캐시만(네트워크 없음): .cache/druck · .cache/색인.json(원본 접수일) · .cache/price · .cache/ohlcv · 종목.txt · .cache/거시/induty.json(KSIC) ·
   .cache/공시목록/I_*.jsonl(잠정실적 · 손익구조변동 — 먼저 알려진 날) · .cache/공시목록/공시위험.json(최신 후보 표시만).
 한계 — 지금 상장된 회사만(생존 편향) · 분기 값은 마지막으로 받은 원장(정정값일 수 있다 — 전년 비교값만 공시 당시 그대로) · 주식 수는 순이익 ÷ EPS 역산(우선주 포함 가중평균) ·
@@ -25,8 +28,10 @@
 
 실행: py -3.13 -X utf8 도구/탑픽_백테스트.py            (전부 — 5분 안팎)
       py -3.13 -X utf8 도구/탑픽_백테스트.py --latest   (최신 후보만 — 1분 안팎)
-      --asof YYYYMMDD(최신 후보의 s−1 을 이 날로) · --boot N(부트스트랩 횟수, 기본 600) · --out 폴더 · --codes 쉼표(시험용)
-결과: .cache/toppick/bt.json(검증 전체 · 화면이 읽는다) · bt.md(사람이 읽는 표) · latest.json(최신 후보) · panel_cand.json(후보 행 — 감사용) · splits.json(분할 날짜)
+      --asof YYYYMMDD(최신 후보의 s−1 을 이 날로) · --boot N(부트스트랩 횟수, 기본 600) · --out 폴더 · --codes 쉼표(시험용) ·
+      --forward 폴더(실전 기록을 이 폴더로 — 시험용)
+결과: .cache/toppick/bt.json(검증 전체 · 화면이 읽는다) · bt.md(사람이 읽는 표) · latest.json(최신 후보) · panel_cand.json(후보 행 — 감사용) · splits.json(분할 날짜) ·
+      forward/YYYYMMDD.json(실전 기록 — 하루 한 장)
 """
 import os, sys, re, json, time, math, random, argparse, bisect, glob, datetime as dt, statistics as st, importlib.util as ilu
 
@@ -58,6 +63,17 @@ DRK = _load("드러켄밀러", "드러켄밀러.py")
 
 def log(*a):
     print(*a, flush=True)
+
+
+def _r(x, n=1):
+    """실전 기록 숫자 — 숫자가 아니거나 NaN · 무한이면 None, 아니면 n 자리로 반올림(n=0 이면 정수)."""
+    try:
+        x = float(x)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(x):
+        return None
+    return int(round(x)) if n == 0 else round(x, n)
 
 
 # ---------------------------------------------------------------- 재료
@@ -652,25 +668,31 @@ def loose_variant(MRL, ERL, th):
 
 
 # ---------------------------------------------------------------- 최신 후보
-def latest(codes, ser, P, TV, idx, univ, snap, fin, hold, ksic, risk, asof=None, th=T.TH, fy=(), sectors=None):
+def latest(codes, ser, P, TV, idx, univ, snap, fin, hold, ksic, risk, asof=None, th=T.TH, fy=(), sectors=None, rec=None):
+    """최신 후보. rec 에 {"rows": {}, "why": {}} 를 주면 실전 기록 재료를 채운다 — rows = 적격 회사마다 한 줄(관문 · 후보 · PER,
+    후보면 순위 · 점수도), why = 적격이 아닌 회사마다 {label, why}(빠진 후보 · 새로 들어온 후보를 설명할 때)."""
     last_px = max((P.last_date(c) for c in codes if P.last_date(c)), default=None)
     d = asof or last_px
     rows, near, ref, risky, excl, flow, judged = [], [], [], [], {}, [], {}
     sectors = sectors or {}
+    rec_rows, rec_why = (rec["rows"], rec["why"]) if rec is not None else ({}, {})
     counts = {"metrics": 0, "elig": 0, "A": 0, "B": 0, "C1": 0, "C2": 0, "L": 0, "cand": 0}
     for code in fy:
         excl.setdefault("결산월 다름", []).append(code)
+        rec_why[code] = {"label": None, "why": ["결산월 다름"]}
     for code in codes:
         s_ = ser.get(code)
         if not s_:
             if code not in fy:
                 excl.setdefault("분기 자료 없음", []).append(code)
+                rec_why[code] = {"label": None, "why": ["분기 자료 없음"]}
             continue
         px_fn = lambda x, c=code: P.at(c, x)[0]
         # 최신 후보만 거래량 봉 묵음을 20일까지 봐준다(예전 ohlcv 는 price 보다 1~2주 늦었다 — 2026-11-19 부터 재무.fetch_prices 가 같은 응답으로 일봉도 새로 쓴다) — 7일 넘으면 '묵은 거래 자료' 꼬리표
         m = T.metrics(s_, d, px_fn, tv=TV.tv(code, d, stale=20), th=th, fin=fin.get(code, False), hold=hold.get(code))
         if m is None:
             excl.setdefault("알게 된 분기 없음", []).append(code)
+            rec_why[code] = {"label": None, "why": ["알게 된 분기 없음"]}
             continue
         counts["metrics"] += 1
         j = T.judge(m, th)
@@ -705,6 +727,19 @@ def latest(codes, ser, P, TV, idx, univ, snap, fin, hold, ksic, risk, asof=None,
                      "elig": m["elig"], "cand": bool(j["cand"]) and not (rk.get("level") in RISK_OUT or rk.get("proc")),
                      "earn": bool(j["A"] or j["B"]), "mcap_g": m["mcap_g"]})
         if m["elig"]:
+            # 실전 기록 한 줄 — 비교 묶음(같은 날 저PER · 가격 조건만 · 적격 전체)을 나중에 다시 가를 수 있게 관문 다섯 · PER · 시총(억) · 거래대금(억)을 그대로 남긴다
+            x = {"code": code, "name": row["name"], "px": _r(m["px"], 2), "per": _r(m["per"], 3),
+                 "mcap": _r(m["mcap"] / 1e8, 0) if m["mcap"] else None, "tv": _r(m["tv"] / 1e8, 1) if m["tv"] is not None else None,
+                 "label": m["label"], "known": m["known"], "A": bool(j["A"]), "B": bool(j["B"]), "C1": bool(j["C1"]), "C2": bool(j["C2"]),
+                 "L": bool(j["L"]), "cand": bool(j["cand"])}
+            if row["px_date"] != d:
+                x["price_d"] = row["px_date"]                 # 그날 봉이 없어 앞 종가를 썼다
+            if j["cand"]:
+                x["risk_out"] = bool(rk.get("level") in RISK_OUT or rk.get("proc"))
+            rec_rows[code] = x
+        else:
+            rec_why[code] = {"label": m["label"], "why": list(m["why_not"]) or ["적격 아님"]}
+        if m["elig"]:
             counts["elig"] += 1
             if j["cand"] and (rk.get("level") in RISK_OUT or rk.get("proc")):
                 counts["cand"] += 1
@@ -724,6 +759,12 @@ def latest(codes, ser, P, TV, idx, univ, snap, fin, hold, ksic, risk, asof=None,
                 ref.append(row)                           # 금융 · 지주 — 네 관문은 넘었지만 적격이 아니라 참고로만
     T.rank(rows, th)
     rows.sort(key=lambda r: r["rank"])
+    for r in rows + risky:                                # 실전 기록 — 후보 줄에 순위 · 점수와 화면이 보이는 숫자 몇 개
+        x = rec_rows.get(r["code"])
+        if x is not None:
+            mm, jj = r["m"], r["j"]
+            x.update(rank=r.get("rank"), score=_r(r.get("score"), 1), why=list(jj.get("why") or []), gap=_r(mm.get("gap"), 1), pct=_r(jj.get("pct"), 1),
+                     op_yoy=_r(mm.get("op_yoy"), 1), mcap_g=_r(mm.get("mcap_g"), 1), flags=list(mm.get("flags") or []), first=mm.get("first"))
     near.sort(key=lambda r: -(r["m"]["tv"] or 0))
     ref.sort(key=lambda r: -(r["m"]["tv"] or 0))
     risky.sort(key=lambda r: -(r["m"]["tv"] or 0))
@@ -735,6 +776,164 @@ def latest(codes, ser, P, TV, idx, univ, snap, fin, hold, ksic, risk, asof=None,
             "groups": groups, "n_sectored": sum(1 for f in flow if f["elig"] and (f["sector"] or f["industry"])),
             "judged": judged,
             "at": dt.datetime.now().isoformat(timespec="seconds")}
+
+
+# ---------------------------------------------------------------- 실전 기록 (2026-12-16)
+# 그날 판정을 forward/YYYYMMDD.json(쓴 날)에 하루 한 장 남긴다. 채점은 기록채점.py — 진입 = 기준일 다음 거래일 종가(쓴 날보다 앞서지 않게).
+FWD_DIR = os.path.join(OUT, "forward")
+FWD_RE = re.compile(r"^(\d{8})\.json$")             # Drive 겹침 사본('… (1).json') · 임시 파일('….json.123.tmp')은 맞지 않는다
+FWD_LOOK = 40                                       # 앞 기록을 찾을 때 새 것부터 읽어 볼 장 수
+GATES = (("실적(A 또는 B)", lambda r: r.get("A") or r.get("B")), ("C1", lambda r: r.get("C1")),     # 최신 후보 표 '아깝게 빠짐' 과 같은 말
+         ("C2", lambda r: r.get("C2")), ("유동성", lambda r: r.get("L")))
+
+
+def _pick(r):
+    """탑픽 후보(공시 위험으로 뺀 것은 아님)."""
+    return bool(r) and bool(r.get("cand")) and not r.get("risk_out")
+
+
+def _fwd_ok(j):
+    return isinstance(j, dict) and isinstance(j.get("rows"), list) and bool(re.fullmatch(r"\d{8}", str(j.get("asof") or "")))
+
+
+def fwd_files(fdir):
+    """기록 폴더 → [(쓴 날, 경로)] 오래된 것부터."""
+    try:
+        names = os.listdir(fdir)
+    except OSError:
+        return []
+    return sorted((m.group(1), os.path.join(fdir, n)) for n in names for m in [FWD_RE.match(n)] if m)
+
+
+def fwd_scan(files, asof, look=FWD_LOOK):
+    """새 것부터 읽어 (가장 새 기록, 기준일이 asof 보다 앞선 가장 최근 기록) — 없으면 None. 읽을 수 없거나 꼴이 틀린 파일은 건너뛴다."""
+    newest = prev = None
+    for f, p in reversed(files[-look:]):
+        j = _json(p)
+        if not _fwd_ok(j):
+            continue
+        j["_file"] = f
+        if newest is None:
+            newest = j
+        if j["asof"] < asof:
+            prev = j
+            break
+    return newest, prev
+
+
+def fwd_compare(rows, x, prev, asof, v=T.VERSION):
+    """앞 기록과 견준다 — 후보 줄마다 since · kind 를 채우고 changes 를 돌려준다(앞 기록이 없으면 None).
+    rows = {code: 기록 줄}(적격) · x = {code: {label, why}}(적격 아님).
+    since: 기록에서 후보가 된 기준일 — 앞 기록에서도 후보였으면 물려받는다(None = 기록 첫날 전부터).
+    kind: held(앞 기록에서도 후보) · price(같은 분기 — 가격 · 유동성 · 공시 위험 풀림으로 들어옴) · new(새 보고서 · 새로 적격) — 월말 패널과 같은 말."""
+    picks = sorted((c for c, r in rows.items() if _pick(r)), key=lambda c: (rows[c].get("rank") or 9999, c))
+    if not prev:
+        for c in picks:
+            rows[c].update(since=None, kind=None)
+        return None
+    pr = {r.get("code"): r for r in prev.get("rows") or [] if isinstance(r, dict) and r.get("code")}
+    px = prev.get("x") or {}
+    ins, outs = [], []
+    for c in picks:
+        r, p = rows[c], pr.get(c)
+        if _pick(p):
+            r.update(since=p.get("since"), kind="held")
+            continue
+        plab = (p or {}).get("label") or (px.get(c) or {}).get("label")
+        same = bool(plab) and plab == r.get("label")
+        if p and p.get("cand"):
+            why = ["공시 위험 풀림"]
+        elif plab and not same:
+            why = ["새 보고서"]
+        elif p:
+            why = [k + " 넘음" for k, ok in GATES if ok(r) and not ok(p)] or ["판정 바뀜"]
+        elif c in px:
+            why = ["새로 적격"]
+        else:
+            why = ["앞 기록에 없음"]
+        kind = "price" if same else "new"
+        r.update(since=asof, kind=kind)
+        ins.append({"code": c, "name": r.get("name") or c, "label": r.get("label"), "kind": kind, "why": why})
+    for c, p in sorted(pr.items(), key=lambda kv: (kv[1].get("rank") or 9999, kv[0])):
+        r = rows.get(c)
+        if not _pick(p) or _pick(r):
+            continue
+        if r is not None:
+            why = ["공시 위험"] if r.get("cand") else [k for k, ok in GATES if not ok(r)]
+            if r.get("label") and p.get("label") and r["label"] != p["label"]:
+                why = ["새 보고서"] + why
+        elif c in x:
+            why = ["적격 아님"] + list((x[c] or {}).get("why") or [])
+        else:
+            why = ["유니버스에서 빠짐"]
+        outs.append({"code": c, "name": (r or p).get("name") or c, "label": (r or {}).get("label") or (x.get(c) or {}).get("label"), "why": why})
+    return {"prev_asof": prev.get("asof"), "prev_file": prev.get("_file"), "n_prev": sum(1 for p in pr.values() if _pick(p)),
+            "in": ins, "out": outs, "v_changed": prev.get("v") != v}
+
+
+def fwd_record(LT, rec, prev, host=None):
+    """기록 한 장 — 적격 회사마다 한 줄(rows) · 적격 아닌 회사의 까닭(x)."""
+    rows = [rec["rows"][c] for c in sorted(rec["rows"])]
+    return {"v": LT["v"], "th": LT["th"], "at": LT["at"], "today": LT["today"], "asof": LT["asof"], "last_px": LT["last_px"], "host": host,
+            "prev_asof": prev.get("asof") if prev else None, "first_asof": (prev.get("first_asof") or prev.get("asof")) if prev else LT["asof"],
+            "n": {"elig": len(rows), "cand": sum(1 for r in rows if r.get("cand")), "pick": sum(1 for r in rows if _pick(r))},
+            "rows": rows, "x": rec["why"]}
+
+
+def fwd_write(fdir, today, record):
+    """그날 첫 기록만 — 이미 있으면 False. 임시 파일에 다 쓴 뒤 이름을 바꾼다(윈도의 os.rename 은 있는 파일을 덮지 않는다)."""
+    os.makedirs(fdir, exist_ok=True)
+    path = os.path.join(fdir, today + ".json")
+    if os.path.exists(path):
+        return False
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(record, fh, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        os.rename(tmp, path)
+    except FileExistsError:
+        return False
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return True
+
+
+def forward_step(LT, rec, fdir, today=None, write=True, host=None):
+    """최신 후보 LT 에 실전 기록을 잇는다 — 앞 기록과 견준 것(LT.changes · 후보 줄의 since · kind)을 싣고, 조건이 맞으면 오늘 기록을 남긴다.
+    쓰는 조건: write(--asof · --codes 가 아님) · 기준일 < 오늘(장중 · 오늘 종가로 센 것은 밤 갱신이 다음 날 남긴다) ·
+    오늘 파일이 없음(그날 첫 기록만) · 가장 새 기록의 기준일이 지금보다 앞섬(같은 기준일을 두 번 남기지 않는다)."""
+    today = today or LT.get("today") or dt.date.today().strftime("%Y%m%d")
+    asof = LT["asof"]
+    files = fwd_files(fdir)
+    newest, prev = fwd_scan(files, asof)
+    LT["changes"] = fwd_compare(rec["rows"], rec["why"], prev, asof, LT.get("v", T.VERSION))
+    for r in LT["rows"] + LT["risky"]:
+        x = rec["rows"].get(r["code"])
+        if x is not None and "kind" in x:
+            r["since"], r["kind"] = x["since"], x["kind"]
+    skip, written = None, None
+    if not write:
+        skip = "시험 실행(--asof · --codes)"
+    elif not asof or asof >= today:
+        skip = "기준일이 오늘 — 밤 갱신이 다음 날 남긴다"
+    elif os.path.exists(os.path.join(fdir, today + ".json")):
+        skip = "오늘 기록 있음"
+    elif newest and newest["asof"] >= asof:
+        skip = "같은 기준일 기록 있음(%s)" % newest.get("_file")
+    if not skip:
+        try:
+            if fwd_write(fdir, today, fwd_record(LT, rec, prev, host)):
+                written = today + ".json"
+            else:
+                skip = "오늘 기록 있음"
+        except Exception as e:                            # 기록이 실패해도 latest.json 은 쓴다
+            skip = "쓰기 실패: %s" % e
+    base = newest if (newest and newest["asof"] >= asof) else prev
+    first = (base.get("first_asof") or base.get("asof")) if base else (asof if written else None)
+    LT["fwd"] = {"n": len(files) + (1 if written else 0), "first": first, "written": written, "skip": skip,
+                 "prev_asof": prev.get("asof") if prev else None}
+    return LT["fwd"]
 
 
 # ---------------------------------------------------------------- 보고
@@ -850,6 +1049,7 @@ def main():
     ap.add_argument("--boot", type=int, default=600)
     ap.add_argument("--out", default=OUT)
     ap.add_argument("--codes", default=None, help="쉼표 — 시험용 부분 집합")
+    ap.add_argument("--forward", default=None, help="실전 기록 폴더 — 시험용. 안 주면 --out 이 기본 폴더일 때만 .cache/toppick/forward")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     t0 = time.time()
@@ -876,13 +1076,26 @@ def main():
     log("시세 %d · 거래량 %d · 분할 사건 %d곳 · 마지막 시세일 %s · %.0f초" % (len(P.codes()), len(TV.pre), len(splits), T1, time.time() - t0))
     codes = [c for c in codes if c in ser and c in P.ks]
     sectors, sect_built = load_sectors()
-    LT = latest(codes, ser, P, TV, idx, univ, snap, fin, hold, ksic, risk, asof=a.asof, fy=fy, sectors=sectors)
+    rec = {"rows": {}, "why": {}}
+    LT = latest(codes, ser, P, TV, idx, univ, snap, fin, hold, ksic, risk, asof=a.asof, fy=fy, sectors=sectors, rec=rec)
     LT["risk_at"] = risk_at
     LT["sect_built"] = dt.datetime.fromtimestamp(sect_built).strftime("%Y%m%d") if sect_built else None
+    same_out = os.path.normcase(os.path.abspath(a.out)) == os.path.normcase(os.path.abspath(OUT))
+    fdir = a.forward or (FWD_DIR if same_out else None)          # 다른 --out(스크래치)은 진짜 기록을 읽지도 쓰지도 않는다
+    if fdir:
+        try:
+            forward_step(LT, rec, fdir, write=not (a.asof or a.codes), host=os.environ.get("COMPUTERNAME") or None)
+        except Exception as e:                                   # 실전 기록이 실패해도 최신 후보는 남긴다
+            LT["fwd"] = {"skip": "실전 기록 실패: %s" % e}
     with open(os.path.join(a.out, "latest.json"), "w", encoding="utf-8") as fh:
         json.dump(LT, fh, ensure_ascii=False)
     log("최신 후보 %d (s−1 = %s) · 적격 %d · 아깝게 빠짐 %d · 금융·지주 참고 %d · 공시 위험 %d · %.0f초" % (
         len(LT["rows"]), LT["asof"], LT["counts"]["elig"], len(LT["near"]), len(LT["ref"]), len(LT["risky"]), time.time() - t0))
+    if fdir:
+        fw, ch = LT.get("fwd") or {}, LT.get("changes")
+        log("실전 기록 %s · 기록 %s장 · 앞 기록 %s%s" % (
+            fw.get("written") or ("안 씀 — " + str(fw.get("skip"))), fw.get("n", "?"), (ch or {}).get("prev_asof") or "없음",
+            (" · 새로 들어옴 %d · 빠짐 %d" % (len(ch["in"]), len(ch["out"]))) if ch else ""))
     for r in LT["rows"][:15]:
         m = r["m"]
         log("  %2d %-12s %s %s 영업이익YoY %s 매출YoY %s TTM증가 %s 시총증가 %s 괴리 %s POR %s 자리 %s 거래대금 %.0f억 %s" % (
