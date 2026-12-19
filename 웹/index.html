@@ -2849,6 +2849,7 @@ details.infclockwrap{margin-top:12px}details.infclockwrap>summary{cursor:pointer
 .expRow{cursor:pointer}.expRow.open{background:var(--line2)}
 .expG{display:inline-block;width:18px;text-align:center;border-radius:4px;font-weight:700;font-size:var(--fs-3)}
 .expG.A{background:var(--add);color:#fff}.expG.B{background:var(--warn);color:#fff}.expG.C{background:var(--line);color:var(--dim)}
+.expEdge{display:inline-block;margin-left:4px;padding:0 4px;border:1px dashed var(--warn);border-radius:4px;color:var(--warn);font-size:var(--fs-1);cursor:help}
 .expSt{font-size:var(--fs-3);padding:1px 7px;border-radius:999px;white-space:nowrap;border:1px solid var(--line)}
 .expSt.up2,.st.up2{background:var(--add);color:#fff;border-color:var(--add)}.expSt.up,.st.up{color:var(--add);border-color:var(--add)}
 .expSt.warn,.st.warn{color:var(--warn);border-color:var(--warn)}.expSt.dn2,.st.dn2{background:var(--del);color:#fff;border-color:var(--del)}
@@ -5553,6 +5554,17 @@ const EXP_ST={
 };
 // 모르는 상태가 와도(서버만 새로 바뀐 경우 등) 화면이 멈추지 않게
 const expSt=st=>EXP_ST[st]||{c:'nu',d:''};
+// 문턱 옆(2026-12-19, docs/수출추적_등급_가이드.md 5절) — A · B 인데 상관이 0.3 · 0.6 에서 0.05 안이거나 수출/매출이 5~6% · 135~150% 라
+// 다음 분기 짝 하나에도 등급이 오갈 수 있다. 까닭 글(빈 글 = 문턱 옆 아님). 비교 분기 수는 늘기만 해서 보지 않는다
+function expEdge(g,v){
+  if(!(g==='A'||g==='B')||!v) return '';
+  const r=v.corr, c=v.coverage, w=[];
+  if(r!=null){ const t=Math.abs(r-0.3)<0.05?'0.3':Math.abs(r-0.6)<0.05?'0.6':null;
+    if(t) w.push('상관 '+r.toFixed(2)+'이 '+(t==='0.3'?'B':'A')+' 기준 '+t+' 바로 옆'); }
+  if(c!=null&&(c<6||c>135)) w.push('수출/매출 '+Math.round(c)+'%가 C 기준 '+(c<6?'5%':'150%')+' 바로 옆');
+  return w.length?w.join(' · ')+' — 다음 분기 매출 하나에도 등급이 바뀔 수 있다. 등급 글자보다 상관 숫자를 본다':'';
+}
+function expEdgeTag(g,v){ const w=expEdge(g,v); if(!w) return null; const t=el('span','expEdge','문턱 옆'); t.title=w; return t; }
 const EXP_ORDER=['급감 변곡','꺾임','가속','고성장 유지','감소 전환','감소 지속','보합','덩어리 수출','자료 끊김'];
 // 자료 끊김(2026-12-16, 수출추적._cut_doc) — 관세청 응답이 끊긴 통로. '자름' = 회사 시계열을 끊긴 달 앞에서 잘랐다, '뺌' = 작은 통로라 그것만 뺐다
 function expCutNote(c){
@@ -5762,6 +5774,7 @@ function expCoDraw(hd,body,j,p,leadP){
   kv('마지막 반영',expYm(j.last)+'까지'+(stale?' — 결과는 '+expYm(j.basis)+'까지인데 그 뒤 달은 이 회사 통로에 관세청 행이 없다(수출 0 이거나 관세청이 아직 안 냄)':'')
     +' · '+(j.at||'').replace('T',' ')+' 계산 · '+expYm(nx)+'는 '+expPub(nx)+' 공개');
   const gd=el('span'); gd.appendChild(el('span','expG '+j.grade,j.grade)); gd.appendChild(document.createTextNode(' '+(j.grade_line||'')));
+  { const w=expEdge(j.grade,x.validation); if(w){ gd.appendChild(expEdgeTag(j.grade,x.validation)); gd.appendChild(document.createTextNode(' '+w)); } }
   kv('신뢰도',gd,'과거 분기(최대 12개) 매출 증가율과 통관 수출 증가율의 상관 · 수출/매출 = 통관 수출(연평균 환율 근사) ÷ 연결 매출');
   if(al){
     // 그 분기 달이 하나도 없으면(통로 기록이 먼저 끝남) '3분기(월)' 대신 그렇게 적는다
@@ -5867,7 +5880,9 @@ async function viewExport(p){
     .sort((a,b)=>EXP_ORDER.indexOf(a.signals.state)-EXP_ORDER.indexOf(b.signals.state)||(b.signals.y3||0)-(a.signals.y3||0));
   body.appendChild(expTable(rows));
   body.appendChild(el('div','finnote','통로 = 관세청 시군구별 품목별 수출 중 이 회사 본사·공장 주소에서 찍힌 (시군구 × HS 6단위). 시군구는 수출 신고서의 제조장소 우편번호로 나뉜다(관세청 설명 — 그 칸에 본사 주소를 적는 회사도 있다).같은 주소에 같은 품목을 수출하는 다른 회사가 있으면 섞인다 — 그래서 신뢰도를 본다. '+
-    '신뢰도 = 과거 분기(최대 12개) 매출 증가율과 통관 수출 증가율의 상관(A ≥ 0.6 · 8분기↑, B ≥ 0.3). 수출/매출 = 통관 수출(연평균 환율 근사) ÷ 연결 매출. '+
+    '신뢰도 = 과거 분기(최대 12개) 매출 증가율과 통관 수출 증가율의 상관(A ≥ 0.6 · 8분기↑, B ≥ 0.3). 투자 등급이 아니라 통관 숫자로 매출을 먼저 읽어도 되는지의 자료 신뢰도다. '+
+    '\'문턱 옆\' = 상관이 0.3 · 0.6 에서 0.05 안이거나 수출/매출이 5~6% · 135~150% 인 A · B — 다음 분기 매출 하나에도 등급이 오갈 수 있다(가이드: docs/수출추적_등급_가이드.md). '+
+    '수출/매출 = 통관 수출(연평균 환율 근사) ÷ 연결 매출. '+
     '매출 기여 추정 = 최근 3개월 수출 증가율 × 수출/매출 — 내수와 해외 법인 매출은 들어 있지 않다. 단가 = 그 품목 전국 수출의 달러/kg, 최근 6개월 vs 전년 같은 6개월. '+
     '계산 '+(d.at||'')+' · 다시: python 수출추적.py 전체'));
 }
@@ -6146,7 +6161,8 @@ function expTable(rows0){
     mw.addEventListener('click',e=>e.stopPropagation());          // 한 번 누름은 행 펼침과 따로 — 차트는 더블클릭 = 5년 팝업
     mw.addEventListener('dblclick',e=>{ e.preventDefault(); e.stopPropagation(); expPop(x,cl); });
     sp.appendChild(mw); tr.appendChild(sp);
-    const g=el('td'); g.appendChild(el('span','expG '+x.grade,x.grade)); g.appendChild(el('small',null,' '+(v.corr!=null?'상관 '+v.corr.toFixed(2)+' · '+v.n+'분기':'표본 부족'))); tr.appendChild(g);
+    const g=el('td'); g.appendChild(el('span','expG '+x.grade,x.grade)); g.appendChild(el('small',null,' '+(v.corr!=null?'상관 '+v.corr.toFixed(2)+' · '+v.n+'분기':'표본 부족')));
+    const eg=expEdgeTag(x.grade,v); if(eg) g.appendChild(eg); tr.appendChild(g);
     const chTd=el('td','ch',c0?c0.sgg.split(' ').slice(-1)[0]+' · '+c0.item+' '+Math.round(c0.share)+'%'+((x.channels||[]).length>1?' 외 '+(x.channels.length-1):''):'—');
     if((x.shared_with||[]).length){ const sw=el('div','expShare','통로 공유: '+x.shared_with.join(', ')); sw.title='같은 (시군구 × 품목) 통로를 쓰는 다른 회사 — 지주·자회사이거나 같은 동네 경쟁사. 수출이 섞여 있을 수 있다.'; chTd.appendChild(sw); }
     tr.appendChild(chTd);

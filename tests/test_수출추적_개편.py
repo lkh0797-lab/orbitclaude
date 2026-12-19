@@ -3,7 +3,7 @@
 인천 구 개편(서구 → 서해구 · 검단구, 중구 · 동구 → 제물포구 · 영종구 — 코드는 그대로, 7월 치부터 새 이름)과
 광주 · 전남 → 전남광주통합특별시(7월 치부터 새 시도 코드 12). 가짜 관세청 응답 · 가짜 시군구 이름표만 쓴다.
 바깥 호출(requests · urlopen)은 부르면 시험이 깨진다."""
-import os, sys, json, importlib.util as ilu
+import os, sys, json, shutil, subprocess, importlib.util as ilu
 import urllib.request
 import pytest
 import requests
@@ -367,3 +367,30 @@ def test_other_sidos_ask_exactly_as_before(monkeypatch):
     spans = [("202501", "202512"), ("202301", "202312"), ("202401", "202412"), ("202601", "202611"),
              ("202001", "202012"), ("202101", "202112"), ("202201", "202212")]
     assert sorted(c.calls) == sorted(("41", "848690", a, b) for a, b in spans)
+
+
+# ---------------------------------------------------------------- 문턱 옆 표시(2026-12-19, docs/수출추적_등급_가이드.md 5절)
+def _edge_js():
+    with open(os.path.join(BASE, "웹", "index.html"), encoding="utf-8") as fh:
+        html = fh.read()
+    i = html.index("function expEdge(g,v){")
+    j = html.index("\nfunction expEdgeTag", i)
+    return html, html[i:j]
+
+
+def test_screen_marks_grades_next_to_threshold():
+    html, fn = _edge_js()
+    assert "const eg=expEdgeTag(x.grade,v); if(eg) g.appendChild(eg);" in html          # 전 종목 표 등급 칸
+    assert "const w=expEdge(j.grade,x.validation);" in html                            # 회사 칸 신뢰도 줄
+    assert "'문턱 옆' = " in html.replace("\\'", "'")                                     # 각주 뜻
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node 없음")
+    cases = [("A", {"corr": 0.61, "coverage": 50}, True), ("A", {"corr": 0.84, "coverage": 18}, False),
+             ("B", {"corr": 0.33, "coverage": 46}, True), ("B", {"corr": 0.45, "coverage": 146}, True),
+             ("B", {"corr": 0.45, "coverage": 5.5}, True), ("B", {"corr": 0.45, "coverage": 40}, False),
+             ("C", {"corr": 0.29, "coverage": 40}, False), ("B", {"corr": None, "coverage": None}, False)]
+    js = fn + "\nconst C=" + json.dumps(cases) + ";\nprocess.stdout.write(JSON.stringify(C.map(([g,v])=>!!expEdge(g,v))),()=>process.exit(0));"
+    p = subprocess.run([node, "-e", js], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert p.returncode == 0, p.stderr
+    assert json.loads(p.stdout) == [c[2] for c in cases]
