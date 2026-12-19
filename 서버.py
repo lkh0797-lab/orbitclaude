@@ -11463,6 +11463,18 @@ def value_view(force=False, keep_out=False):
     return out
 
 
+VAL_CRASH = os.path.join(VAL_DIR, "crash_bt.json")
+
+
+def value_crash_view():
+    """저평가 — 하락장 매수 백테스트(도구/저평가_하락장_백테스트.py → .cache/value/crash_bt.json, 2026-12-19). 미리 센 파일을 읽어 줄 뿐 —
+    여기서 다시 세지 않는다(재료 만들기가 수십 분). 파일이 없으면 missing 과 돌리는 명령을 돌려준다."""
+    d = _ind_file("value_crash", VAL_CRASH)
+    if not d:
+        return {"missing": True, "cmd": "py -3.13 -X utf8 도구/저평가_하락장_백테스트.py"}
+    return d
+
+
 # 저평가V2(차트 셋업 스크리너) 탭은 2026-10-09 에 걷어냈다 — 같은 형식이 차트 발굴(Tech) 리포트의 '저평가 종목' 칩 · 탭으로 옮겨 갔다.
 # 엔진(기술.py) · 검증 도구(도구/차트셋업_백테스트.py · 저평가V2_백테스트.py) · 옛 결과 파일(.cache/value/v3_*)은 남긴다.
 
@@ -18650,6 +18662,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, res)
             if path == "/api/value":
                 return self._send(200, value_view(q.get("force") == "1"))
+            if path == "/api/value_crash":      # 저평가 하락장 매수 백테스트 — 미리 센 파일만(2026-12-19)
+                return self._send(200, value_crash_view())
             if path == "/api/score":
                 return self._send(200, score_view(q.get("force") == "1"))
             if path == "/api/trades":           # 개인 매매 기록 — 이 PC 의 이 주소로 온 요청만

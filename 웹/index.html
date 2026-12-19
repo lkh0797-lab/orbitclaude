@@ -3295,6 +3295,11 @@ tr.bdGated td{opacity:.6}
 .dipEvd p{font-size:var(--fs-3);color:var(--dim);margin:8px 0;line-height:1.6}
 .dipEvd table{margin:6px 0 10px}
 .dipEvdL{font-size:var(--fs-3);color:var(--dim);line-height:1.7;margin:4px 0 6px;padding-left:18px}
+.vcrBox h4{margin:12px 0 4px;font-size:var(--fs-4)}
+.vcrTbl td{vertical-align:top}.vcrTbl td.num,.vcrTbl td.nw{white-space:nowrap}.vcrTbl td.num{text-align:right}.vcrTbl tr.vcrRow{cursor:pointer}.vcrTbl tr.vcrRow:hover td{background:var(--line2)}
+.vcrSub{display:block;font-size:var(--fs-2);color:var(--dim);font-weight:400}.vcrTbl td b{white-space:nowrap}
+.vcrTag{display:inline-block;font-size:var(--fs-1);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:4px;color:var(--warn)}
+.vcrPicks td{background:var(--panel)}.vcrPicks table{margin:4px 0 8px}
 .dipParts{margin-top:10px;padding-top:8px;border-top:1px solid var(--line2);display:flex;flex-direction:column;gap:3px;max-width:760px}
 .dipParts em{font:600 var(--fs-2) var(--sans);font-style:normal;color:var(--accent);margin-bottom:2px}
 .dipParts small{color:var(--faint);font-size:var(--fs-2);margin-top:4px;line-height:1.5}
@@ -7998,6 +8003,7 @@ async function viewValue(p, force){
   else body.appendChild(el('div','finnote','증권사 종목 상태 없음 — 차트 발굴 스캔(증권사 연결)이 21일 안에 돈 적이 없어 관리 · 정지 종목을 증권사 기준으로 거르지 못했다(공시 위험만 반영).'));
   S.valBt=d.bt||null;                       // 펼침 점수 머리말의 검증 숫자(valBtNums)
   if(d.bt) body.appendChild(valEvidence(d.bt));
+  body.appendChild(valCrash());                // 하락장 매수 백테스트(미리 센 파일 · 2026-12-19)
   body.appendChild(valTable(A,'저평가','이익은 지켰고, 주가는 25% 넘게 빠졌고, 빨간불이 없고, 점수 50↑ — 같은 이익에 시장이 덜 쳐주는 곳'));
   if(B.length) body.appendChild(valTable(B,'관찰','관문은 넘었지만 빨간불이 있거나 점수가 50 아래 — 싸진 데 이유가 보이는 곳'));
   if(!rows.length && !d.running) body.appendChild(el('div','empty','지금은 네 관문을 모두 넘은 회사가 없다.'));
@@ -13575,6 +13581,89 @@ function valEvidence(bt){
   det.appendChild(ul);
   det.appendChild(el('div','finnote','다시 재기: python 도구/저평가_백테스트.py (표본) → --score. 결과 .cache/value/score.json 을 이 화면과 점수가 바로 읽는다.'));
   return det;
+}
+
+// ---------------------------------------------------------- 저평가 — 하락장 매수 백테스트(도구/저평가_하락장_백테스트.py → .cache/value/crash_bt.json · /api/value_crash, 2026-12-19)
+// 미리 센 파일만 읽는다. 규칙은 docs/저평가_하락장백테스트_설계.md(결과 보기 전에 고정). 사건이 몇 개뿐이라 판정 문장을 내지 않는다.
+const VCR_H=[['3m','3개월'],['6m','6개월'],['12m','12개월']];
+function valCrash(){
+  const det=el('details','dipEvd vcrBox'); det.open=!!S.valCrashOpen; det.addEventListener('toggle',()=>{ S.valCrashOpen=det.open; });
+  const sm=el('summary',null,'하락장 매수 백테스트 — 지난 KOSPI 큰 하락 · 조정 때 그날의 저평가를 샀다면'); det.appendChild(sm);
+  const body=el('div'); det.appendChild(body);
+  body.appendChild(el('div','finnote','불러오는 중…'));
+  fetch('/api/value_crash').then(r=>r.json()).then(d=>{ body.innerHTML=''; vcrRender(body,sm,d); })
+    .catch(()=>{ body.innerHTML=''; body.appendChild(el('div','err','불러오지 못했습니다 — 뷰어를 다시 켜야 /api/value_crash 가 생긴다')); });
+  return det;
+}
+function vcrRender(body,sm,d){
+  if(!d||d.missing){ body.appendChild(el('div','empty','아직 안 셌다 — '+((d&&d.cmd)||'py -3.13 -X utf8 도구/저평가_하락장_백테스트.py')+' 를 돌리면 이 칸이 그 파일을 읽는다.')); return; }
+  const evs=d.events||[], SM=d.summary||{}, EN=d.entries||[];
+  const nBear=evs.filter(e=>e.kind==='하락장').length, nEnt=evs.reduce((a,e)=>a+(e.entries||[]).filter(x=>x.b).length,0);
+  sm.textContent='하락장 매수 백테스트 — KOSPI 낙폭 국면 '+evs.length+'개(하락장 '+nBear+' · 조정 '+(evs.length-nBear)+'), 진입 '+nEnt+'번에 그날의 저평가를 같은 비중으로 샀다면 · 사건이 적어 판정하지 않음';
+  const ul0=el('ul','dipEvdL'); (d.rules_text||[]).forEach(t=>ul0.appendChild(el('li',null,t))); body.appendChild(ul0);
+  // 진입 규칙별 요약 — 사건 평균 · 차이 평균(이긴 사건 수)
+  body.appendChild(el('h4',null,'진입마다 — 사건 평균(자료 얇은 사건 · 아직 안 끝난 기간은 뺌)'));
+  const t1=el('table','tbl dipTbl vcrTbl');
+  t1.innerHTML='<tr><th>진입</th><th>기간</th><th class="r">사건</th><th class="r">저평가</th><th class="r">관찰</th><th class="r">후보 전체</th><th class="r">같은 표본 전 종목</th><th class="r">KOSPI</th>'+
+    '<th class="r">저평가 − KOSPI</th><th class="r">저평가 − 전 종목</th><th class="r">저평가 − 관찰</th></tr>';
+  EN.forEach(en=>{ const s_=SM[en.key]||{};
+    VCR_H.forEach(([h,hn],k)=>{ const n=(s_.n||{})[h]||0, m=(s_.mean||{})[h]||{}, df=(s_.diff||{})[h]||{}, w=(s_.wins||{})[h]||{};
+      const tr=el('tr'); tr.appendChild(el('td','nw',k?'':en.key+' '+en.name)); tr.appendChild(el('td',null,hn)); tr.appendChild(el('td','num',String(n)));
+      if(!n){ const td=el('td','num','—'); td.colSpan=8; tr.appendChild(td); t1.appendChild(tr); return; }
+      ['val','obs','cand','all','kospi'].forEach((g,i)=>tr.appendChild(el('td','num '+(i?'':'strong ')+tpTone(m[g]),tpP(m[g],1))));
+      ['kospi','all','obs'].forEach(g=>{ const td=el('td','num '+tpTone(df[g])); td.appendChild(document.createTextNode(tpPp(df[g],1)));
+        const ww=w[g]||[0,0]; td.appendChild(el('span','vcrSub','이긴 사건 '+ww[0]+'/'+ww[1])); tr.appendChild(td); });
+      t1.appendChild(tr); }); });
+  body.appendChild(t1);
+  // 사건 표 — 줄을 누르면 그때 산 종목
+  body.appendChild(el('h4',null,'사건마다 — 줄을 누르면 그날 산 저평가 종목'));
+  const t2=el('table','tbl dipTbl vcrTbl');
+  t2.innerHTML='<tr><th>국면(KOSPI)</th><th>진입</th><th>신호일 → 산 날</th><th class="r">KOSPI 낙폭</th><th class="r">저평가 / 후보</th>'+VCR_H.map(([,hn])=>'<th class="r">'+hn+'</th>').join('')+'</tr>';
+  evs.forEach(ev=>{ (ev.entries||[]).forEach((x,k)=>{
+    const tr=el('tr','vcrRow');
+    const c0=el('td'); if(!k){ c0.appendChild(el('b',null,tpD(ev.start)+' ~ '+(ev.ongoing?'진행 중':tpD(ev.end))));
+      c0.appendChild(el('span','vcrSub',ev.kind+' · 깊이 '+tpP(ev.depth,1)+' · 저점 '+tpD(ev.low_d)+(ev.ongoing?' (아직 안 끝남 — 이름 · 깊이가 바뀔 수 있다)':''))); }
+    tr.appendChild(c0);
+    const c1=el('td','nw',x.e+' '+x.name); if(x.thin){ const t=el('span','vcrTag','자료 얇음'); t.title='그날 판정할 수 있었던 회사가 표본의 '+Math.round((x.judge_share||0)*100)+'% — 50% 미만이라 평균에서 뺐다'; c1.appendChild(t); }
+    tr.appendChild(c1);
+    tr.appendChild(el('td','nw',tpD(x.s)+' → '+(x.b?tpD(x.b):'아직')));
+    tr.appendChild(el('td','num',x.kospi_dd==null?'—':tpP(x.kospi_dd,1)));
+    tr.appendChild(el('td','num',x.b?(x.n_val+' / '+x.n_cand):'—'));
+    VCR_H.forEach(([h])=>{ const td=el('td','num'); const R=x.ret||{};
+      if(!x.b){ td.textContent='—'; }
+      else if((R.kospi||{})[h]==null){ td.textContent='아직'; td.title='끝날이 자료 끝('+tpD(d.last)+') 뒤'; }
+      else if(!x.n_val){ td.textContent='산 종목 없음'; td.appendChild(el('span','vcrSub','KOSPI '+tpP(R.kospi[h],1)+' · 전 종목 '+tpP(R.all[h],1))); }
+      else { const v=R.val[h]; td.className='num '+tpTone(v); td.appendChild(el('b',null,tpP(v,1)));
+        td.appendChild(el('span','vcrSub','KOSPI '+tpP(R.kospi[h],1)+' · 전 종목 '+tpP(R.all[h],1)+' · 관찰 '+tpP(R.obs[h],1)));
+        const cut=((x.cut||{}).val||{})[h]; if(cut) td.title='그 사이 시세가 끊긴 '+cut+'종목은 마지막 종가로 셌다'; }
+      tr.appendChild(td); });
+    t2.appendChild(tr);
+    const pr=el('tr','vcrPicks'); pr.hidden=true; const pc=el('td'); pc.colSpan=8; pr.appendChild(pc); t2.appendChild(pr);
+    tr.onclick=()=>{ pr.hidden=!pr.hidden; if(!pr.hidden&&!pc.firstChild) pc.appendChild(vcrPicks(x)); };
+  }); });
+  body.appendChild(t2);
+  body.appendChild(el('h4',null,'해석 주의')); const ul=el('ul','dipEvdL');
+  (d.caveats||[]).forEach(t=>ul.appendChild(el('li',null,t)));
+  const fk=(d.fear_kdd20||[]).map(x=>tpD(x.sig)), e2=[]; evs.forEach(ev=>(ev.entries||[]).forEach(x=>{ if(x.e==='E2') e2.push(tpD(x.s)); }));
+  if(fk.length) ul.appendChild(el('li',null,'맞대기: E2(−20% 첫날) '+e2.join(' · ')+' ↔ 공포 국면 탭 "KOSPI 고점 대비 −20%" 신호일 '+fk.join(' · ')+' — 그쪽은 60 거래일 뒤 다시 셀 수 있고, 여기는 국면(−5% 위로 돌아올 때까지)에 한 번.'));
+  body.appendChild(ul);
+  const u=d.universe||{};
+  body.appendChild(el('div','finnote','표본 '+(u.n||'—')+'곳('+(u.src||'')+', 상장폐지 '+(u.delisted==null?'—':u.delisted)+'곳). 규칙 '+(d.doc||'')+'(결과 보기 전에 고정). 계산 '+(d.built||'—')+' · 자료 끝 '+tpD(d.last)+
+    '. 다시 재기: py -3.13 -X utf8 도구/저평가_하락장_백테스트.py (재료를 그대로 두고 다시 재기 --report).'));
+}
+function vcrPicks(x){
+  const w=el('div');
+  if(!(x.picks||[]).length){ w.appendChild(el('div','finnote','그날 저평가 등급을 받은 종목이 없다(후보 '+x.n_cand+' · 관찰 '+x.n_obs+').')); return w; }
+  w.appendChild(el('div','finnote','그날 저평가 '+x.n_val+'종목(관찰 '+x.n_obs+' · 주가 있는 표본 '+x.n_trade+' · 판정할 수 있었던 회사 '+x.n_judge+'). 같은 비중 — 아래 평균이 위 줄의 수익률이다.'));
+  const t=el('table','tbl dipTbl vcrTbl');
+  t.innerHTML='<tr><th>종목</th><th class="r">점수</th><th class="r">PER</th><th class="r">52주 고점 대비</th><th class="r">순이익 1년</th><th>기준 분기</th>'+VCR_H.map(([,hn])=>'<th class="r">'+hn+'</th>').join('')+'</tr>';
+  x.picks.forEach(p_=>{ const tr=el('tr'); const td=el('td'); const a=el('a',null,p_.name||p_.code); a.href=location.pathname+'?co='+encodeURIComponent(p_.code)+'&tab=fund'; td.appendChild(a); tr.appendChild(td);
+    tr.appendChild(el('td','num',p_.score==null?'—':p_.score.toFixed(1))); tr.appendChild(el('td','num',p_.per==null?'—':p_.per.toFixed(1)+'배'));
+    tr.appendChild(el('td','num',tpP(p_.dd))); tr.appendChild(el('td','num',tpP(p_.ni_yoy))); tr.appendChild(el('td',null,tpQ(p_.lab)));
+    VCR_H.forEach(([h])=>{ const v=(p_.ret||{})[h]; tr.appendChild(el('td','num '+tpTone(v),v==null?'—':tpP(v,1))); });
+    t.appendChild(tr); });
+  w.appendChild(t);
+  return w;
 }
 
 // 저평가 펼침(2026-10-05) — 판정 한 문장 · 1년 전과(가위 그림: 주가 vs 주당순이익) · 자기 역사와(분기 PER 온도계) · 관문 한 줄 ·
