@@ -97,7 +97,7 @@ FIN_DIR = os.path.join(BASE, ".cache", "fin")
 OUT_DIR = os.path.join(BASE, ".cache", "산업")
 OUT = os.path.join(OUT_DIR, "부문.json")
 VERSION = 1
-YEARS = range(2015, 2027)               # 2015 연간 ~ 2026 분기
+YEARS = range(2015, dt.date.today().year + 1)   # 2015 연간 ~ 올해 분기(아직 없는 보고서는 원장 · 본문이 없어 건너뛴다) — 2027 에 멈추지 않게 (2026-12-20)
 
 sys.path.insert(0, BASE)
 import 산업_섹터 as SEC                  # noqa: E402
@@ -966,6 +966,12 @@ def classify(cands, Y, q, L, prev_span=False):
                 continue
             who = "cur" if is_cur else "prev"
             sp = rec["span"] or span or ("cum" if q in (1, 4) else None)
+            if sp is None and q in (2, 3):
+                # 기간 길이 글자가 없고 원장과 1.5% 안도 아니지만 같은 쪽 원장의 한 길이에만 가까운 표(LG화학 2026 3분기: '당분기'
+                # 누적 표 하나뿐, 원장 매출에 IRA 생산세액공제가 들어 3.5% 어긋남) — 2 · 3분기는 누적이 3개월의 2배 넘어 길이가 헷갈리지 않는다
+                near = sorted((v[0], s_) for (w_, s_), v in dist.items() if w_ == who)
+                if near and near[0][0] <= 0.08 and (len(near) == 1 or near[1][0] >= 3 * near[0][0]):
+                    sp = near[0][1]
             if sp is None:
                 if prev_span:
                     defer.append((who, rec))

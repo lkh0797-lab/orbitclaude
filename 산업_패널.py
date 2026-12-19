@@ -12,13 +12,16 @@
             읽는다(src '본문', .cache/산업/_parse/body/). 그 분기 보고서가 연결 재무제표를 내지 않았으면(종속회사 없음)
             별도 원장을 그대로 쓰고(src '단독'), 둘 다 아니면 그 분기는 내지 않는다(별도 분기는 기준이 다르다).
             외화로 낸 원장(두산밥캣 2023~ USD, 중국 · 일본 상장사)은 ECOS 731Y004 월평균 매매기준율로 원화 환산
-            (.cache/산업/fx_monthly.json, 2026-06 이 빠졌을 때만 통화마다 1콜).
+            (.cache/산업/fx_monthly.json, 마지막 분기 끝 달이 빠졌을 때만 통화마다 1콜).
+  마지막 분기 (2026-12-20) 원장 캐시로 정한다(data_last — 12월 결산 회사의 80% 이상이 낸 가장 늦은 분기, 산업.py latest_q 와
+            같은 규칙). 전에는 LAST=(2026, 2) 를 손으로 올려야 해서 3분기가 들어오지 않았다. 마지막 분기 · 환율 달이 바뀌면
+            회사별 원장 캐시(_fin.json)를 모두 다시 읽는다. 사업보고서 전인 해(PART_Y)는 그해 반기 연결 목록, 1~3분기 누적으로 본다.
   짧은 해   (첨부) 재무제표 머리의 '제 N 기 YYYY년 MM월 DD일부터 … 까지'가 12개월이 안 되는 해(분할 · 설립 첫해 ·
             결산월 변경). 본문이 없으면 원장 기수 '제 1 기' + 1분기 보고서 없음.
   연결 구조 상장 모회사가 상장 자회사를 연결하는가 — 수집해 둔 보고서 본문(기업추적_수집)만 읽는다(네트워크 없음).
             2021 사업보고서부터 「XII. 상세표 > 1. 연결대상 종속회사 현황(상세)」, 그 앞은 「I. 회사의 개요 >
             연결대상 종속회사 개황」(같은 7칸 표). 둘 다 없으면 연결재무제표 주석의 종속기업 표.
-            2026 은 2026-06 반기보고서 상세표. 이름 → 종목코드는 '(329180)' 직접 표기, 그해 각 상장사 재무제표 머리의
+            사업보고서 전인 해는 그해 6월 반기보고서 상세표(없으면 전년 말 목록). 이름 → 종목코드는 '(329180)' 직접 표기, 그해 각 상장사 재무제표 머리의
             국문 명칭(대우조선해양 → 한화오션 같은 옛 이름), 지금 이름(종목.txt · CORPCODE.xml), 별칭표(ALIAS) 순.
             edges[Y] = Y−1 말과 Y 말 둘 다 연결(한 해 내내 연결)인 (모회사, 자회사). 맨 위 상장 자회사만 남긴다
             (P → C → G 면 P → G 는 C 안에 들어 있으므로 뺀다). 자회사 매출 > 모회사 매출 × 1.02 인 해와
@@ -56,7 +59,7 @@
      지배순이익은 자기 전기 값이 고쳐졌을 때만 같은 규칙. 손본 4분기는 notes '재작성 … 4분기' 에 적는다.
 
 한계
-  · 연결 여부는 연말(2026 은 6월 말) 목록으로만 본다. 해 중간에 편입 · 제외된 해는 그해 간선에서 빠진다
+  · 연결 여부는 연말(사업보고서 전인 해는 6월 말) 목록으로만 본다. 해 중간에 편입 · 제외된 해는 그해 간선에서 빠진다
     (그해에는 모회사 안에 몇 달치가 겹친다). 예외는 근거를 본문으로 확인한 FULL_YEAR 표뿐(한국타이어앤테크놀로지 →
     한온시스템 2025: 2025-01-03 지배력 획득).
   · 비12월 결산 회사의 'YYYYQn' 은 회계연도 기준 분기다(fy_end_month 참조). 연결 구조는 12월 결산 모회사만 본다.
@@ -102,12 +105,79 @@ FIN_CACHE = os.path.join(PARSE_DIR, "_fin.json")         # 회사별 원장 읽�
 
 V = 1                     # panel.json 형식
 PARSE_V = 5               # 보고서 본문 파서가 바뀌면 올린다(rcept 캐시를 새로 만든다)
-FIN_V = 9                 # 원장 읽기 규칙이 바뀌면 올린다(회사별 실적을 다시 읽는다)
-YEARS = list(range(2015, 2027))
-LAST = (2026, 2)          # 마지막 분기 — 12월 결산은 이 뒤 기간을 읽지도 묻지도 않는다
+FIN_V = 11                # 원장 읽기 규칙이 바뀌면 올린다(회사별 실적을 다시 읽는다)
+                          # 10: 사업보고서 전인 해의 1~3분기도 전년 사업보고서로 연결 회사를 가린다(별도 분기가 연결 줄에 섞이던 것) (2026-12-20)
+                          # 11: 막 끝난 해 사업보고서 원장이 아직 없는 회사도 전년으로 본다 · 한 해 내내 종속회사 없는 해는 별도 그대로
 REPRT = {1: "11013", 2: "11012", 3: "11014", 4: "11011"}
-ENDS = ["%d-12" % y for y in range(2014, 2026)] + ["2026-06"]      # 연결 목록을 보는 기말
 THREADS = 16
+LEDGER_RX = re.compile(r"^(\d{8})_(\d{4})_(1101[1-4])_(?:CFS|OFS)\.json$")
+REAL_MIN = 1000           # 원장 파일이 이보다 작으면 빈 응답(DART 013 '조회된 자료 없음' = 29바이트, 실제 원장은 수십 KB)
+LAST_MIN = 300            # 마지막 분기 = 12월 결산 회사 원장이 이만큼 있고 바로 앞 분기의 80% 이상인 분기(산업.py latest_q 와 같은 80%)
+
+
+def _qprev_t(k):
+    y, q = k
+    return (y, q - 1) if q > 1 else (y - 1, 4)
+
+
+def _due(y, q):
+    """(해, 분기) 정기보고서 법정 기한 + 일주일 — 1~3분기는 분기 말 + 45일, 4분기(사업보고서)는 다음 해 3월 말."""
+    return {1: dt.date(y, 5, 22), 2: dt.date(y, 8, 21), 3: dt.date(y, 11, 21), 4: dt.date(y + 1, 4, 7)}[q]
+
+
+def date_last(today=None):
+    """날짜만으로 본 마지막 분기 — 기한이 지난 가장 늦은 분기(2026-12-20 → (2026, 3), 2027-04-07 → (2026, 4))."""
+    t = today or dt.date.today()
+    k = (t.year, 4)
+    while _due(*k) > t:
+        k = _qprev_t(k)
+    return k
+
+
+def data_last(F, corps, today=None):
+    """원장 캐시로 본 마지막 분기 — 12월 결산 회사(corps = corp_code 집합)의 원장(REAL_MIN 바이트 이상, CFS · OFS 중 하나면 한 곳)이
+    LAST_MIN 곳 이상이고 바로 앞 분기의 80% 이상인 가장 늦은 분기. 올해 4분기부터 거꾸로 12분기를 본다. 없으면 None.
+    F = _scan(FIN_DIR) {파일명: (크기, 수정시각)} — 파일을 열지 않는다."""
+    qof = {v: q for q, v in REPRT.items()}
+    have = collections.defaultdict(set)
+    for fn, (size, _m) in F.items():
+        if size < REAL_MIN:
+            continue
+        m = LEDGER_RX.match(fn)
+        if m and m.group(1) in corps:
+            have[(int(m.group(2)), qof[m.group(3)])].add(m.group(1))
+    k = ((today or dt.date.today()).year, 4)
+    for _ in range(12):
+        p = _qprev_t(k)
+        n, n_p = len(have.get(k, ())), len(have.get(p, ()))
+        if n >= LAST_MIN and n >= 0.8 * n_p:
+            return k
+        k = p
+    return None
+
+
+def _set_period(last):
+    """마지막 분기와 거기 딸린 해 · 기말을 함께 정한다(모듈 전역 — build 가 원장 캐시를 본 뒤 부른다).
+      LAST    마지막 분기 — 12월 결산은 이 뒤 기간을 읽지도 묻지도 않는다
+      FULL_Y  사업보고서가 나온 마지막 해(LAST 가 4분기면 그해, 아니면 전년)
+      PART_Y  사업보고서 전인 해(1~3분기만 있는 해) — 없으면 None
+      YEARS   읽는 해 2015 ~ LAST 해
+      ENDS    연결 목록을 보는 기말 — 2014 말 ~ FULL_Y 말, PART_Y 가 있으면 그해 6월 말(반기보고서; 아직 없으면 전년 말로 메운다)"""
+    global LAST, FULL_Y, PART_Y, YEARS, ENDS, HALF_FULL
+    LAST = (int(last[0]), int(last[1]))
+    FULL_Y = LAST[0] if LAST[1] == 4 else LAST[0] - 1
+    PART_Y = None if LAST[1] == 4 else LAST[0]
+    YEARS = list(range(2015, LAST[0] + 1))
+    ENDS = ["%d-12" % y for y in range(2014, FULL_Y + 1)] + (["%d-06" % PART_Y] if PART_Y else [])
+    HALF_FULL = "%d-06" % FULL_Y      # FULL_Y 반기 목록 — ENDS 밖. FULL_Y 말 목록이 아직 없을 때(사업보고서 철) 그 해 연결 여부의 근거로만 본다
+
+
+def _year_end(Y):
+    """Y 해의 연결 목록 기말 — 사업보고서가 나온 해는 Y-12, 사업보고서 전인 해는 Y-06(반기)."""
+    return "%d-12" % Y if Y <= FULL_Y else "%d-06" % Y
+
+
+_set_period(date_last())      # 점검 · 채우기용 기본값 — build 는 원장 캐시로 다시 정한다(data_last)
 FILL_CAP = 5000           # 채우기 DART 호출 상한
 FILL_YEARS = range(2015, 2022)
 
@@ -479,14 +549,23 @@ def fin_company(corp, F, B, fy=12, fx=None, dirs=None, fin=False):
     prior, curr, solo, alias = {}, {}, set(), []
     memo_path = os.path.join(PARSE_DIR, "body", corp + ".json")
     memo = None
+    ann_src = {}
     for y in YEARS:
-        cons_year = None
+        cons_year, seeded = None, False
+        if fy == 12 and (y, 4) > LAST:              # 사업보고서 전인 해 — 연결 회사인지는 전년 사업보고서로 본다(FIN_V 10)
+            cons_year, seeded = FAM.get(ann_src.get(y - 1)) == "연결", True
         for q in (4, 1, 2, 3):                      # 사업보고서를 먼저 봐서 그해가 연결인지 안다
             if fy == 12 and (y, q) > LAST:
                 continue
             src, rows = _ledger(corp, y, REPRT[q], F, B)
             if q == 4:
-                cons_year = FAM.get(src) == "연결"
+                if src is None and fy == 12 and y == FULL_Y and ann_src.get(y - 1):
+                    # 막 끝난 해인데 이 회사 사업보고서 원장이 아직 없다(LAST 는 80% 가 내면 넘어간다 · 밤 받기 한도) — 전년 사업보고서로
+                    # 본다. 안 그러면 그 회사만 1~3분기가 하루아침에 '단독' → 'OFS' 로 바뀌어 섹터 같은 표본에서 빠졌다 돌아온다(FIN_V 11)
+                    ann_src[y], seeded = ann_src[y - 1], True
+                else:
+                    ann_src[y] = src
+                cons_year = FAM.get(ann_src[y]) == "연결"
             elif cons_year and fy == 12 and src not in ("CFS", "본문") and dirs and dirs.get((y, REPRT[q])):
                 if memo is None:
                     memo = _load(memo_path) or {}
@@ -509,6 +588,13 @@ def fin_company(corp, F, B, fy=12, fx=None, dirs=None, fin=False):
                     vals = _to_krw(vals, cur, fx, y, q, fy)
                     fxu[cur].append("%dQ%d" % (y, q))
                 raw[(y, q)] = (src, vals, nmp)
+        if seeded:
+            # 전년 사업보고서로 연결이라 본 해인데 1~3분기가 모두 '연결재무제표 해당사항 없음'(종속회사가 한 해 내내 없다) — 그해
+            # 사업보고서도 별도로 나온다. '단독'(연결 쪽)으로 두면 사업보고서가 나오는 날 별도로 되돌아가 같은 표본을 두 번 흔든다 → 별도 그대로
+            ks = [(y, q) for q in (1, 2, 3) if (y, q) in solo]
+            if ks and not any((raw.get((y, q)) or (None,))[0] in ("CFS", "본문") for q in (1, 2, 3)):
+                solo.difference_update(ks)
+                ann_src[y] = "OFS"                    # 다음 해도 이 해를 별도로 보고 시작한다(빌린 연결을 넘기지 않는다)
     if memo and memo.pop("_changed", None):
         _save(memo_path, memo)
 
@@ -787,7 +873,7 @@ FX_ITEM = {"USD": ("0000001", 1.0), "JPY": ("0000002", 0.01), "EUR": ("0000003",
 
 def fx_monthly(net=True):
     """ECOS 731Y004 월평균 매매기준율 {통화: {YYYYMM: 원}} (JPY 는 1엔당). .cache/산업/fx_monthly.json 에 두고,
-    마지막 분기 끝 달(2026-06)이 빠졌을 때만 다시 받는다(통화마다 1콜). 키는 거시._get 으로만 읽고 남기지 않는다."""
+    마지막 분기(LAST) 끝 달이 빠졌을 때만 다시 받는다(통화마다 1콜). 키는 거시._get 으로만 읽고 남기지 않는다."""
     d = _load(FX_PATH) or {}
     last = "%d%02d" % (LAST[0], LAST[1] * 3)
     miss = [c for c in FX_ITEM if last not in (d.get(c) or {})]
@@ -1061,10 +1147,11 @@ def parse_report(cdir, rep):
 
 
 def _wanted(reports):
-    """파싱할 보고서 — 2014~2026 사업보고서(정정 포함), 2026-06 반기보고서."""
+    """파싱할 보고서 — 2014 ~ LAST 해 사업보고서(정정 포함), 사업보고서 전인 해(PART_Y)의 반기보고서."""
+    half = "%d-06" % PART_Y if PART_Y else None
     for r in reports:
         y = int(r["stamp"][:4])
-        if (r["label"] == "사업보고서" and 2014 <= y <= 2026) or (r["label"] == "반기보고서" and r["stamp"] == "2026-06"):
+        if (r["label"] == "사업보고서" and 2014 <= y <= LAST[0]) or (r["label"] == "반기보고서" and r["stamp"] in (half, HALF_FULL)):
             yield r
 
 
@@ -1113,7 +1200,7 @@ def name_maps(U, CC, legal):
     for u in U:
         base[norm(u["name"])] = u["code"]
     out = {}
-    for y in range(2014, 2027):
+    for y in range(2014, LAST[0] + 1):              # ENDS · 간선 · 지분이 쓰는 모든 해(LAST 해까지)
         m = dict(base)
         for dy in (-1, 1, 0):
             for code, (nm, old) in (legal.get(y + dy) or {}).items():
@@ -1180,7 +1267,7 @@ def consolidated(U, PR, NM, fy, comp):
         parsed = PR.get(P) or {}
         if fy.get(P, 12) != 12:
             continue
-        for E in ENDS:
+        for E in ENDS + [HALF_FULL]:
             label = "반기보고서" if E.endswith("-06") else "사업보고서"
             reps = _period_reports(parsed, E, label)
             y = int(E[:4])
@@ -1243,7 +1330,7 @@ def consolidated(U, PR, NM, fy, comp):
     for (P, c), (n, bad, why) in votes.items():
         if bad and bad >= 0.6 * n:
             clash[(P, c)] += ["%d/%d 기말 자산 어긋남: " % (bad, n) + "; ".join(why)]
-            for E in ENDS:
+            for E in ENDS + [HALF_FULL]:
                 r = out.get((P, E))
                 if r and c in r["kids"]:
                     del r["kids"][c]
@@ -1265,19 +1352,34 @@ def build_edges(U, S, comp):
         r = S.get((P, ENDS[i]))
         return None if not r or r["st"] != "ok" else (c in r["kids"])
 
+    def half(P, c):                                 # FULL_Y 반기 목록(ENDS 밖) — None = 못 읽음
+        r = S.get((P, HALF_FULL))
+        return None if not r or r["st"] != "ok" else (c in r["kids"])
+
+    def nxt(P, i, c):                               # 다음 기말 — FULL_Y 말 목록이 아직 없으면 FULL_Y 반기 목록
+        v = mem(P, i + 1, c)
+        if v is None and ENDS[i + 1] == "%d-12" % FULL_Y:
+            v = half(P, c)
+        return v
+
     def mem_eff(P, i, c):
         """그 기말 연결 여부. 목록을 못 읽었거나(None) 그 기말에만 이름을 못 찾았는데(False) 앞뒤 기말이 둘 다
         연결이면 연결로 메운다(한 해만 빠졌다 돌아오는 연결은 거의 없고, 표가 깨져 이름을 놓친 경우가 대부분)."""
         v = mem(P, i, c)
         if v:
             return v, None
-        if 0 < i < len(ENDS) - 1 and mem(P, i - 1, c) and mem(P, i + 1, c):
+        if 0 < i < len(ENDS) - 1 and mem(P, i - 1, c) and nxt(P, i, c):
             return True, ENDS[i] + ("(목록 없음)" if v is None else "(이름 못 찾음)")
+        if v is None and PART_Y and i == len(ENDS) - 2 and mem(P, i + 1, c) is None and mem(P, i - 1, c) \
+                and half(P, c) is not False:
+            # 마지막 사업보고서 목록을 못 읽었는데 그 뒤 반기 목록도 아직 없다(다음 해 1분기 — 8월 전) — 전년 말 연결을 그대로.
+            # 4분기 때 'Y == LAST[0]' 대체가 하던 일을 이어 받는다(없으면 Y · Y+1 간선이 같이 빠져 자식 매출이 모회사 섹터에 두 번 든다)
+            return True, ENDS[i] + "(목록 없음 → %s 기준)" % ENDS[i - 1]
         return v, None
 
     raw_edges, ev = {}, collections.defaultdict(lambda: {"years": [], "ends": {}, "names": set(), "interp": [], "drop": []})
-    for Y in range(2015, 2027):
-        i1, i2 = idx["%d-12" % (Y - 1)], idx["%d-12" % Y if Y <= 2025 else "2026-06"]
+    for Y in range(2015, LAST[0] + 1):
+        i1, i2 = idx["%d-12" % (Y - 1)], idx[_year_end(Y)]
         es = set()
         for P in Ucodes:
             cands = set()
@@ -1285,12 +1387,19 @@ def build_edges(U, S, comp):
                 r = S.get((P, ENDS[i]))
                 if r and r["st"] == "ok":
                     cands |= set(r["kids"])
+            if not cands and i1 == len(ENDS) - 2:
+                # 사업보고서 전인 해인데 마지막 사업보고서 목록도 반기 목록도 없다 — 그 앞 목록의 자식을 후보로(연결 여부는 mem_eff 가 가린다)
+                r = S.get((P, ENDS[i1 - 1]))
+                if r and r["st"] == "ok":
+                    cands |= set(r["kids"])
             for c in cands:
                 a, ia = mem_eff(P, i1, c)
                 b, ib = mem_eff(P, i2, c)
                 note = None
-                if Y == 2026 and a and b is None:      # 2026-06 반기 목록이 없다 — 2025 말 연결을 그대로
-                    b, note = True, "2026-06 목록 없음 → 2025말 기준"
+                if Y == LAST[0] and a and b is None and not (ENDS[i2] == "%d-12" % FULL_Y and half(P, c) is False):
+                    # 마지막 해의 목록(반기 · 막 나온 사업보고서)이 아직 없다 — 전년 말 연결을 그대로(사업보고서 철에 그해 반기 목록이 이미
+                    # 자식이 빠졌다고 했으면 잇지 않는다 — 카카오 > 카카오게임즈 2026 상반기)
+                    b, note = True, "%s 목록 없음 → %d말 기준" % (ENDS[i2], Y - 1)
                 if a and b:
                     es.add((P, c))
                     e = ev["%s>%s" % (P, c)]
@@ -1340,18 +1449,18 @@ def build_edges(U, S, comp):
 
 def _rev(comp, code, Y):
     co = comp.get(code) or {}
-    if Y <= 2025:
+    if Y <= FULL_Y:
         return ((co.get("y") or {}).get(str(Y)) or {}).get("rev")
-    q = co.get("q") or {}
-    a, b = (q.get("2026Q1") or {}).get("rev"), (q.get("2026Q2") or {}).get("rev")
-    return a + b if a is not None and b is not None else None
+    q = co.get("q") or {}                           # 사업보고서 전인 해 — 1 ~ LAST 분기 누적(모회사 · 자식 같은 기간)
+    vs = [(q.get("%dQ%d" % (Y, k)) or {}).get("rev") for k in range(1, LAST[1] + 1)]
+    return sum(vs) if vs and None not in vs else None
 
 
 def _src(comp, code, Y):
     co = comp.get(code) or {}
-    if Y <= 2025:
+    if Y <= FULL_Y:
         return ((co.get("y") or {}).get(str(Y)) or {}).get("src")
-    return ((co.get("q") or {}).get("2026Q2") or {}).get("src")
+    return ((co.get("q") or {}).get("%dQ%d" % (Y, LAST[1])) or {}).get("src")
 
 
 def _span_q(ps):
@@ -1526,10 +1635,10 @@ def via_stake(d, rep, P, C, keys_c, keys_p, direct):
 
 
 def holdings(U, PR, NM, S, clash, edges=None, IX=None, CC=None, nonfin=None):
-    """최근 사업보고서(2025 우선) 타법인출자 현황(상세) → {"P>C": {stake, year, kind, src[, indirect, via]}}.
+    """최근 사업보고서(FULL_Y 우선) 타법인출자 현황(상세) → {"P>C": {stake, year, kind, src[, indirect, via]}}.
     · '상장'으로 적힌 행(그 기말에 아직 상장 전이던 자회사는 '비상장'도) 가운데 그 기말 연결 자식(kind 종속) · 지분 20% 이상
       (관계) · 지분 5~20% 인데 보유 회사가 비금융 사업회사(nonfin)인 상장 관계(관계 — 기아 > 현대모비스 17%). 이름 충돌 쌍은 뺀다.
-    · edges 의 (모회사, 자식)인데 위에서 못 찾은 쌍 — 간선 마지막 해(2026 만이면 2026-06 반기) 보고서의 타법인출자 표 전체
+    · edges 의 (모회사, 자식)인데 위에서 못 찾은 쌍 — 간선 마지막 해(사업보고서 전인 해면 그해 반기) 보고서의 타법인출자 표 전체
       (stakes_all: '상장여부' 칸 없는 종속기업 투자내역 표 포함)에서 이름 키(그해 국문 명칭 · 옛 이름 · 지금 이름, 앞부분 일치)로
       직접 지분을 찾고, 없으면 간접 보유로 보고 연결 주석 종속기업 표의 보유 회사 · 지분율로 실효 지분(P→보유 × 보유→자식)을
       셈한다. 그것도 못 셈하면 stake None(kind 종속, indirect True) — 산업.py 는 숫자 지분만 시총에서 뺀다."""
@@ -1538,7 +1647,7 @@ def holdings(U, PR, NM, S, clash, edges=None, IX=None, CC=None, nonfin=None):
     for P in sorted(Uset):
         parsed = PR.get(P) or {}
         best = None
-        for y in range(2025, 2020, -1):
+        for y in range(FULL_Y, FULL_Y - 5, -1):
             for rc, x in _period_reports(parsed, "%d-12" % y, "사업보고서"):
                 if x.get("stakes"):
                     best = (y, rc, x)
@@ -1581,10 +1690,15 @@ def holdings(U, PR, NM, S, clash, edges=None, IX=None, CC=None, nonfin=None):
             if out[k]["kind"] != "종속" and max(ys) >= out[k]["year"]:
                 out[k]["kind"] = "종속"                # 그 기말 목록엔 없었지만 간선(한 해 내내 연결)인 쌍
             continue
-        rec, ylist = None, [max(ys)] + ([2025] if max(ys) >= 2026 else [])
-        for Y in ylist:                               # 간선 마지막 해(2026 만이면 2025 사업보고서도) — 옛 해 지분은 쓰지 않는다
-            stamp, label = ("2026-06", "반기보고서") if Y >= 2026 else ("%d-12" % Y, "사업보고서")
-            yy = min(Y, 2026)
+        rec, ylist = None, [max(ys)] + ([FULL_Y] if max(ys) > FULL_Y else [])
+
+        def _stamp(Y):
+            return ("%d-06" % Y, "반기보고서") if Y > FULL_Y else ("%d-12" % Y, "사업보고서")
+        if max(ys) >= FULL_Y and FULL_Y - 1 not in ylist and not any(_report_dir(P, IX, *_stamp(Y))[0] for Y in ylist):
+            ylist.append(FULL_Y - 1)                  # 그 보고서들이 모두 아직 수집 전(사업보고서 철) — 전년 사업보고서 지분(간선도 '목록 없음 → 전년 말')
+        for Y in ylist:                               # 간선 마지막 해(사업보고서 전인 해면 FULL_Y 사업보고서도) — 옛 해 지분은 쓰지 않는다
+            stamp, label = _stamp(Y)
+            yy = min(Y, LAST[0])
             d, rep = _report_dir(P, IX, stamp, label)
             if not d:
                 continue
@@ -1627,20 +1741,21 @@ def partial_years(code, parsed, finc, fy):
             continue
         a, b = (dt.date.fromisoformat(v) for v in x["fs"])
         y = b.year
-        if (b - a).days < 355 and 2015 <= y <= 2026 and y not in seen:
+        if (b - a).days < 355 and 2015 <= y <= LAST[0] and y not in seen:
             seen.add(y)
             out.append((y, "재무제표 기간 %s~%s" % (x["fs"][0], x["fs"][1])))
         elif (b - a).days >= 355:
             seen.add(y)                              # 이 해는 본문으로 12개월 확인
     for y in finc.get("first") or []:
-        if y not in seen and y not in (finc.get("q1") or []) and 2015 <= y <= 2026:
+        if y not in seen and y not in (finc.get("q1") or []) and 2015 <= y <= LAST[0]:
             seen.add(y)
             out.append((y, "원장 기수 '제 1 기' · 1분기 보고서 없음(본문 없음)"))
     return sorted(out)
 
 
 # ---------------------------------------------------------------- 빌드
-def build(verbose=True):
+def build(verbose=True, last=None):
+    """last=(해, 분기)를 주면 그 분기까지(시험 · 재현용), 없으면 원장 캐시로 정한다(data_last, 못 정하면 date_last)."""
     t0 = time.time()
     say = print if verbose else (lambda *a, **k: None)
     os.makedirs(PARSE_DIR, exist_ok=True)
@@ -1654,12 +1769,22 @@ def build(verbose=True):
     # 1) 실적 — 원장 파일 목록을 한 번 읽고, 회사별 파일 서명이 같으면 앞 빌드 값을 그대로 쓴다
     t = time.time()
     F, B = _scan(FIN_DIR), _scan(BODY_DIR)
+    corps12 = {(CC.get(u["code"]) or (None,))[0] for u in U if fy.get(u["code"], 12) == 12} - {None}
+    how = "지정" if last else "원장"
+    last = last or data_last(F, corps12)
+    if not last:
+        last, how = date_last(), "날짜(원장으로 못 정함)"
+    _set_period(last)
+    say("마지막 분기 %dQ%d (%s) — 연결 목록 기말 %s ~ %s" % (LAST[0], LAST[1], how, ENDS[0], ENDS[-1]))
     FX = fx_monthly()
     Fc, Bc = _by_corp(F), _by_corp(B)
     prev = _load(FIN_CACHE) or {}
     sigs = _load(FIN_SIG) or {}
-    if sigs.get("_v") != [FIN_V, getattr(FIN.BODY, "VERSION", None)]:
-        sigs = {"_v": [FIN_V, getattr(FIN.BODY, "VERSION", None)]}
+    # 마지막 분기 · 환율 달이 바뀌면 모두 다시 읽는다 — 파일 서명만 보면 이미 받아 둔 새 분기 원장을 앞 빌드(옛 LAST) 결과로 덮어 버린다
+    vkey = [FIN_V, getattr(FIN.BODY, "VERSION", None), list(LAST),
+            sorted([c, max(v)] for c, v in FX.items() if isinstance(v, dict) and v)]
+    if sigs.get("_v") != vkey:
+        sigs = {"_v": vkey}
     jobs, comp, reused, QD, FINK = [], {}, 0, {}, {}
     for u in U:
         code = u["code"]
@@ -1771,7 +1896,8 @@ def build(verbose=True):
         "ni_own = 지배기업 소유주 귀속 순이익(그 줄이 없으면 당기순이익 − 비지배, 별도 재무는 당기순이익).",
         "partial_years = 회계연도가 12개월이 안 되는 해(분할 · 설립 첫해 · 결산월 변경). 그해 분기도 첫 분기는 3개월 미만일 수 있다.",
         "비12월 결산(fy_end_month ≠ 12) 회사의 'YYYYQn' 은 회계연도 기준. 연결 간선은 12월 결산 모회사만 본다.",
-        "edges[Y] = Y−1 말과 Y 말(2026 은 2026-06 반기) 목록 둘 다에서 연결된 상장 자회사 — 맨 위 자식만. "
+        "edges[Y] = Y−1 말과 Y 말%s 목록 둘 다에서 연결된 상장 자회사 — 맨 위 자식만. " % (
+            "(%d 은 %d-06 반기, 그 목록이 아직 없으면 %d 말 목록)" % (PART_Y, PART_Y, PART_Y - 1) if PART_Y else "") +
         "해 중간 편입 · 제외 해는 빠진다(그해 모회사 실적에 몇 달치가 겹친다).",
         "모회사 실적이 별도(OFS)인 해, 자식 매출이 모회사 × 1.02 를 넘는 해는 간선에서 뺐다(edge_ev note 참조). "
         "한 기말 목록만 못 읽었거나 그 기말에만 이름을 못 찾았는데 앞뒤 기말이 연결이면 연결로 메웠다(note '메움').",
@@ -1831,28 +1957,29 @@ def build(verbose=True):
     jumps = []                                      # 합병 · 분할 · 매각으로 몸집이 바뀐 해 후보(표시만 한다)
     for code, co in companies.items():
         pys = set(co["partial_years"])
-        for y in range(2016, 2027):
+        for y in range(2016, LAST[0] + 1):
             if y in pys or y - 1 in pys:
                 continue
-            if y <= 2025:
+            if y <= FULL_Y:
                 a, b = co["y"].get(str(y - 1)) or {}, co["y"].get(str(y)) or {}
                 ra, rb, sa, sb = a.get("rev"), b.get("rev"), a.get("src"), b.get("src")
-            else:
-                qa = [co["q"].get("2025Q%d" % k) or {} for k in (1, 2)]
-                qb = [co["q"].get("2026Q%d" % k) or {} for k in (1, 2)]
+            else:                                   # 사업보고서 전인 해 — 1 ~ LAST 분기 누적 대 전년 같은 기간
+                qa = [co["q"].get("%dQ%d" % (y - 1, k)) or {} for k in range(1, LAST[1] + 1)]
+                qb = [co["q"].get("%dQ%d" % (y, k)) or {} for k in range(1, LAST[1] + 1)]
                 if any(x.get("rev") is None for x in qa + qb):
                     continue
                 ra, rb = sum(x["rev"] for x in qa), sum(x["rev"] for x in qb)
-                sa, sb = qa[1].get("src"), qb[1].get("src")
+                sa, sb = qa[-1].get("src"), qb[-1].get("src")
             if ra and rb and ra > 0 and max(ra, rb) >= 3e11 and FAM.get(sa) == FAM.get(sb) and not (0.5 <= rb / ra <= 2):
                 jumps.append("%s:%d(×%.2f)" % (code, y, rb / ra))
     notes.append("매출이 한 해에 2배 넘게 늘거나 절반 아래로 준 회사-연도 %d건(3,000억 이상, 같은 연결/별도 기준 — 합병 · 분할 · "
-                 "매각 · 사업 재분류 의심, 2026 은 상반기 대 상반기. 예: 267270 HD건설기계 2026 = HD현대인프라코어 합병): %s"
-                 % (len(jumps), " ".join(sorted(jumps))))
+                 "매각 · 사업 재분류 의심%s. 예: 267270 HD건설기계 2026 = HD현대인프라코어 합병): %s"
+                 % (len(jumps), (", %d 은 1~%d분기 누적 대 전년 같은 기간" % (PART_Y, LAST[1])) if PART_Y else "",
+                    " ".join(sorted(jumps))))
     for code, py in sorted(pinfo.items()):
         for y, why in py:
             notes.append("짧은 해 %s %s %d: %s" % (code, companies[code]["name"], y, why))
-    panel = {"v": V, "built": dt.datetime.now().strftime("%Y-%m-%d %H:%M"), "snap": snap,
+    panel = {"v": V, "built": dt.datetime.now().strftime("%Y-%m-%d %H:%M"), "snap": snap, "last": "%dQ%d" % LAST,
              "companies": companies, "edges": edges, "edge_ev": edge_ev, "holdings": hold, "notes": notes}
     _save(PANEL, panel)
     say("저장 %s (%.1fMB) — 총 %.0f초" % (PANEL, os.path.getsize(PANEL) / 1e6, time.time() - t0))
@@ -1861,11 +1988,11 @@ def build(verbose=True):
 
 # ---------------------------------------------------------------- 점검
 EXPECT = [
-    # (모회사, 자식, 기대 연도(None = 있으면 됨), 메모)
-    ("051910", "373220", list(range(2021, 2027)), "LG화학 > LG에너지솔루션"),
-    ("009540", "329180", list(range(2020, 2027)), "HD한국조선해양 > HD현대중공업"),
+    # (모회사, 자식, 기대 연도(None = 있으면 됨, 정수 = 그해부터 패널 마지막 간선 해까지), 메모)
+    ("051910", "373220", 2021, "LG화학 > LG에너지솔루션"),
+    ("009540", "329180", 2020, "HD한국조선해양 > HD현대중공업"),
     ("267250", "009540", None, "HD현대 > HD한국조선해양"),
-    ("012450", "042660", [2025, 2026], "한화에어로스페이스 > 한화오션(2025~ 만)"),
+    ("012450", "042660", 2025, "한화에어로스페이스 > 한화오션(2025~ 만)"),
     ("012450", "272210", None, "한화에어로스페이스 > 한화시스템"),
     ("005490", "003670", None, "POSCO홀딩스 > 포스코퓨처엠"),
     ("005490", "047050", None, "POSCO홀딩스 > 포스코인터내셔널"),
@@ -1903,20 +2030,26 @@ def check(panel=None):
         return
     E = {y: {tuple(e) for e in v} for y, v in panel["edges"].items()}
     co = panel["companies"]
-    yrs = list(range(2015, 2027))
+    yrs = sorted(int(y) for y in panel["edges"] if str(y).isdigit()) or list(range(2015, LAST[0] + 1))
+    print("== 마지막 분기 %s" % (panel.get("last") or "(옛 패널 — 적지 않음)"))
 
     def found(p, c):
         return [y for y in yrs if (p, c) in E.get(str(y), set())]
+
+    def has_y(c, y):                                # 그해 실적이 있나 — 연간, 없으면(사업보고서 전인 해) 아무 분기
+        cy = co.get(c, {})
+        return str(y) in cy.get("y", {}) or any(k.startswith("%dQ" % y) for k in cy.get("q", {}))
 
     print("== 간선 검증 (기대 vs 찾음)")
     bad = 0
     for p, c, exp, memo in EXPECT:
         f = found(p, c)
-        live = [y for y in yrs if str(y) in co.get(c, {}).get("y", {}) or "%dQ2" % y in co.get(c, {}).get("q", {})]
+        live = [y for y in yrs if has_y(c, y)]
         if exp is None:                             # 있으면 됨 — 첫 해 뒤로 자식 실적이 있는 해마다 이어지는지
             gaps = [y for y in live if f and y >= min(f) and y not in f]
             ok = bool(f) and not gaps
         else:
+            exp = list(range(exp, yrs[-1] + 1))
             gaps = [y for y in exp if y not in f]
             extra = [y for y in f if y not in exp]
             ok = not gaps and not extra

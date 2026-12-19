@@ -61,6 +61,12 @@ def _qs(a, b):
             y, q = y + 1, 1
 
 
+def _cur_year(latest_q):
+    """진행 중인 해 — 마지막 분기가 4분기면 그해는 끝났다(다음 해). '2026Q3' → 2026, '2026Q4' → 2027.
+    마감된 해 목록 · '올해' 누적 · 올해 전망이 이 해를 쓴다(사업보고서가 다 나온 해를 '올해'로 붙잡고 있지 않게)."""
+    return int(latest_q[:4]) + (1 if latest_q[5:6] == "4" else 0)
+
+
 def _qprev(k, n=4):
     y, q = int(k[:4]), int(k[5]) - n
     while q <= 0:
@@ -578,7 +584,7 @@ def _sector(key, desc, P, mem, caps, univ, ST, EXT, idx_stamp, blog, latest_q, b
     codes = sorted(mem.get(key) or [])
     stc = SEC.STATS.get(key, {})
     notes = []
-    years = list(range(FIRST_Y, int(latest_q[:4])))           # 마감된 해(2015 ~ 2025)
+    years = list(range(FIRST_Y, _cur_year(latest_q)))         # 마감된 해(2015 ~ 진행 중인 해 앞)
     quarters = _qs("2016Q1", latest_q)
 
     # 1) 연간 · 분기 상장사 실적
@@ -619,8 +625,8 @@ def _sector(key, desc, P, mem, caps, univ, ST, EXT, idx_stamp, blog, latest_q, b
     ttm.update(rev_g=_r1(gt.get("rev_g")), op_g=_r1(gt.get("op_g")), op_turn=gt.get("op_turn"), n_same=gt.get("n"),
                opm=_r1(ttm["op"] / ttm["rev"] * 100) if ttm["rev"] and ttm["op"] is not None else None,
                opm_b=_r1(gt.get("opm_b")), q0=t4[0], q1=t4[-1])
-    y_now = latest_q[:4]
-    h_now = [q for q in t4 if q.startswith(y_now)]
+    y_now = str(_cur_year(latest_q))
+    h_now = [q for q in t4 if q.startswith(y_now)]      # 4분기가 마지막이면 다음 해 분기가 아직 없다 — 누적은 빈칸
     gh = _growth(P, codes, key, h_now, [_qprev(q) for q in h_now]) if h_now else None
     ytd = {"qs": h_now, "rev_g": _r1((gh or {}).get("rev_g")), "op_g": _r1((gh or {}).get("op_g")), "op_turn": (gh or {}).get("op_turn")}
 
@@ -832,12 +838,13 @@ def _sector(key, desc, P, mem, caps, univ, ST, EXT, idx_stamp, blog, latest_q, b
         cs = _load(os.path.join(CACHE, "consensus", c + "_annual.json")) or {}
         if c not in SEC.SEGMENTS and cs.get("rows"):
             ck = [col["key"] for col in cs.get("cols") or [] if col.get("consensus")]
-            if ck and ck[0].startswith(y_now):
-                b_key = str(int(y_now) - 1) + ck[0][4:]
+            k0 = next((k for k in ck if k.startswith(y_now)), None)      # 올해 컨센서스 칸(첫 칸이 아니어도)
+            if k0:
+                b_key = str(int(y_now) - 1) + k0[4:]
                 rr, oo = cs["rows"].get("매출액") or {}, cs["rows"].get("영업이익") or {}
-                if rr.get(ck[0]) and rr.get(b_key):
-                    cons = {"rev_e": rr[ck[0]], "rev_a": rr[b_key], "op_e": oo.get(ck[0]), "op_a": oo.get(b_key),
-                            "rev_g": _r1(_yoy(rr[ck[0]], rr[b_key])), "op_g": _r1(_yoy(oo.get(ck[0]), oo.get(b_key))) if (oo.get(b_key) or 0) > 0 else None,
+                if rr.get(k0) and rr.get(b_key):
+                    cons = {"rev_e": rr[k0], "rev_a": rr[b_key], "op_e": oo.get(k0), "op_a": oo.get(b_key),
+                            "rev_g": _r1(_yoy(rr[k0], rr[b_key])), "op_g": _r1(_yoy(oo.get(k0), oo.get(b_key))) if (oo.get(b_key) or 0) > 0 else None,
                             "at": dt.datetime.fromtimestamp(cs.get("fetched") or 0).strftime("%Y-%m-%d") if cs.get("fetched") else None}
         mem_rows.append({"code": c, "name": u.get("name") or (P.co.get(c) or {}).get("name"), "seg": seg_name,
                          "cap": raw, "adj": adj, "rev_ttm": rev_t, "op_ttm": op_t, "_ni": ni_adj,
@@ -904,7 +911,13 @@ def _sector(key, desc, P, mem, caps, univ, ST, EXT, idx_stamp, blog, latest_q, b
         pts = blog.get(c) or {}
         if not pts or not m["rev_ttm"]:
             continue
-        st = max(pts)
+        # 잔고 점은 실적 마지막 분기(latest_q) 끝 달까지만 — 수주 캐시가 실적 패널보다 먼저 새 분기를 읽으면(보고서 철마다)
+        # 그 점의 최근 4분기 매출이 아직 없어 잔고 · 매출 비교(일감 고갈 경보)가 통째로 비었다(2026-12 : 161 줄 중 149)
+        q_end = "%s-%02d" % (latest_q[:4], int(latest_q[5]) * 3)
+        ok = [s for s in pts if s <= q_end]
+        if not ok:
+            continue
+        st = max(ok)
         if st < latest_q[:4] + "-01":          # 올해 잔고가 없으면(낡은 보고서) 뺀다
             continue
         r = blog_row(P, blog, c, key, st, bmeta)
@@ -920,7 +933,8 @@ def _sector(key, desc, P, mem, caps, univ, ST, EXT, idx_stamp, blog, latest_q, b
         tot_w = sum(r["value"] for r in blog_rows if r["value_b"])
         tot_b = sum(r["value_b"] for r in blog_rows if r["value_b"])
         rev_cov = sum(r["rev4"] for r in blog_rows if r["rev4"])
-        backlog = {"value": tot, "n": len(blog_rows), "years": _r1(tot / rev_cov, 1) if rev_cov else None,
+        tot_r = sum(r["value"] for r in blog_rows if r["rev4"])        # 잔고 ÷ 매출은 매출이 있는 줄끼리(같은 표본)
+        backlog = {"value": tot, "n": len(blog_rows), "years": _r1(tot_r / rev_cov, 1) if rev_cov else None,
                    "yoy": _r1(_yoy(tot_w, tot_b)) if tot_b else None, "n_b": sum(1 for r in blog_rows if r["value_b"]),
                    "rows": blog_rows}
 
@@ -938,11 +952,14 @@ def _sector(key, desc, P, mem, caps, univ, ST, EXT, idx_stamp, blog, latest_q, b
             fc.append({"what": it.get("metric"), "year": it.get("year"), "value": it.get("value"), "unit": it.get("unit"),
                        "g": it.get("growth_pct"), "src": it.get("source"), "url": it.get("url"), "at": it.get("published"), "kind": "세계"})
     if kiet:
-        fy = y_now + "F"
+        # 올해 전망('YYYYF'), 없으면 다음 해 전망 — 산업_외부자료.json 은 손으로 넣는 자료라 해가 바뀌어도 바로 안 바뀐다
+        gks = ("export_g", "prod_g", "dom_g")
+        fy = next((f for f in (y_now + "F", str(int(y_now) + 1) + "F") if any((kiet.get(gk) or {}).get(f) is not None for gk in gks)),
+                  y_now + "F")
         for lab, kk, gk in (("한국 수출", "export_usd_mn", "export_g"), ("한국 생산", "prod", "prod_g"), ("한국 내수", None, "dom_g")):
             g = (kiet.get(gk) or {}).get(fy)
             if g is not None:
-                fc.append({"what": lab + "(산업연구원)", "year": y_now, "g": g,
+                fc.append({"what": lab + "(산업연구원)", "year": fy[:4], "g": g,
                            "value": ((kiet.get(kk) or {}).get(fy) if kk else None),
                            "unit": ("USD mn" if kk == "export_usd_mn" else (kiet.get("prod") or {}).get("unit") if kk == "prod" else None),
                            "src": "산업연구원 %s" % ((EXT.get("kiet") or {}).get("published") or ""), "url": (EXT.get("kiet") or {}).get("url"), "kind": "한국"})
@@ -977,7 +994,9 @@ def _sector(key, desc, P, mem, caps, univ, ST, EXT, idx_stamp, blog, latest_q, b
             fc_main = {"g": i["growth_pct"], "year": y_now, "what": i.get("metric"), "src": i.get("source"), "kind": "세계", "basis": i.get("g_basis")}
             break
     if not fc_main:
-        f2 = next((f for f in fc if "산업연구원" in (f.get("what") or "") and "수출" in f["what"] and f.get("g") is not None), None) or             next((f for f in fc if f.get("kind") == "상장사" and f.get("g") is not None and (cons or {}).get("cov") and cons["cov"] >= 30), None)
+        # 산업연구원은 올해 전망만 — 다음 해 전망(올해 것이 아직 안 들어왔을 때 fc 에 넣은 것)을 '올해 전망' 칸에 올리지 않는다
+        f2 = next((f for f in fc if "산업연구원" in (f.get("what") or "") and "수출" in f["what"] and f.get("g") is not None
+                   and str(f.get("year")) == y_now), None) or             next((f for f in fc if f.get("kind") == "상장사" and f.get("g") is not None and (cons or {}).get("cov") and cons["cov"] >= 30), None)
         if f2:
             fc_main = {"g": f2["g"], "year": f2["year"], "what": f2["what"], "src": f2.get("src"), "kind": f2.get("kind")}
 
@@ -1237,6 +1256,16 @@ def build(progress=None, index=None):
             latest_q = q
             break
     latest_q = latest_q or (qs[-1] if qs else "%dQ4" % (dt.date.today().year - 1))
+    # 부문 회사인데 부문 자료가 마지막 분기에 없으면 그 회사는 섹터 합 · 시총에서 통째로 빠진다(_sector 부문 자료 없는 부문 회사) — 적어 둔다
+    sc = seg.get("companies") or {}
+    seg_miss = [c for c in sorted(SEC.SEGMENTS) if (sc.get(c) or {}).get("q") and latest_q not in sc[c]["q"]]
+    whole = [c for c in seg_miss if c in SEC.SEG_FALLBACK and not P._seg_year(c, latest_q[:4])]    # 그해 부문 자료가 하나도 없다(1분기)
+    for cs_, how in ((whole, "그 분기 섹터 합에는 회사 전체가 든다(부문 자료 없는 해 규칙 — 다른 부문 매출까지 섞인다) · "
+                             "최근 4분기에 부문 · 전체가 섞여 시총 · 같은 표본 증가율에서는 빠진다"),
+                     ([c for c in seg_miss if c not in whole], "그 분기 섹터 합 · 시총에서 빠진다")):
+        if cs_:
+            P.notes.append("부문 자료에 %s 이 없는 부문 회사 %d곳 — %s(부문.json issues 참조): %s" % (
+                latest_q, len(cs_), how, ", ".join("%s %s" % (c, (sc[c].get("name") or "")) for c in cs_)))
     rows = []
     for i, (k, desc) in enumerate(SEC.SECTORS):
         say("섹터 %s" % k, i, len(SEC.SECTORS))
@@ -1251,7 +1280,7 @@ def build(progress=None, index=None):
             ex.append((caps.get(code, {}).get("cap") or u["cap"], u["name"], why))
     ex.sort(reverse=True)
     lat = ST.get("latest") or {}
-    res = {"v": V, "at": time.time(), "latest_q": latest_q, "y_now": latest_q[:4],
+    res = {"v": V, "at": time.time(), "latest_q": latest_q, "y_now": str(_cur_year(latest_q)),
            "as_of": {"fin": latest_q, "price": max((c.get("px_date") or "" for c in caps.values()), default=None),
                      "kosis": lat.get("kosis"), "ecos": lat.get("ecos"), "customs": lat.get("customs"), "gva": lat.get("gva"),
                      "ext": EXT.get("as_of"), "panel": panel.get("built"), "seg": seg.get("built"), "stats": ST.get("built")},

@@ -234,7 +234,10 @@ def _now_q():
 
 def _windows(mode, cyc="M", start=None, end=None):
     """(시작, 끝, ttl) 구간들 — 앞 것부터 덮어쓴다.
-    전체: 지난해까지(끝난 달이면 30일) + 올해(2일). 갱신: 그 둘은 캐시(나이 무관, 없으면 받는다) + 최근 구간(2일)."""
+    전체: 지난해까지(끝난 달이면 30일) + 올해(2일).
+    갱신: 지난해까지(지난해 끝 달이 아직 최근 구간 안이면 30일, 아니면 캐시 그대로) + 올해(30일) + 최근 구간(2일).
+      2026-12-20 고침 — 전에는 앞 둘을 나이 무관 캐시로 두어, 1월 초 첫 갱신이 12월 발표 전 지난해 구간과 빈 올해 구간을 받아
+      굳혔다. 최근 구간(4달)이 지나가면 지난해 12월 · 올해 첫 달들이 통째로 빠질 뻔했다(_fill 은 계열이 통째로 빌 때만 메운다)."""
     inf = float("inf")
     if cyc == "Q":
         cur = _now_q()
@@ -254,7 +257,7 @@ def _windows(mode, cyc="M", start=None, end=None):
         cut = _ym_add(cur, -RECENT_M)
     old_ttl = TTL_NEW if hist[1] >= cut else TTL_OLD
     if mode == "갱신":
-        return [(hist[0], hist[1], inf), (ytd[0], ytd[1], inf), (rec[0], rec[1], TTL_NEW)]
+        return [(hist[0], hist[1], TTL_OLD if hist[1] >= cut else inf), (ytd[0], ytd[1], TTL_OLD), (rec[0], rec[1], TTL_NEW)]
     return [(hist[0], hist[1], old_ttl), (ytd[0], ytd[1], TTL_NEW)]
 
 
